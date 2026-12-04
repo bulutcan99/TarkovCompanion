@@ -14,14 +14,8 @@ use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{mpsc, watch};
 
 /// Çağıran bir tokio ortamındaysa onu, değilse kendi küçük ortamımızı kullan.
-static FALLBACK: Lazy<Runtime> = Lazy::new(|| {
-    tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .thread_name("tc-net")
-        .enable_all()
-        .build()
-        .expect("tokio")
-});
+static FALLBACK: Lazy<Runtime> =
+    Lazy::new(|| tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("tc-net").enable_all().build().expect("tokio"));
 pub(crate) fn rt() -> Handle {
     Handle::try_current().unwrap_or_else(|_| FALLBACK.handle().clone())
 }

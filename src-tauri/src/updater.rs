@@ -18,7 +18,11 @@ struct Up {
     bytes: Option<Vec<u8>>,
 }
 static UP: Lazy<Mutex<Up>> = Lazy::new(|| {
-    Mutex::new(Up { state: json!({ "state": "idle", "version": null, "percent": 0, "error": null, "checkedAt": null }), update: None, bytes: None })
+    Mutex::new(Up {
+        state: json!({ "state": "idle", "version": null, "percent": 0, "error": null, "checkedAt": null }),
+        update: None,
+        bytes: None,
+    })
 });
 
 fn set(patch: Value) {

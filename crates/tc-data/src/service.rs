@@ -32,7 +32,7 @@ impl Memo {
         let cell = {
             let mut m = self.0.lock();
             match m.get(key) {
-                Some((at, c)) if !force && ttl.map_or(true, |t| now_ms() - at < t) => c.clone(),
+                Some((at, c)) if !force && ttl.is_none_or(|t| now_ms() - at < t) => c.clone(),
                 _ => {
                     let c: Cell = Arc::new(tokio::sync::OnceCell::new());
                     m.insert(key.to_string(), (now_ms(), c.clone()));
@@ -44,7 +44,7 @@ impl Memo {
             Ok(v) => Ok(v.clone()),
             Err(e) => {
                 let mut m = self.0.lock();
-                if m.get(key).map_or(false, |(_, c)| Arc::ptr_eq(c, &cell)) {
+                if m.get(key).is_some_and(|(_, c)| Arc::ptr_eq(c, &cell)) {
                     m.remove(key);
                 }
                 Err(e)
@@ -76,7 +76,8 @@ async fn raw_json(file: String, path: String, max_age: i64) -> Result<Value> {
     parse_blocking(c.data).await
 }
 async fn parse_blocking(s: String) -> Result<Value> {
-    tokio::task::spawn_blocking(move || serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).map_err(anyhow::Error::from)).await?
+    tokio::task::spawn_blocking(move || serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).map_err(anyhow::Error::from))
+        .await?
 }
 fn age(force: bool, max: i64) -> i64 {
     if force {
@@ -106,7 +107,9 @@ fn cached_with(r: Cached, data: Value, extra: &[(&str, Value)]) -> Value {
 pub async fn tasks(mode: &str, lang: &str, force: bool) -> Result<Value> {
     let key = format!("tasks-v5-{mode}-{lang}.json");
     let (m, l) = (mode.to_string(), lang.to_string());
-    let r = cached_fetch(&key, age(force, 6 * HOUR), move || async move { Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, &l).await?)?) }).await?;
+    let r =
+        cached_fetch(&key, age(force, 6 * HOUR), move || async move { Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, &l).await?)?) })
+            .await?;
     let data = parse_blocking(r.data.clone()).await?;
     Ok(cached_with(r, data, &[("mode", json!(mode))]))
 }
@@ -300,7 +303,10 @@ pub async fn intel(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
                 raw_json(format!("hideout-{mode}-items_{lang}.json"), format!("{mode}/items_{lang}"), age(force, d)),
             )?;
             note_raid_minutes(&maps);
-            let (bosses, ammo) = tokio::task::spawn_blocking(move || (extradata::bosses_from_raw(&maps, &maps_l), extradata::ammo_from_raw(&items, &items_l))).await?;
+            let (bosses, ammo) = tokio::task::spawn_blocking(move || {
+                (extradata::bosses_from_raw(&maps, &maps_l), extradata::ammo_from_raw(&items, &items_l))
+            })
+            .await?;
             Ok(json!({ "mode": mode, "bosses": bosses, "ammo": ammo, "fetchedAt": now_ms() }))
         })
         .await
@@ -314,7 +320,8 @@ pub async fn item_name_candidates(mode: &str, lang: &str) -> Result<Arc<Value>> 
             let list: Vec<Value> = entries(db.get("items"))
                 .into_iter()
                 .map(|(key, it)| {
-                    let names: Vec<Value> = [it.get("name"), it.get("short")].into_iter().filter(|v| truthy(*v)).map(|v| v.unwrap().clone()).collect();
+                    let names: Vec<Value> =
+                        [it.get("name"), it.get("short")].into_iter().filter(|v| truthy(*v)).map(|v| v.unwrap().clone()).collect();
                     json!({ "key": key, "names": names })
                 })
                 .collect();

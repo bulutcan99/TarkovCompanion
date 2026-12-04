@@ -2,7 +2,7 @@
 use crate::state::{self, ST};
 use anyhow::{anyhow, Result};
 use serde_json::Value;
-use tc_core::{cached_fetch, J, DAY, T};
+use tc_core::{cached_fetch, DAY, J, T};
 use tc_data::service;
 
 fn mode() -> String {
@@ -47,10 +47,13 @@ const ALLOWED_ASSET_HOSTS: [&str; 2] = ["assets.tarkov.dev", "raw.githubusercont
 /// Harita çizimi gibi metin varlıkları (yalnızca izin verilen adreslerden, 7 gün önbellek)
 pub async fn asset(url: &str) -> Result<String> {
     let u = url::Url::parse(url)?;
-    if u.scheme() != "https" || !u.host_str().map_or(false, |h| ALLOWED_ASSET_HOSTS.contains(&h)) {
+    if u.scheme() != "https" || !u.host_str().is_some_and(|h| ALLOWED_ASSET_HOSTS.contains(&h)) {
         return Err(anyhow!(T!("İzin verilmeyen adres")));
     }
-    let key: String = format!("asset-{}", u.path().chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect::<String>());
+    let key: String = format!(
+        "asset-{}",
+        u.path().chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect::<String>()
+    );
     let url = url.to_string();
     Ok(cached_fetch(&key, 7 * DAY, || async move { tc_core::get_text(&url).await }).await?.data)
 }

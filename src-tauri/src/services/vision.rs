@@ -72,7 +72,11 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
             "kits:get" => KITS.get(),
             "kits:save" => KITS.save(a),
             "kits:shots" => {
-                let picked = if a.b("pick") { Some(pick_images(T!("Envanter ekran görüntülerini seç"), 12).await.unwrap_or_default()) } else { None };
+                let picked = if a.b("pick") {
+                    Some(pick_images(T!("Envanter ekran görüntülerini seç"), 12).await.unwrap_or_default())
+                } else {
+                    None
+                };
                 let since = a.n("since").unwrap_or(0.0);
                 let dir = shots_dir();
                 serde_json::to_value(KITS.shots(dir.as_deref(), since, picked))?
@@ -94,7 +98,11 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
 
             // ---------- ekran görüntüsünden görev listesi (kurulum) ----------
             "ocr:questShots" => {
-                let picked = if a.b("pick") { Some(pick_images(T!("Görevler ekranının ekran görüntülerini seç"), 12).await.unwrap_or_default()) } else { None };
+                let picked = if a.b("pick") {
+                    Some(pick_images(T!("Görevler ekranının ekran görüntülerini seç"), 12).await.unwrap_or_default())
+                } else {
+                    None
+                };
                 let since = a.n("since").unwrap_or(0.0);
                 let files = tc_vision::quest_shot_files(shots_dir().as_deref(), since, picked);
                 if files.is_empty() {
@@ -102,7 +110,12 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
                 }
                 let c = cands(&data::task_name_candidates().await?);
                 let label = sender.to_string();
-                let res = tokio::task::spawn_blocking(move || tc_vision::quest_shots(&files, &c, |done, total| emit_to(&label, "ocr-progress", json!({ "done": done, "total": total })))).await?;
+                let res = tokio::task::spawn_blocking(move || {
+                    tc_vision::quest_shots(&files, &c, |done, total| {
+                        emit_to(&label, "ocr-progress", json!({ "done": done, "total": total }))
+                    })
+                })
+                .await?;
                 serde_json::to_value(res)?
             }
             _ => return Err(anyhow!("__none__")),

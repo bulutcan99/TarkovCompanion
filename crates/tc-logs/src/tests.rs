@@ -31,7 +31,9 @@ fn application_scene() {
     );
     assert_eq!(
         app,
-        vec![json!({ "kind": "raid-map", "time": "2026-12-03 18:35:52.140", "scene": "maps/customs_preset.bundle", "nameId": "bigmap", "guess": "customs" })]
+        vec![
+            json!({ "kind": "raid-map", "time": "2026-12-03 18:35:52.140", "scene": "maps/customs_preset.bundle", "nameId": "bigmap", "guess": "customs" })
+        ]
     );
     // Interchange sahnesinde "_preset" eki yok
     let i = parse_application_log(

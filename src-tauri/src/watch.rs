@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tc_core::{mtime_ms, now_ms, read_json, user_dir, write_json, J};
-use tc_logs::{merge_raids, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name, RaidTracker, Session, MAX_RAIDS};
+use tc_logs::{
+    merge_raids, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name, RaidTracker, Session,
+    MAX_RAIDS,
+};
 
 #[derive(Default)]
 struct W {
@@ -64,7 +67,8 @@ pub fn restart() {
         w.offsets.clear();
         w.trackers.clear();
         if w.raid_store.is_none() {
-            w.raid_store = Some(read_json(&raids_file()).and_then(|d| d.get("raids").and_then(Value::as_array).cloned()).unwrap_or_default());
+            w.raid_store =
+                Some(read_json(&raids_file()).and_then(|d| d.get("raids").and_then(Value::as_array).cloned()).unwrap_or_default());
         }
     }
     {
@@ -91,7 +95,7 @@ pub fn restart() {
             }
             // ekran görüntüleri: saniyede bir (fs olayı yerine hafif yoklama), loglar: 2 sn'de bir
             scan_screenshots(false);
-            if tick % 2 == 0 {
+            if tick.is_multiple_of(2) {
                 scan_logs(false).await;
             }
         }
@@ -140,7 +144,7 @@ fn scan_screenshots(initial: bool) {
     let screens = {
         let mut w = WS.lock();
         let mut all = fresh.clone();
-        all.extend(w.last_screens.drain(..));
+        all.append(&mut w.last_screens);
         all.sort_by_key(|v| std::cmp::Reverse(mt(v)));
         all.truncate(50);
         w.last_screens = all.clone();
@@ -215,11 +219,7 @@ fn apply_quest_event(ev: &Value, live: bool) -> bool {
 
 /// Oyun hâlâ açık mı? Backend logu raid'de bile ~2,5 dakikada bir keepalive yazar.
 fn game_running_in(dir: &Path, files: &[String]) -> bool {
-    files
-        .iter()
-        .find(|f| is_log(f, "backend"))
-        .and_then(|b| mtime_ms(&dir.join(b)))
-        .map_or(false, |m| now_ms() - m < 5 * 60 * 1000)
+    files.iter().find(|f| is_log(f, "backend")).and_then(|b| mtime_ms(&dir.join(b))).is_some_and(|m| now_ms() - m < 5 * 60 * 1000)
 }
 /// "<ön ek> <tür>_<sayı>.log"
 fn is_log(f: &str, kind: &str) -> bool {
@@ -234,7 +234,7 @@ async fn scan_logs(initial: bool) {
     let mut folders: Vec<String> = match std::fs::read_dir(&logs) {
         Ok(r) => r
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_type().map_or(false, |t| t.is_dir()))
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
             .map(|e| e.file_name().to_string_lossy().to_string())
             .filter(|n| n.starts_with("log_"))
             .collect(),
@@ -386,10 +386,7 @@ pub fn last_raid() -> Option<Value> {
 /// Şu anki harita: elle seçilen, yoksa son raid'in haritası
 pub fn current_map_name() -> String {
     let w = WS.lock();
-    w.selected_map
-        .clone()
-        .or_else(|| w.last_raid.as_ref().and_then(|r| r.s("guess")).map(String::from))
-        .unwrap_or_else(|| "customs".into())
+    w.selected_map.clone().or_else(|| w.last_raid.as_ref().and_then(|r| r.s("guess")).map(String::from)).unwrap_or_else(|| "customs".into())
 }
 pub fn game_running() -> bool {
     WS.lock().game_running

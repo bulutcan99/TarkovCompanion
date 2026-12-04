@@ -16,8 +16,21 @@ use tc_core::T;
 
 /// Ekipman yuvası başlıkları: bunların hemen altındaki çerçeve eşya ızgarası değil, yuva
 pub const SLOT_HEADERS: [&str; 15] = [
-    "earpiece", "headwear", "face cover", "armband", "body armor", "eyewear", "dogtag", "on sling", "on back", "holster", "sheath",
-    "tactical rig", "backpack", "pouch", "scabbard",
+    "earpiece",
+    "headwear",
+    "face cover",
+    "armband",
+    "body armor",
+    "eyewear",
+    "dogtag",
+    "on sling",
+    "on back",
+    "holster",
+    "sheath",
+    "tactical rig",
+    "backpack",
+    "pouch",
+    "scabbard",
 ];
 
 static IMG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.(png|jpe?g|bmp)$").unwrap());
@@ -78,7 +91,7 @@ fn truthy(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().map_or(false, |x| x != 0.0 && !x.is_nan()),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
         Some(Value::String(s)) => !s.is_empty(),
         _ => true,
     }
@@ -104,7 +117,7 @@ fn first_chars(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 fn is_id(v: Option<&Value>) -> bool {
-    v.and_then(Value::as_str).map_or(false, |s| ID_RE.is_match(s))
+    v.and_then(Value::as_str).is_some_and(|s| ID_RE.is_match(s))
 }
 
 /// kits.js `cleanKits`: geçersiz kimlikler atılır, sayılar 1..99, aktif kit geçerli olmalı.
@@ -138,7 +151,8 @@ pub fn clean_kits(d: &Value) -> Value {
     };
     let last_check = match d.get("lastCheck") {
         Some(lc) if lc.is_object() => {
-            let files: Vec<Value> = lc.get("files").and_then(Value::as_array).unwrap_or(&empty).iter().take(12).map(|f| json!(js_string(f))).collect();
+            let files: Vec<Value> =
+                lc.get("files").and_then(Value::as_array).unwrap_or(&empty).iter().take(12).map(|f| json!(js_string(f))).collect();
             let mut found = Map::new();
             if let Some(o) = lc.get("found").and_then(Value::as_object) {
                 for (k, v) in o {
@@ -257,7 +271,14 @@ fn read_strip(img: &RgbaImage, b: BBox, scale: f64, threshold: Option<u8>, psm: 
             .into_iter()
             .map(|l| {
                 let bb = l.bbox.scaled(1.0 / scale);
-                TextBox { text: l.text, conf: l.conf, x0: bb.x0 + x as f64, y0: bb.y0 + y as f64, x1: bb.x1 + x as f64, y1: bb.y1 + y as f64 }
+                TextBox {
+                    text: l.text,
+                    conf: l.conf,
+                    x0: bb.x0 + x as f64,
+                    y0: bb.y0 + y as f64,
+                    x1: bb.x1 + x as f64,
+                    y1: bb.y1 + y as f64,
+                }
             })
             .collect(),
         Err(_) => vec![],
@@ -301,7 +322,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
         }
     }
     let quick_y = quick_y.map(|y| y - 0.15 * s);
-    let in_gear = |b: &TextBox| stash_x.map_or(true, |x| b.x1 < x) && quick_y.map_or(true, |y| b.y0 < y);
+    let in_gear = |b: &TextBox| stash_x.is_none_or(|x| b.x1 < x) && quick_y.is_none_or(|y| b.y0 < y);
 
     // Yuva başlıkları (büyük harf satırlar). JS'te `{text: t, ...l}`: text satırın ham yazısı olarak kalır.
     static TRAIL_NUM: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+\d+$").unwrap());
@@ -317,7 +338,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
     let mut slot_hits: Vec<SlotHit> = Vec::new();
     let mut slot_texts: Vec<SlotTexts> = Vec::new();
     // Aynı kısa adı taşıyan tüm eşyalar (ör. 5 farklı "Gamma") ids'e girer; kit hangisini isterse o sayılır
-    let add_hit =|slot_hits: &mut Vec<SlotHit>, text: &str, b: BBox, how: &'static str, list: &[Candidate]| {
+    let add_hit = |slot_hits: &mut Vec<SlotHit>, text: &str, b: BBox, how: &'static str, list: &[Candidate]| {
         // 2 harfli yazılar boş yuvadaki gürültüden de çıkar: sadece özel yuvalarda kabul
         if how != "special" && norm(text).replace(' ', "").len() < 3 {
             return;
@@ -407,7 +428,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
     // b) tüm ekrandaki diğer kısa adlar. Üstteki sekme çubuğu (OVERALL, GEAR, … MAP) hariç:
     // Windows OCR "MAP" sekmesini ayrı satır okuyor ve "Map" adlı bir eşya var.
     for l in &lines {
-        if !in_gear(l) || l.y1 < s * 0.75 ||headers.iter().any(|h| h.y0 == l.y0 && h.x0 == l.x0) {
+        if !in_gear(l) || l.y1 < s * 0.75 || headers.iter().any(|h| h.y0 == l.y0 && h.x0 == l.x0) {
             continue;
         }
         add_hit(&mut slot_hits, &l.text, l.bbox(), "page", cands);

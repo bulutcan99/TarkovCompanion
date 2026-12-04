@@ -6,8 +6,8 @@ pub mod overlays;
 pub mod selftest;
 pub mod services;
 pub mod state;
-pub mod watch;
 pub mod updater;
+pub mod watch;
 pub mod win32;
 
 use once_cell::sync::OnceCell;
@@ -31,7 +31,9 @@ pub fn emit<S: Serialize + Clone>(channel: &str, payload: S, except: Option<&str
             Some(label) => {
                 let label = label.to_string();
                 app.emit_filter(channel, payload, move |t| match t {
-                    EventTarget::WebviewWindow { label: l } | EventTarget::Webview { label: l } | EventTarget::Window { label: l } => *l != label,
+                    EventTarget::WebviewWindow { label: l } | EventTarget::Webview { label: l } | EventTarget::Window { label: l } => {
+                        *l != label
+                    }
                     _ => true,
                 })
             }
@@ -71,12 +73,12 @@ fn init_script(view: &str) -> String {
 pub fn reload_all_windows() {
     let l = serde_json::to_string(&tc_core::i18n::lang()).unwrap();
     for (_, w) in app().webview_windows() {
-        let _ = w.eval(&format!("try{{sessionStorage.setItem('tqLang',{l})}}catch(e){{}};location.reload();"));
+        let _ = w.eval(format!("try{{sessionStorage.setItem('tqLang',{l})}}catch(e){{}};location.reload();"));
     }
 }
 pub fn window_builder<'a>(app: &'a AppHandle, label: &'a str, view: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(PathBuf::from("renderer/index.html")))
-        .initialization_script(&init_script(view))
+        .initialization_script(init_script(view))
         .on_navigation(|url| {
             // uygulamanın kendi sayfaları dışında gezinme yok; https bağlantıları tarayıcıda açılır
             let own = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");

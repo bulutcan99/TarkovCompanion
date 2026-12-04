@@ -69,11 +69,7 @@ impl RaidTracker {
                 let done = self.finish(pending.get("queued"), "next-raid");
                 let mut cur = pending;
                 js::put(&mut cur, "start", ev.get("time"));
-                let mode = self
-                    .mode_at
-                    .as_ref()
-                    .and_then(|f| f(&js::template(ev.get("time"))))
-                    .filter(|m| !m.is_empty());
+                let mode = self.mode_at.as_ref().and_then(|f| f(&js::template(ev.get("time")))).filter(|m| !m.is_empty());
                 cur.insert("mode".into(), mode.map_or(Value::Null, Value::from));
                 let key = raid_key(&Value::Object(cur.clone()));
                 cur.insert("key".into(), key.into());

@@ -121,7 +121,15 @@ pub async fn from_json(game_mode: &str, lang: &str) -> Result<Value> {
 }
 
 /// fromJson'un dönüştürme kısmı (indirilmiş 6 dosyadan); `mode` JSON_MODES içinden olmalı
-pub fn from_json_parts(mode: &str, tasks: &Value, tasks_l: &Value, maps: &Value, maps_l: &Value, traders: &Value, traders_l: &Value) -> Value {
+pub fn from_json_parts(
+    mode: &str,
+    tasks: &Value,
+    tasks_l: &Value,
+    maps: &Value,
+    maps_l: &Value,
+    traders: &Value,
+    traders_l: &Value,
+) -> Value {
     let tl = js::data(tasks_l);
     let ml = js::data(maps_l);
     let trl = js::data(traders_l);
@@ -173,7 +181,8 @@ pub fn from_json_parts(mode: &str, tasks: &Value, tasks_l: &Value, maps: &Value,
             None => Obj::new().opt("name", t.get("trader")).build(),
         };
         let fr = t.get("finishRewards");
-        let r_items: Vec<Value> = arr(at(fr, "items")).iter().map(|r| Obj::new().opt("id", r.get("item")).opt("count", r.get("count")).build()).collect();
+        let r_items: Vec<Value> =
+            arr(at(fr, "items")).iter().map(|r| Obj::new().opt("id", r.get("item")).opt("count", r.get("count")).build()).collect();
         let r_standing: Vec<Value> = arr(at(fr, "traderStanding"))
             .iter()
             .map(|r| {
@@ -294,7 +303,7 @@ pub fn merge_json_extras(g: &mut Value, j: &Value) {
                     tm.shift_remove("delayMax"); // Object.assign ile undefined yazılır
                 }
             }
-            if x.get("otherReq").map_or(false, |v| truthy(Some(v))) {
+            if x.get("otherReq").is_some_and(|v| truthy(Some(v))) {
                 tm.insert("otherReq".into(), json!(true));
             }
         }

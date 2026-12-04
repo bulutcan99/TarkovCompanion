@@ -55,15 +55,16 @@ pub(crate) fn buy_sell(it: &Value, ti: &Map<String, Value>) -> (Value, Value) {
     let mut buy: Option<(f64, Value)> = None;
     for b in arr(it.get("buyFromTrader")) {
         let p = b.get("priceRUB");
-        if truthy(p) && buy.as_ref().map_or(true, |(bp, _)| to_num(p) < *bp) {
-            let o = Obj::new().opt("price", p).opt("trader", ti_or(ti, b.get("trader"), "name")).opt("level", b.get("minTraderLevel")).build();
+        if truthy(p) && buy.as_ref().is_none_or(|(bp, _)| to_num(p) < *bp) {
+            let o =
+                Obj::new().opt("price", p).opt("trader", ti_or(ti, b.get("trader"), "name")).opt("level", b.get("minTraderLevel")).build();
             buy = Some((to_num(p), o));
         }
     }
     let mut sell: Option<(f64, Value)> = None;
     for s in arr(it.get("sellToTrader")) {
         let p = s.get("priceRUB");
-        if truthy(p) && sell.as_ref().map_or(true, |(sp, _)| to_num(p) > *sp) {
+        if truthy(p) && sell.as_ref().is_none_or(|(sp, _)| to_num(p) > *sp) {
             let o = Obj::new().opt("price", p).opt("trader", ti_or(ti, s.get("trader"), "name")).build();
             sell = Some((to_num(p), o));
         }
@@ -108,7 +109,13 @@ pub fn build_hideout(i: &HideoutInput) -> Value {
             }
             let items: Vec<Value> = arr(l.get("itemRequirements"))
                 .iter()
-                .map(|r| Obj::new().opt("item", r.get("item")).opt("count", r.get("count")).set("fir", truthy(at(r.get("attributes"), "foundInRaid"))).build())
+                .map(|r| {
+                    Obj::new()
+                        .opt("item", r.get("item"))
+                        .opt("count", r.get("count"))
+                        .set("fir", truthy(at(r.get("attributes"), "foundInRaid")))
+                        .build()
+                })
                 .collect();
             let st: Vec<Value> = arr(l.get("stationLevelRequirements"))
                 .iter()
@@ -127,7 +134,12 @@ pub fn build_hideout(i: &HideoutInput) -> Value {
                 .collect();
             let skills: Vec<Value> = arr(l.get("skillRequirements"))
                 .iter()
-                .map(|r| Obj::new().opt("name", nullish(js::get(hl, &to_str(r.get("skill"))), r.get("skill"))).opt("level", r.get("level")).build())
+                .map(|r| {
+                    Obj::new()
+                        .opt("name", nullish(js::get(hl, &to_str(r.get("skill"))), r.get("skill")))
+                        .opt("level", r.get("level"))
+                        .build()
+                })
                 .collect();
             let bonuses: Vec<Value> = arr(l.get("bonuses"))
                 .iter()
@@ -136,7 +148,9 @@ pub fn build_hideout(i: &HideoutInput) -> Value {
                     let ty = to_str(b.get("type"));
                     let mut val = String::new();
                     if !UNLOCK.is_match(&ty) {
-                        if ["AdditionalSlots", "StashSize", "MaximumEnergyReserve"].contains(&ty.as_str()) && b.get("type").map_or(false, Value::is_string) {
+                        if ["AdditionalSlots", "StashSize", "MaximumEnergyReserve"].contains(&ty.as_str())
+                            && b.get("type").is_some_and(Value::is_string)
+                        {
                             val = format!("+{}", to_str(b.get("value")));
                         } else if let Some(v) = b.get("value").and_then(Value::as_f64) {
                             val = format!("{}{}%", if v > 0.0 { "+" } else { "" }, js::fmt_num(js::round(v * 1000.0) / 10.0));
@@ -177,7 +191,13 @@ pub fn build_hideout(i: &HideoutInput) -> Value {
         add(at(pi, "item"), &mut used);
         let inputs: Vec<Value> = arr(c.get("requiredItems"))
             .iter()
-            .map(|r| Obj::new().opt("item", r.get("item")).opt("count", r.get("count")).set("tool", truthy(at(r.get("attributes"), "tool"))).build())
+            .map(|r| {
+                Obj::new()
+                    .opt("item", r.get("item"))
+                    .opt("count", r.get("count"))
+                    .set("tool", truthy(at(r.get("attributes"), "tool")))
+                    .build()
+            })
             .collect();
         out_crafts.push(
             Obj::new()
@@ -200,7 +220,8 @@ pub fn build_hideout(i: &HideoutInput) -> Value {
             continue;
         }
         let no_flea = arr(it.get("types")).iter().any(|t| t == "noFlea");
-        let flea = if no_flea { Value::Null } else { or(or(it.get("avg24hPrice"), it.get("lastLowPrice")), None).cloned().unwrap_or(Value::Null) };
+        let flea =
+            if no_flea { Value::Null } else { or(or(it.get("avg24hPrice"), it.get("lastLowPrice")), None).cloned().unwrap_or(Value::Null) };
         let (buy, sell) = buy_sell(it, &ti);
         out_items.insert(
             id.clone(),

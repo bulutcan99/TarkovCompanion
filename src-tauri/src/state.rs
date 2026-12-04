@@ -106,7 +106,11 @@ pub fn logs_dir() -> PathBuf {
 }
 pub fn data_lang() -> String {
     let l = setting_str("lang");
-    if l.is_empty() { "en".into() } else { l }
+    if l.is_empty() {
+        "en".into()
+    } else {
+        l
+    }
 }
 
 // ---------- mod ----------
@@ -137,7 +141,7 @@ impl State {
         }
         let o = m.as_object_mut().unwrap();
         for k in ["quests", "objectives"] {
-            if !o.get(k).map_or(false, Value::is_object) {
+            if !o.get(k).is_some_and(Value::is_object) {
                 o.insert(k.into(), json!({}));
             }
         }
@@ -172,7 +176,7 @@ fn load_progress() -> Value {
         return out;
     }
     let mut p = p;
-    if !p.get("modes").map_or(false, Value::is_object) {
+    if !p.get("modes").is_some_and(Value::is_object) {
         p["modes"] = json!({});
     }
     p
@@ -190,7 +194,7 @@ pub fn progress_changed(st: &mut State, except: Option<&str>) -> Value {
 
 pub fn valid_progress(p: &Value) -> bool {
     p.get("version").and_then(Value::as_i64) == Some(2)
-        && p.get("modes").and_then(Value::as_object).map_or(false, |m| m.iter().all(|(k, v)| MODES.contains(&k.as_str()) && v.is_object()))
+        && p.get("modes").and_then(Value::as_object).is_some_and(|m| m.iter().all(|(k, v)| MODES.contains(&k.as_str()) && v.is_object()))
 }
 
 // ---------- yedekler ----------
@@ -214,7 +218,12 @@ pub fn daily_backup() {
     let _ = std::fs::create_dir_all(backup_dir());
     let list = |dir: &Path| -> Vec<String> {
         let mut v: Vec<String> = std::fs::read_dir(dir)
-            .map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|f| f.starts_with("progress-auto-")).collect())
+            .map(|r| {
+                r.filter_map(|e| e.ok())
+                    .map(|e| e.file_name().to_string_lossy().to_string())
+                    .filter(|f| f.starts_with("progress-auto-"))
+                    .collect()
+            })
             .unwrap_or_default();
         v.sort();
         v

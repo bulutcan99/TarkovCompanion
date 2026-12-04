@@ -37,7 +37,7 @@ impl Shared {
         {
             let mut last = self.last.lock();
             let now = Instant::now();
-            if last.map_or(false, |l| now.duration_since(l) < DEBOUNCE) {
+            if last.is_some_and(|l| now.duration_since(l) < DEBOUNCE) {
                 return;
             }
             *last = Some(now);
@@ -52,7 +52,10 @@ pub struct ClickHook {
 
 /// clickhook.js `createClickHook({ isEnabled, onShiftClick })`. `on_shift_click` kancanın değil,
 /// ayrı bir iş parçacığında çağrılır; 700 ms içinde tekrarlanan tıklamalar yok sayılır.
-pub fn create_click_hook(is_enabled: impl Fn() -> bool + Send + Sync + 'static, on_shift_click: impl Fn() + Send + Sync + 'static) -> ClickHook {
+pub fn create_click_hook(
+    is_enabled: impl Fn() -> bool + Send + Sync + 'static,
+    on_shift_click: impl Fn() + Send + Sync + 'static,
+) -> ClickHook {
     ClickHook {
         sh: Arc::new(Shared {
             is_enabled: Box::new(is_enabled),
@@ -146,13 +149,16 @@ mod imp {
     use std::sync::Arc;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
-    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, LLMHF_INJECTED, MSG,
-        MSLLHOOKSTRUCT, PM_NOREMOVE, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_QUIT,
+        CallNextHookEx, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, PeekMessageW,
+        PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, WH_MOUSE_LL,
+        WM_LBUTTONDOWN, WM_QUIT,
     };
 
     thread_local! {
@@ -254,7 +260,8 @@ mod imp {
                 Err(e) => {
                     EVENTS.with(|e| *e.borrow_mut() = None);
                     let code = (e.code().0 as u32 & 0xFFFF).to_string();
-                    let _ = ready.send(Err(tc_core::T!("Windows fare kancasını açmadı (kod {code}). F3 her durumda çalışır.", code = code)));
+                    let _ =
+                        ready.send(Err(tc_core::T!("Windows fare kancasını açmadı (kod {code}). F3 her durumda çalışır.", code = code)));
                     return;
                 }
             };
@@ -294,9 +301,12 @@ mod tests {
     fn debounce() {
         let n = Arc::new(AtomicUsize::new(0));
         let n2 = n.clone();
-        let h = create_click_hook(|| true, move || {
-            n2.fetch_add(1, Ordering::SeqCst);
-        });
+        let h = create_click_hook(
+            || true,
+            move || {
+                n2.fetch_add(1, Ordering::SeqCst);
+            },
+        );
         h.sh.handle();
         h.sh.handle();
         assert_eq!(n.load(Ordering::SeqCst), 1);

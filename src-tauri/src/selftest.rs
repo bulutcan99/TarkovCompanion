@@ -58,7 +58,8 @@ pub fn spawn() {
 
 async fn run(out: &PathBuf) -> anyhow::Result<()> {
     std::fs::create_dir_all(out)?;
-    let overlays: Vec<String> = std::env::var("TQ_SELFTEST_OVERLAYS").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
+    let overlays: Vec<String> =
+        std::env::var("TQ_SELFTEST_OVERLAYS").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
     for k in &overlays {
         let k = k.clone();
         let _ = app().run_on_main_thread(move || {

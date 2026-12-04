@@ -8,7 +8,7 @@ pub fn truthy(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().map_or(false, |f| f != 0.0 && !f.is_nan()),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
         Some(Value::String(s)) => !s.is_empty(),
         Some(_) => true,
     }
@@ -159,7 +159,7 @@ fn is_index_key(k: &str) -> bool {
     if k.is_empty() || k.starts_with('0') || !k.bytes().all(|b| b.is_ascii_digit()) || k.len() > 10 {
         return false;
     }
-    k.parse::<u64>().map_or(false, |n| n < 4_294_967_295)
+    k.parse::<u64>().is_ok_and(|n| n < 4_294_967_295)
 }
 /// JS özellik sırası: dizi indisi gibi görünen anahtarlar önce (sayısal sırayla), sonra ekleme sırası
 pub fn ordered_entries(m: &Map<String, Value>) -> Vec<(&String, &Value)> {
@@ -368,17 +368,59 @@ mod tests {
     fn collation() {
         // beklenen sıra Node'un localeCompare(…, 'en', { numeric: true }) çıktısından
         let mut v = vec![
-            "9x19mm", "5.56x45mm", ".45 ACP", "12/70", "5.45x39mm", "12.7x55mm", "Ammo", "ammo", "20/70", "4.6x30mm", ".300 Blackout",
-            ".338 Lapua Magnum", "7.62x51mm", "23x75mm", "26x75mm", "40x46mm", "5.7x28mm", ".50 BMG", "9x18mm", "9x39mm", "30x29mm",
-            "366 TKM", "1.5x3", "1-5",
+            "9x19mm",
+            "5.56x45mm",
+            ".45 ACP",
+            "12/70",
+            "5.45x39mm",
+            "12.7x55mm",
+            "Ammo",
+            "ammo",
+            "20/70",
+            "4.6x30mm",
+            ".300 Blackout",
+            ".338 Lapua Magnum",
+            "7.62x51mm",
+            "23x75mm",
+            "26x75mm",
+            "40x46mm",
+            "5.7x28mm",
+            ".50 BMG",
+            "9x18mm",
+            "9x39mm",
+            "30x29mm",
+            "366 TKM",
+            "1.5x3",
+            "1-5",
         ];
         v.sort_by(|a, b| locale_compare(a, b));
         assert_eq!(
             v,
             [
-                ".45 ACP", ".50 BMG", ".300 Blackout", ".338 Lapua Magnum", "1-5", "1.5x3", "4.6x30mm", "5.7x28mm", "5.45x39mm",
-                "5.56x45mm", "7.62x51mm", "9x18mm", "9x19mm", "9x39mm", "12.7x55mm", "12/70", "20/70", "23x75mm", "26x75mm", "30x29mm",
-                "40x46mm", "366 TKM", "ammo", "Ammo"
+                ".45 ACP",
+                ".50 BMG",
+                ".300 Blackout",
+                ".338 Lapua Magnum",
+                "1-5",
+                "1.5x3",
+                "4.6x30mm",
+                "5.7x28mm",
+                "5.45x39mm",
+                "5.56x45mm",
+                "7.62x51mm",
+                "9x18mm",
+                "9x19mm",
+                "9x39mm",
+                "12.7x55mm",
+                "12/70",
+                "20/70",
+                "23x75mm",
+                "26x75mm",
+                "30x29mm",
+                "40x46mm",
+                "366 TKM",
+                "ammo",
+                "Ammo"
             ]
         );
     }

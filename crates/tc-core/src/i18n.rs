@@ -1,4 +1,4 @@
-﻿//! ArayÃ¼z dili (src/i18n.js karÅŸÄ±lÄ±ÄŸÄ±). Kaynak metinler TÃ¼rkÃ§e yazÄ±lÄ±r ve anahtar olarak kullanÄ±lÄ±r;
+//! ArayÃ¼z dili (src/i18n.js karÅŸÄ±lÄ±ÄŸÄ±). Kaynak metinler TÃ¼rkÃ§e yazÄ±lÄ±r ve anahtar olarak kullanÄ±lÄ±r;
 //! Ä°ngilizceleri src/locales/en/*.json iÃ§indedir (derlemeye gÃ¶mÃ¼lÃ¼r). Ã‡evirisi olmayan metin olduÄŸu gibi dÃ¶ner.
 //!   t("GÃ¶rev tamamlandÄ±", &[])             â†’ "Quest completed" (en)
 //!   t("{n} gÃ¶rev bulundu", &[("n", "3")])  â†’ "3 quests found"
@@ -11,7 +11,7 @@ static LOCALES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../src/locales/en");
 pub const LANGS: [&str; 2] = ["en", "tr"];
 
 static DICT: Lazy<Map<String, Value>> = Lazy::new(|| {
-    let mut files: Vec<_> = LOCALES.files().filter(|f| f.path().extension().map_or(false, |e| e == "json")).collect();
+    let mut files: Vec<_> = LOCALES.files().filter(|f| f.path().extension().is_some_and(|e| e == "json")).collect();
     files.sort_by_key(|f| f.path().to_path_buf());
     let mut out = Map::new();
     for f in files {
@@ -95,7 +95,11 @@ pub fn en_dict() -> Value {
     Value::Object(DICT.clone())
 }
 pub fn locale() -> &'static str {
-    if *LANG.read() == "tr" { "tr-TR" } else { "en-US" }
+    if *LANG.read() == "tr" {
+        "tr-TR"
+    } else {
+        "en-US"
+    }
 }
 
 #[cfg(test)]

@@ -51,7 +51,8 @@ pub struct PhoneOptions {
 
 /// Ev ağı adresleri (192.168.x, 10.x, 172.16-31.x önce; sanal/VPN arayüzleri sonra). phone.js `lanAddresses`.
 pub fn lan_addresses() -> Vec<Value> {
-    static VIRT: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)vethernet|virtualbox|vmware|hyper-v|wsl|loopback|tailscale|zerotier").unwrap());
+    static VIRT: Lazy<Regex> =
+        Lazy::new(|| Regex::new(r"(?i)vethernet|virtualbox|vmware|hyper-v|wsl|loopback|tailscale|zerotier").unwrap());
     let mut out: Vec<(i32, Value)> = net::ipv4_addrs()
         .into_iter()
         .map(|a| {
@@ -59,7 +60,7 @@ pub fn lan_addresses() -> Vec<Value> {
             (score, json!({ "address": a.address, "name": a.name, "score": score }))
         })
         .collect();
-    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.sort_by_key(|x| std::cmp::Reverse(x.0));
     out.into_iter().map(|(_, v)| v).collect()
 }
 
@@ -85,7 +86,15 @@ pub fn create_phone_server(opts: PhoneOptions) -> PhoneServer {
     PhoneServer {
         sh: Arc::new(Shared {
             opts,
-            st: Mutex::new(St { shutdown: None, port: None, error: None, clients: Vec::new(), heartbeat: None, notify_timer: None, rt: None }),
+            st: Mutex::new(St {
+                shutdown: None,
+                port: None,
+                error: None,
+                clients: Vec::new(),
+                heartbeat: None,
+                notify_timer: None,
+                rt: None,
+            }),
             page_cache: Mutex::new(None),
         }),
     }
@@ -125,9 +134,11 @@ impl Shared {
             }
         }
         let data = json!({ "lang": lang, "dict": sub }).to_string().replace('<', "\\u003c");
-        let out = PAGE
-            .replacen("<html lang=\"tr\">", &format!("<html lang=\"{lang}\">"), 1)
-            .replacen("<script type=\"application/json\" id=\"i18n\">{}</script>", &format!("<script type=\"application/json\" id=\"i18n\">{data}</script>"), 1);
+        let out = PAGE.replacen("<html lang=\"tr\">", &format!("<html lang=\"{lang}\">"), 1).replacen(
+            "<script type=\"application/json\" id=\"i18n\">{}</script>",
+            &format!("<script type=\"application/json\" id=\"i18n\">{data}</script>"),
+            1,
+        );
         *self.page_cache.lock() = Some((lang, out.clone()));
         out
     }
@@ -282,7 +293,10 @@ impl PhoneServer {
         let urls: Vec<Value> = match port {
             Some(p) => {
                 let token = (self.sh.opts.get_token)();
-                lan_addresses().into_iter().map(|a| json!({ "url": format!("http://{}:{p}/?k={token}", a["address"].as_str().unwrap_or("")), "name": a["name"] })).collect()
+                lan_addresses()
+                    .into_iter()
+                    .map(|a| json!({ "url": format!("http://{}:{p}/?k={token}", a["address"].as_str().unwrap_or("")), "name": a["name"] }))
+                    .collect()
             }
             None => Vec::new(),
         };
@@ -297,11 +311,12 @@ impl Drop for PhoneServer {
 
 /// `qrcode` npm `toDataURL(text, { margin: 1, width: 240 })` karşılığı: PNG veri adresi. Metin çok uzunsa boş dizgi.
 pub fn qr_data_url(text: &str) -> String {
-    qr_png(text, 1, 240).map(|png| {
-        use base64::Engine;
-        format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
-    })
-    .unwrap_or_default()
+    qr_png(text, 1, 240)
+        .map(|png| {
+            use base64::Engine;
+            format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+        })
+        .unwrap_or_default()
 }
 
 fn qr_png(text: &str, margin: usize, width: usize) -> Option<Vec<u8>> {
@@ -350,7 +365,15 @@ mod tests {
         let srv = create_phone_server(PhoneOptions {
             get_token: Arc::new(|| "abc123".to_string()),
             build_state: Arc::new(|| Box::pin(async { Ok(json!({ "map": "customs" })) })),
-            get_svg: Arc::new(|name| Box::pin(async move { if name == "customs" { Ok("<svg/>".to_string()) } else { anyhow::bail!("Bu haritanın çizimi yok") } })),
+            get_svg: Arc::new(|name| {
+                Box::pin(async move {
+                    if name == "customs" {
+                        Ok("<svg/>".to_string())
+                    } else {
+                        anyhow::bail!("Bu haritanın çizimi yok")
+                    }
+                })
+            }),
             base_port: free,
         });
         let st = srv.start();
@@ -359,7 +382,15 @@ mod tests {
         let p2 = port;
         let r = tokio::task::spawn_blocking(move || {
             let p = p2;
-            vec![get(p, "/"), get(p, "/?k=abc123"), get(p, "/leaflet.js"), get(p, "/api/state?k=abc123"), get(p, "/api/svg?map=customs&k=abc123"), get(p, "/api/svg?map=x&k=abc123"), get(p, "/nope?k=abc123")]
+            vec![
+                get(p, "/"),
+                get(p, "/?k=abc123"),
+                get(p, "/leaflet.js"),
+                get(p, "/api/state?k=abc123"),
+                get(p, "/api/svg?map=customs&k=abc123"),
+                get(p, "/api/svg?map=x&k=abc123"),
+                get(p, "/nope?k=abc123"),
+            ]
         })
         .await
         .unwrap();

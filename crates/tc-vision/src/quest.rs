@@ -56,7 +56,10 @@ pub fn quest_lines(img: &image::RgbaImage) -> anyhow::Result<Vec<String>> {
     let h = img.height() as f64;
     let g = ocr::prepare(img, PrepareOpts { scale: (2160.0 / h).clamp(1.0, 2.5), threshold: None });
     // psm 6 (blok): Windows satırları bölünmeden (görev adı + tüccar + konum aynı satırda)
-    let r = ocr::recognize_gray_multi(&g, &[RecognizeOpts { psm: Psm::Sparse, words: false }, RecognizeOpts { psm: Psm::Block, words: false }])?;
+    let r = ocr::recognize_gray_multi(
+        &g,
+        &[RecognizeOpts { psm: Psm::Sparse, words: false }, RecognizeOpts { psm: Psm::Block, words: false }],
+    )?;
     Ok(r.into_iter().flat_map(|x| x.lines).map(|l| l.text).collect())
 }
 

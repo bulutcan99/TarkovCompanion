@@ -170,7 +170,10 @@ fn pipeline_matches_js() {
     assert_eq!(db["mode"], "pve");
     assert!(db["fetchedAt"].is_i64());
     assert!(db["items"].as_object().unwrap().len() > 1000);
-    assert_eq!(db.as_object().unwrap().keys().collect::<Vec<_>>(), ["mode", "items", "uses", "barters", "offers", "crafts", "flea", "fetchedAt"]);
+    assert_eq!(
+        db.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["mode", "items", "uses", "barters", "offers", "crafts", "flea", "fetchedAt"]
+    );
     assert_eq!(hideout.as_object().unwrap().keys().collect::<Vec<_>>(), ["mode", "stations", "crafts", "items", "flea", "fetchedAt"]);
     assert_eq!(hideout["items"][hideout::RUB]["unit"], 1);
     assert!(!intel["bosses"]["maps"].as_array().unwrap().is_empty());
@@ -289,7 +292,12 @@ fn diff_detects_changes() {
     let mut d = Vec::new();
     diff(&a, &json!({ "a": 1.0, "b": [1, { "c": null }] }), "x", &mut d);
     assert!(d.is_empty(), "{d:?}");
-    for b in [json!({ "b": [1, { "c": null }], "a": 1 }), json!({ "a": 1, "b": [1, { "c": 0 }] }), json!({ "a": 1, "b": [1, {}] }), json!({ "a": 2, "b": [1, { "c": null }] })] {
+    for b in [
+        json!({ "b": [1, { "c": null }], "a": 1 }),
+        json!({ "a": 1, "b": [1, { "c": 0 }] }),
+        json!({ "a": 1, "b": [1, {}] }),
+        json!({ "a": 2, "b": [1, { "c": null }] }),
+    ] {
         let mut d = Vec::new();
         diff(&a, &b, "x", &mut d);
         assert!(!d.is_empty(), "{b}");

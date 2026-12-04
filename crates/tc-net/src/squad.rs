@@ -21,7 +21,8 @@ use tokio::task::JoinHandle;
 
 pub const MAX_MEMBERS: usize = 10;
 const STALE_MS: i64 = 3 * 60 * 1000;
-pub const COLORS: [&str; 10] = ["#4fc3f7", "#f06292", "#aed581", "#ffb74d", "#ba68c8", "#4db6ac", "#e57373", "#fff176", "#90a4ae", "#7986cb"];
+pub const COLORS: [&str; 10] =
+    ["#4fc3f7", "#f06292", "#aed581", "#ffb74d", "#ba68c8", "#4db6ac", "#e57373", "#fff176", "#90a4ae", "#7986cb"];
 const BEAT: Duration = Duration::from_secs(20);
 
 pub type GetSelf = Arc<dyn Fn() -> Value + Send + Sync>;
@@ -35,11 +36,12 @@ pub fn lan_addresses() -> Vec<Value> {
         .into_iter()
         .map(|a| {
             let vpn = VPN.is_match(&a.name);
-            let score = if vpn { 3 } else { 0 } + if net::is_private(&a.address) { 2 } else { 0 } + if VIRT.is_match(&a.name) { -4 } else { 0 };
+            let score =
+                if vpn { 3 } else { 0 } + if net::is_private(&a.address) { 2 } else { 0 } + if VIRT.is_match(&a.name) { -4 } else { 0 };
             (score, json!({ "address": a.address, "name": a.name, "vpn": vpn, "score": score }))
         })
         .collect();
-    out.sort_by(|a, b| b.0.cmp(&a.0)); // kararlı sıralama, JS gibi
+    out.sort_by_key(|x| std::cmp::Reverse(x.0)); // kararlı sıralama, JS gibi
     out.into_iter().map(|(_, v)| v).collect()
 }
 
@@ -90,7 +92,7 @@ fn truthy(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().map_or(false, |f| f != 0.0 && !f.is_nan()),
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
         Some(Value::String(s)) => !s.is_empty(),
         Some(_) => true,
     }
@@ -163,7 +165,7 @@ pub fn clean_member(m: &Value) -> Option<Value> {
                 .filter(|n| {
                     let id = str_of(n.get("id"));
                     let cnt = n.get("n").and_then(|x| x.as_f64());
-                    RE_HEX24.is_match(&id) && cnt.map_or(false, |c| c.fract() == 0.0 && c > 0.0 && c < 10000.0)
+                    RE_HEX24.is_match(&id) && cnt.is_some_and(|c| c.fract() == 0.0 && c > 0.0 && c < 10000.0)
                 })
                 .take(400)
                 .map(|n| json!({ "id": str_of(n.get("id")), "n": jnum(n.get("n").and_then(|x| x.as_f64()).unwrap_or(0.0)), "fir": truthy(n.get("fir")) }))
@@ -174,10 +176,18 @@ pub fn clean_member(m: &Value) -> Option<Value> {
     let quests = match o.get("quests") {
         Some(Value::Array(a)) => Value::Array(
             a.iter()
-                .filter(|q| RE_ID.is_match(&str_of(q.get("id"))) && q.get("left").map_or(false, Value::is_array))
+                .filter(|q| RE_ID.is_match(&str_of(q.get("id"))) && q.get("left").is_some_and(Value::is_array))
                 .take(80)
                 .map(|q| {
-                    let left: Vec<Value> = q.get("left").and_then(Value::as_array).map_or(&[][..], |v| v.as_slice()).iter().filter(|x| RE_ID.is_match(&str_of(Some(x)))).take(30).cloned().collect();
+                    let left: Vec<Value> = q
+                        .get("left")
+                        .and_then(Value::as_array)
+                        .map_or(&[][..], |v| v.as_slice())
+                        .iter()
+                        .filter(|x| RE_ID.is_match(&str_of(Some(x))))
+                        .take(30)
+                        .cloned()
+                        .collect();
                     json!({ "id": q.get("id").cloned().unwrap_or(Value::Null), "left": left })
                 })
                 .collect(),
@@ -444,11 +454,8 @@ impl Shared {
         }
         if action == "update" && req.method() == Method::POST {
             // 128 KB'tan büyükse bağlantı kesilir (JS: req.destroy())
-            let body = http_body_util::Limited::new(req.into_body(), 128 * 1024)
-                .collect()
-                .await
-                .map_err(|e| anyhow::anyhow!("{e}"))?
-                .to_bytes();
+            let body =
+                http_body_util::Limited::new(req.into_body(), 128 * 1024).collect().await.map_err(|e| anyhow::anyhow!("{e}"))?.to_bytes();
             let ok = match serde_json::from_slice::<Value>(&body) {
                 Ok(v) => upsert(&mut self.st.lock(), clean_member(&v)),
                 Err(_) => false,
@@ -599,7 +606,11 @@ impl Shared {
         };
         let status = res.status().as_u16();
         if status != 200 {
-            let msg = if status == 404 { T!("Kod geçersiz (ekip kapanmış ya da yeni kod alınmış)") } else { T!("Bağlanılamadı (HTTP {status})", status = status) };
+            let msg = if status == 404 {
+                T!("Kod geçersiz (ekip kapanmış ya da yeni kod alınmış)")
+            } else {
+                T!("Bağlanılamadı (HTTP {status})", status = status)
+            };
             if set(false, Some(msg)) {
                 self.emit();
             }
@@ -726,8 +737,14 @@ mod tests {
         assert_eq!(cq["quests"], json!([{ "id": "5936d90786f7742b1420ba5b", "left": ["5967733e86f774602332fc84"] }]));
         // JS sırası ve null davranışı (yaw: null → 0, eksik → null)
         let k = clean_member(&json!({ "id": "0123456789abcdef", "yaw": null })).unwrap();
-        assert_eq!(k.to_string(), r#"{"id":"0123456789abcdef","name":"Oyuncu","color":null,"map":null,"pos":null,"yaw":0,"posAt":null,"needs":null,"quests":null}"#);
-        assert_eq!(parse_code(" tys1-192.168.1.5-8766-0123456789ABCDEF0123456789abcdef "), Some(("192.168.1.5".into(), 8766, "0123456789abcdef0123456789abcdef".into())));
+        assert_eq!(
+            k.to_string(),
+            r#"{"id":"0123456789abcdef","name":"Oyuncu","color":null,"map":null,"pos":null,"yaw":0,"posAt":null,"needs":null,"quests":null}"#
+        );
+        assert_eq!(
+            parse_code(" tys1-192.168.1.5-8766-0123456789ABCDEF0123456789abcdef "),
+            Some(("192.168.1.5".into(), 8766, "0123456789abcdef0123456789abcdef".into()))
+        );
         assert_eq!(parse_code("TYS1-my-host-1234-0123456789abcdef0123456789abcdef").unwrap().0, "my-host");
     }
 

@@ -42,7 +42,18 @@ fn arg_bool(a: &Value, k: &str) -> bool {
 
 pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
     // moda bağlı istekler ilk log taramasını bekler
-    if matches!(ch, "data:tasks" | "data:traders" | "data:hideout" | "data:items" | "data:intel" | "data:mapLayers" | "progress:get" | "raids:get" | "session:get") {
+    if matches!(
+        ch,
+        "data:tasks"
+            | "data:traders"
+            | "data:hideout"
+            | "data:items"
+            | "data:intel"
+            | "data:mapLayers"
+            | "progress:get"
+            | "raids:get"
+            | "session:get"
+    ) {
         watch::initial_scan_done().await;
     }
     Ok(match ch {
@@ -140,7 +151,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
                 Some(Value::Null) => {
                     m.insert("level".into(), Value::Null);
                 }
-                Some(l) if l.as_i64().map_or(false, |l| (1..=100).contains(&l)) => {
+                Some(l) if l.as_i64().is_some_and(|l| (1..=100).contains(&l)) => {
                     m.insert("level".into(), l.clone());
                 }
                 _ => {}
@@ -168,12 +179,21 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
         "progress:export" => {
             let stamp = chrono::Local::now().format("%Y-%m-%d");
             let docs = state::documents_dir().unwrap_or_else(user_dir);
-            let d = app().dialog().file().set_title(T!("İlerlemeyi dışa aktar")).set_directory(docs).set_file_name(format!("tarkov-yardimci-ilerleme-{stamp}.json")).add_filter("JSON", &["json"]);
+            let d = app()
+                .dialog()
+                .file()
+                .set_title(T!("İlerlemeyi dışa aktar"))
+                .set_directory(docs)
+                .set_file_name(format!("tarkov-yardimci-ilerleme-{stamp}.json"))
+                .add_filter("JSON", &["json"]);
             let r = tokio::task::spawn_blocking(move || d.blocking_save_file()).await?;
             match r.and_then(|p| p.into_path().ok()) {
                 Some(p) => {
                     let progress = ST.lock().progress.clone();
-                    write_json(&p, &json!({ "app": "tarkov-yardimci", "exportedAt": chrono::Utc::now().to_rfc3339(), "progress": progress }))?;
+                    write_json(
+                        &p,
+                        &json!({ "app": "tarkov-yardimci", "exportedAt": chrono::Utc::now().to_rfc3339(), "progress": progress }),
+                    )?;
                     json!({ "ok": true, "file": p.to_string_lossy() })
                 }
                 None => json!({ "ok": false }),
@@ -199,7 +219,8 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let backup = state::backup_progress("sifirlama-oncesi");
             let mut st = ST.lock();
             let mode = st.active_mode();
-            let level = if arg_bool(&a, "keepLevel") { st.mode_data(&mode).get("level").cloned().unwrap_or(Value::Null) } else { Value::Null };
+            let level =
+                if arg_bool(&a, "keepLevel") { st.mode_data(&mode).get("level").cloned().unwrap_or(Value::Null) } else { Value::Null };
             let mut fresh = state::empty_mode();
             fresh["level"] = level;
             fresh["resetAt"] = json!(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
@@ -209,7 +230,9 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
         }
         "progress:backups" => {
             let mut list: Vec<String> = std::fs::read_dir(state::backup_dir())
-                .map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|f| f.ends_with(".json")).collect())
+                .map(|r| {
+                    r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|f| f.ends_with(".json")).collect()
+                })
                 .unwrap_or_default();
             list.sort();
             list.reverse();
@@ -230,7 +253,13 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let m = st.mode_data(&mode);
             let timers = m.entry("timers").or_insert_with(|| json!([])).as_array_mut().unwrap();
             if timers.len() < 30 && secs > 0.0 && secs < 30.0 * 24.0 * 3600.0 {
-                let craft: String = a.get("craftId").map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).unwrap_or_default().chars().take(40).collect();
+                let craft: String = a
+                    .get("craftId")
+                    .map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string()))
+                    .unwrap_or_default()
+                    .chars()
+                    .take(40)
+                    .collect();
                 let name: String = a.s("name").unwrap_or("").chars().take(120).collect();
                 timers.push(json!({ "id": rand_hex(6), "craftId": craft, "name": name, "endsAt": now_ms() + (secs * 1000.0) as i64, "notified": false }));
                 state::progress_changed(&mut st, Some(sender))

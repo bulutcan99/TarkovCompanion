@@ -53,7 +53,7 @@ pub fn crop_around(img: &RgbaImage, cx: f64, cy: f64) -> CropPayload {
     let h = (hi as f64 - y).min(2.0 * r).max(0.0) as u32;
     let c = image::imageops::crop_imm(img, x as u32, y as u32, w, h).to_image();
     let mut data = c.into_raw();
-    for p in data.chunks_exact_mut(4) {
+    for p in data.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
     CropPayload { w, h, data, px: js_round(cx - x) as i64, py: js_round(cy - y) as i64, s, screen_h: hi }
@@ -102,7 +102,7 @@ pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Resu
     let mut best: Option<NameScan> = None;
     for t in texts {
         if let Some(BestMatch { key, score, second }) = best_match(&t, cands) {
-            if best.as_ref().map_or(true, |b| score > b.score) {
+            if best.as_ref().is_none_or(|b| score > b.score) {
                 best = Some(NameScan { key, score, second, text: t });
             }
         }
@@ -168,7 +168,7 @@ pub fn capture_screen_at_cursor() -> Result<Captured> {
             if lines != h {
                 return Err(anyhow!(T!("Ekran yakalanamadı")));
             }
-            for p in buf.chunks_exact_mut(4) {
+            for p in buf.as_chunks_mut::<4>().0 {
                 p.swap(0, 2); // BGRA → RGBA
                 p[3] = 255;
             }
@@ -186,7 +186,7 @@ pub fn capture_screen_at_cursor() -> Result<Captured> {
 
 /// Tamamen siyah görüntü (tam ekran "Fullscreen" kipinde GDI siyah verir)
 pub fn is_blank(img: &RgbaImage) -> bool {
-    img.width() == 0 || img.as_raw().chunks_exact(4).step_by(97).all(|p| p[0] < 3 && p[1] < 3 && p[2] < 3)
+    img.width() == 0 || img.as_raw().as_chunks::<4>().0.iter().step_by(97).all(|p| p[0] < 3 && p[1] < 3 && p[2] < 3)
 }
 
 // ---------- simge önbelleği ----------

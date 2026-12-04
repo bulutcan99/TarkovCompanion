@@ -133,11 +133,8 @@ pub fn bosses_from_raw(raw: &Value, loc: &Value) -> Value {
         }
     }
     goons.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    let maps: Vec<Value> = maps
-        .into_iter()
-        .map(|(_, o)| o)
-        .filter(|o| o.get("bosses").and_then(Value::as_array).map_or(false, |a| !a.is_empty()))
-        .collect();
+    let maps: Vec<Value> =
+        maps.into_iter().map(|(_, o)| o).filter(|o| o.get("bosses").and_then(Value::as_array).is_some_and(|a| !a.is_empty())).collect();
     json!({ "maps": maps, "goons": goons.into_iter().map(|(_, g)| g).collect::<Vec<_>>() })
 }
 
@@ -211,7 +208,7 @@ pub fn ammo_from_raw(raw: &Value, loc: &Value) -> Value {
             }
             let mut best: Option<&(String, usize)> = None;
             for f in &firsts {
-                if best.map_or(true, |b| f.1 > b.1) {
+                if best.is_none_or(|b| f.1 > b.1) {
                     best = Some(f);
                 }
             }

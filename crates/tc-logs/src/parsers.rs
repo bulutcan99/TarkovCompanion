@@ -73,7 +73,9 @@ pub fn parse_screenshot_name(file_name: &str) -> Option<Value> {
 
 // Log satırı: "2026-12-03 18:35:52.140|1.3.5.1.48982|Info|application|mesaj"
 static LINE_RE: Lazy<Regex> = Lazy::new(|| {
-    re(&format!(r"^\x{{FEFF}}?([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}} [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}\.[0-9]{{3}})\|[^|]*\|[^|]*\|[^|]*\|({DOT}*)$"))
+    re(&format!(
+        r"^\x{{FEFF}}?([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}} [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}\.[0-9]{{3}})\|[^|]*\|[^|]*\|[^|]*\|({DOT}*)$"
+    ))
 });
 fn line(l: &str) -> Option<(&str, &str)> {
     let c = LINE_RE.captures(l)?;
@@ -191,9 +193,8 @@ pub fn parse_application_log(text: &str) -> Vec<Value> {
 // network-connection log: "Connect (address: 212.102.48.246:17006)" ve
 // "Statistics (address: 212.102.48.246:17006, rtt: 81.125, lose: 0, sent: 257347, received: 130887)"
 static NET_CONNECT_RE: Lazy<Regex> = Lazy::new(|| re(r"^Connect \(address: ([0-9.]+):([0-9]+)\)"));
-static NET_STATS_RE: Lazy<Regex> = Lazy::new(|| {
-    re(r"^Statistics \(address: ([0-9.]+):([0-9]+), rtt: ([0-9.]+), lose: ([0-9]+), sent: ([0-9]+), received: ([0-9]+)\)")
-});
+static NET_STATS_RE: Lazy<Regex> =
+    Lazy::new(|| re(r"^Statistics \(address: ([0-9.]+):([0-9]+), rtt: ([0-9.]+), lose: ([0-9]+), sent: ([0-9]+), received: ([0-9]+)\)"));
 
 /// parseNetworkLog(text): net-connect, net-stats olayları
 pub fn parse_network_log(text: &str) -> Vec<Value> {
@@ -354,9 +355,8 @@ pub fn parse_push_log(text: &str) -> Vec<Value> {
 
 // backend log: "…|backend|---> Request HTTPS, id [2]: URL: https://gw-pvp-season.escapefromtarkov.com/client/game/start."
 // game/start isteğinin sunucusu oyun modunu verir (oturum içinde mod değişebilir).
-static GAME_START_RE: Lazy<Regex> = Lazy::new(|| {
-    re(&format!(r"Request HTTPS{DOT}*URL: https://(gw-[a-z0-9-]+)\.escapefromtarkov\.com/client/game/start"))
-});
+static GAME_START_RE: Lazy<Regex> =
+    Lazy::new(|| re(&format!(r"Request HTTPS{DOT}*URL: https://(gw-[a-z0-9-]+)\.escapefromtarkov\.com/client/game/start")));
 
 /// parseBackendLog(text): {kind:'mode', time, mode, host} olayları
 pub fn parse_backend_log(text: &str) -> Vec<Value> {

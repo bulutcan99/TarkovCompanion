@@ -176,7 +176,7 @@ pub fn find_names<S: AsRef<str>>(lines: &[S], candidates: &[Candidate], min: f64
                         continue;
                     }
                     let s = 1.0 - lev(&w, &p.nn) as f64 / w.len().max(p.nn.len()) as f64;
-                    if s >= need && h.as_ref().map_or(true, |h| s > h.score) {
+                    if s >= need && h.as_ref().is_none_or(|h| s > h.score) {
                         h = Some(Hit { key: p.key, score: s, i, k, len: p.nn.len() });
                     }
                 }

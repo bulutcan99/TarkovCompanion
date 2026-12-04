@@ -71,7 +71,15 @@ struct Ov {
     hide_gen: u64,
 }
 static OV: Lazy<Mutex<Ov>> = Lazy::new(|| {
-    Mutex::new(Ov { locked: true, loaded: HashMap::new(), pending: HashMap::new(), key_errors: vec![], tip_anchor: None, tip_gen: 0, hide_gen: 0 })
+    Mutex::new(Ov {
+        locked: true,
+        loaded: HashMap::new(),
+        pending: HashMap::new(),
+        key_errors: vec![],
+        tip_anchor: None,
+        tip_gen: 0,
+        hide_gen: 0,
+    })
 });
 
 fn win(k: &str) -> Option<WebviewWindow> {
@@ -85,7 +93,11 @@ fn cfg_get(kind: &str) -> Map<String, Value> {
     if !ov.is_object() {
         *ov = json!({});
     }
-    let e = ov.as_object_mut().unwrap().entry(kind.to_string()).or_insert_with(|| json!({ "visible": false, "bounds": null, "seeThrough": false, "opacity": 0.55 }));
+    let e = ov
+        .as_object_mut()
+        .unwrap()
+        .entry(kind.to_string())
+        .or_insert_with(|| json!({ "visible": false, "bounds": null, "seeThrough": false, "opacity": 0.55 }));
     e.as_object().cloned().unwrap_or_default()
 }
 fn cfg_set(kind: &str, key: &str, v: Value) {
@@ -146,10 +158,15 @@ fn work_areas() -> Vec<(f64, f64, f64, f64)> {
         .collect()
 }
 fn primary_area() -> (f64, f64, f64, f64) {
-    app().primary_monitor().ok().flatten().map(|m| {
-        let a = m.work_area();
-        (a.position.x as f64, a.position.y as f64, a.size.width as f64, a.size.height as f64)
-    }).unwrap_or((0.0, 0.0, 1920.0, 1040.0))
+    app()
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| {
+            let a = m.work_area();
+            (a.position.x as f64, a.position.y as f64, a.size.width as f64, a.size.height as f64)
+        })
+        .unwrap_or((0.0, 0.0, 1920.0, 1040.0))
 }
 fn default_bounds(k: &str) -> (f64, f64, f64, f64) {
     let (x, y, w, h) = primary_area();
@@ -280,7 +297,7 @@ pub fn toggle(k: &str) {
         return;
     };
     // Eşya bul: açık ama arkadaysa (ya da gizlendiyse) öne getir, öndeyse kapat
-    if kind(k).map_or(false, |x| x.interactive) && (!w.is_focused().unwrap_or(false) || !w.is_visible().unwrap_or(false)) {
+    if kind(k).is_some_and(|x| x.interactive) && (!w.is_focused().unwrap_or(false) || !w.is_visible().unwrap_or(false)) {
         OV.lock().hide_gen += 1;
         let _ = w.show();
         let _ = w.set_focus();
@@ -316,7 +333,7 @@ pub fn keys() -> Map<String, Value> {
 pub fn state() -> Value {
     let see = |k: &str| cfg_get(k).get("seeThrough").and_then(Value::as_bool).unwrap_or(false);
     let ov = OV.lock();
-    let finder_open = win("finder").map_or(false, |w| w.is_visible().unwrap_or(false));
+    let finder_open = win("finder").is_some_and(|w| w.is_visible().unwrap_or(false));
     json!({
         "locked": ov.locked,
         "minimap": { "open": win("minimap").is_some(), "seeThrough": see("minimap") },
@@ -390,11 +407,7 @@ fn place_and_show_tip(height: Option<f64>) {
     let Some(w) = win("tip") else { return };
     let Some((ax, ay)) = OV.lock().tip_anchor else { return };
     let areas = work_areas();
-    let wa = areas
-        .iter()
-        .copied()
-        .find(|a| ax >= a.0 && ax < a.0 + a.2 && ay >= a.1 && ay < a.1 + a.3)
-        .unwrap_or_else(primary_area);
+    let wa = areas.iter().copied().find(|a| ax >= a.0 && ax < a.0 + a.2 && ay >= a.1 && ay < a.1 + a.3).unwrap_or_else(primary_area);
     let width = kind("tip").unwrap().w;
     let cur_h = w.outer_size().map(|s| s.height as f64).unwrap_or(150.0);
     let height = height.unwrap_or(cur_h).round().clamp(60.0, 480.0);
@@ -500,7 +513,7 @@ pub fn show_item(payload: Value) {
 }
 /// Eşya bul penceresi görünürse içeriğini de güncelle
 pub fn finder_visible() -> bool {
-    win("finder").map_or(false, |w| w.is_visible().unwrap_or(false))
+    win("finder").is_some_and(|w| w.is_visible().unwrap_or(false))
 }
 
 pub fn restore() {

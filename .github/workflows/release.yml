@@ -1,0 +1,97 @@
+name: Release
+
+# Push a tag like v1.1.0 or v1.1.0-beta.1. The workflow builds the signed installer and
+# opens a DRAFT GitHub Release with the installer, its .sig file and latest.json.
+# Check the draft and publish it by hand; installed apps only see published releases.
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one).
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and draft release
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The repository uses SHA-256 object IDs, which actions/checkout doesn't support yet
+      - name: Checkout (SHA-256 repository)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Check the tag matches the app version
+        shell: pwsh
+        run: |
+          $ver = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $tag = "${{ github.ref_name }}"
+          if ($tag -ne "v$ver") { throw "Tag $tag doesn't match version $ver in src-tauri/tauri.conf.json" }
+          $cargo = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if ($cargo.Matches[0].Groups[1].Value -ne $ver) { throw "Cargo.toml version doesn't match $ver" }
+
+      - name: Rust toolchain (from rust-toolchain.toml)
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Tauri CLI
+        run: npm ci
+
+      - name: Tests
+        run: cargo test --workspace --exclude tarkov-companion --locked
+
+      - name: Build signed installer
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Repository secret TAURI_SIGNING_PRIVATE_KEY is not set' }
+          ./build-installer.ps1
+
+      - name: Release notes from CHANGELOG.md
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          $base = $ver -replace '-.*$', ''
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## $([regex]::Escape($base))\b" | Select-Object -First 1).LineNumber
+          $notes = if ($start) {
+            $rest = $lines[$start..($lines.Count - 1)]
+            $end = ($rest | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+            if ($end) { $rest[0..($end - 2)] } else { $rest }
+          } else { @("Tarkov Companion $ver") }
+          $notes += '', 'Install: download `TarkovCompanion-Setup-*.exe` and run it. Installed apps update themselves.'
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $files = @(Get-ChildItem dist -File | Where-Object { $_.Name -like 'TarkovCompanion-Setup-*' -or $_.Name -eq 'latest.json' } | ForEach-Object FullName)
+          if ($files.Count -ne 3) { throw "Expected 3 release files in dist, found $($files.Count)" }
+          $ghArgs = @('release', 'create', $tag) + $files + @('--repo', '${{ github.repository }}', '--draft', '--title', "Tarkov Companion $tag", '--notes-file', 'release-notes.md')
+          if ($tag -match '-') { $ghArgs += '--prerelease' }
+          gh @ghArgs
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }

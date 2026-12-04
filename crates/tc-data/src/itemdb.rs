@@ -164,7 +164,10 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
                 .set("task", or(b.get("taskUnlock"), None).cloned().unwrap_or(Value::Null))
                 .set(
                     "inputs",
-                    arr(b.get("requiredItems")).iter().map(|r| Obj::new().opt("item", r.get("item")).opt("count", r.get("count")).build()).collect::<Vec<_>>(),
+                    arr(b.get("requiredItems"))
+                        .iter()
+                        .map(|r| Obj::new().opt("item", r.get("item")).opt("count", r.get("count")).build())
+                        .collect::<Vec<_>>(),
                 )
                 .set("output", Obj::new().opt("item", at(oi, "item")).opt("count", at(oi, "count")).build())
                 .build(),
@@ -193,7 +196,13 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
                     "inputs",
                     arr(c.get("requiredItems"))
                         .iter()
-                        .map(|r| Obj::new().opt("item", r.get("item")).opt("count", r.get("count")).set("tool", truthy(at(r.get("attributes"), "tool"))).build())
+                        .map(|r| {
+                            Obj::new()
+                                .opt("item", r.get("item"))
+                                .opt("count", r.get("count"))
+                                .set("tool", truthy(at(r.get("attributes"), "tool")))
+                                .build()
+                        })
                         .collect::<Vec<_>>(),
                 )
                 .set("output", Obj::new().opt("item", at(pi, "item")).opt("count", at(pi, "count")).build())
@@ -238,7 +247,8 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
         } else {
             Value::Null
         };
-        let flea = if no_flea { Value::Null } else { or(or(it.get("avg24hPrice"), it.get("lastLowPrice")), None).cloned().unwrap_or(Value::Null) };
+        let flea =
+            if no_flea { Value::Null } else { or(or(it.get("avg24hPrice"), it.get("lastLowPrice")), None).cloned().unwrap_or(Value::Null) };
         out_items.insert(
             id.clone(),
             Obj::new()
@@ -256,7 +266,7 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
                 .set("w", w)
                 .set("h", h)
                 .set("grid", or(it.get("gridImageLink"), None).cloned().unwrap_or(Value::Null))
-                .set("types", types.iter().filter(|t| t.as_str().map_or(false, |s| KEEP_TYPES.contains(&s))).cloned().collect::<Vec<_>>())
+                .set("types", types.iter().filter(|t| t.as_str().is_some_and(|s| KEEP_TYPES.contains(&s))).cloned().collect::<Vec<_>>())
                 .build(),
         );
     }

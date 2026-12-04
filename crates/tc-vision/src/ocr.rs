@@ -86,10 +86,16 @@ pub fn prepare(img: &RgbaImage, o: PrepareOpts) -> GrayImage {
     let (w, h) = img.dimensions();
     let src = img.as_raw();
     let mut buf = vec![0u8; (w * h) as usize];
-    for (o_px, p) in buf.iter_mut().zip(src.chunks_exact(4)) {
+    for (o_px, p) in buf.iter_mut().zip(src.as_chunks::<4>().0) {
         let v = 255.0 - (0.114 * p[2] as f32 + 0.587 * p[1] as f32 + 0.299 * p[0] as f32);
         *o_px = match o.threshold {
-            Some(t) => if v < t as f32 { 0 } else { 255 },
+            Some(t) => {
+                if v < t as f32 {
+                    0
+                } else {
+                    255
+                }
+            }
             None => (v + 0.5).clamp(0.0, 255.0) as u8,
         };
     }
@@ -204,7 +210,7 @@ fn merge_rows(raw: Vec<Vec<OcrText>>, max_gap: Option<f64>) -> Vec<Vec<OcrText>>
             let ov = t.y1.min(b.y1) - t.y0.max(b.y0);
             let h = t.h().min(b.h()).max(1.0);
             let gap = b.x0 - t.x1;
-            ov >= 0.6 * h && gap >= -0.5 * h && max_gap.map_or(true, |m| gap <= m * t.h().max(b.h()))
+            ov >= 0.6 * h && gap >= -0.5 * h && max_gap.is_none_or(|m| gap <= m * t.h().max(b.h()))
         });
         match target {
             Some((t, tw)) => {
@@ -223,11 +229,16 @@ fn merge_rows(raw: Vec<Vec<OcrText>>, max_gap: Option<f64>) -> Vec<Vec<OcrText>>
 fn assemble(raw: Vec<Vec<OcrText>>, o: RecognizeOpts) -> OcrResult {
     let raw: Vec<Vec<OcrText>> = raw
         .into_iter()
-        .map(|ws| ws.into_iter().map(|mut w| {
-            // Oyun yazı tipinde sıfır çizgili: Windows OCR onu "Ø" okur
-            w.text = w.text.trim().replace(['Ø', 'ø'], "0");
-            w
-        }).filter(|w| !w.text.is_empty()).collect::<Vec<_>>())
+        .map(|ws| {
+            ws.into_iter()
+                .map(|mut w| {
+                    // Oyun yazı tipinde sıfır çizgili: Windows OCR onu "Ø" okur
+                    w.text = w.text.trim().replace(['Ø', 'ø'], "0");
+                    w
+                })
+                .filter(|w| !w.text.is_empty())
+                .collect::<Vec<_>>()
+        })
         .filter(|ws: &Vec<OcrText>| !ws.is_empty())
         .collect();
     let all_words: Vec<OcrText> = raw.iter().flatten().cloned().collect();
@@ -239,7 +250,11 @@ fn assemble(raw: Vec<Vec<OcrText>>, o: RecognizeOpts) -> OcrResult {
         Psm::SingleLine => {
             let mut ws = all_words.clone();
             ws.sort_by(|a, b| a.bbox.x0.partial_cmp(&b.bbox.x0).unwrap_or(std::cmp::Ordering::Equal));
-            if ws.is_empty() { vec![] } else { vec![line_of(&ws, true)] }
+            if ws.is_empty() {
+                vec![]
+            } else {
+                vec![line_of(&ws, true)]
+            }
         }
         Psm::Sparse => {
             let mut out = Vec::new();
@@ -332,8 +347,9 @@ mod engine {
                 return Ok(Eng { e, tag: tag.clone() });
             }
         }
-        let e = OcrEngine::TryCreateFromUserProfileLanguages()
-            .map_err(|_| anyhow!(tc_core::T!("Windows yazı tanıma (OCR) dili yüklü değil. Ayarlar → Saat ve dil → Dil bölümünden İngilizce ekle.")))?;
+        let e = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| {
+            anyhow!(tc_core::T!("Windows yazı tanıma (OCR) dili yüklü değil. Ayarlar → Saat ve dil → Dil bölümünden İngilizce ekle."))
+        })?;
         let tag = e.RecognizerLanguage().and_then(|l| l.LanguageTag()).map(|s| s.to_string()).unwrap_or_default();
         Ok(Eng { e, tag })
     }
@@ -361,7 +377,13 @@ mod engine {
         let dw = DataWriter::new()?;
         dw.WriteBytes(&bgra)?;
         let buf = dw.DetachBuffer()?;
-        let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, w as i32, h as i32, BitmapAlphaMode::Premultiplied)?;
+        let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(
+            &buf,
+            BitmapPixelFormat::Bgra8,
+            w as i32,
+            h as i32,
+            BitmapAlphaMode::Premultiplied,
+        )?;
         let res = eng.e.RecognizeAsync(&bmp)?.get()?;
         let mut out = Vec::new();
         for line in res.Lines()? {
@@ -416,7 +438,11 @@ mod tests {
         assert_eq!(one.lines[0].text, "a   b");
         assert_eq!(one.lines[0].bbox, BBox { x0: 0.0, y0: 0.0, x1: 60.0, y1: 10.0 });
         // Windows'un tireden böldüğü satır birleşir; uzaktaki sütun dağınık kipte ayrı kalır, blokta birleşir
-        let split = vec![vec![w("Sew", 0.0, 30.0), w("Good", 35.0, 70.0), w("-", 75.0, 80.0)], vec![w("part", 88.0, 120.0), w("4", 125.0, 130.0)], vec![w("Shoreline", 400.0, 480.0)]];
+        let split = vec![
+            vec![w("Sew", 0.0, 30.0), w("Good", 35.0, 70.0), w("-", 75.0, 80.0)],
+            vec![w("part", 88.0, 120.0), w("4", 125.0, 130.0)],
+            vec![w("Shoreline", 400.0, 480.0)],
+        ];
         let s = assemble(split.clone(), RecognizeOpts { psm: Psm::Sparse, words: false });
         assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Sew Good - part 4", "Shoreline"]);
         let b = assemble(split, RecognizeOpts { psm: Psm::Block, words: false });

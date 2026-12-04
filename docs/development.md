@@ -47,9 +47,23 @@ The app can open, record its state and close by itself. Always point it at test 
 The screenshots in these docs were made this way, on a demo profile.
 
 ## Releasing
-1. Bump the version in `src-tauri/tauri.conf.json` and `Cargo.toml` (`workspace.package.version`).
-2. Run `powershell -ExecutionPolicy Bypass -File build-installer.ps1`. It writes to `dist\`: `TarkovCompanion-Setup-<version>.exe`, its `.sig` file, and `latest.json`.
-3. Create a GitHub Release tagged `v<version>` and upload those three files. Without `latest.json`, installed apps won't see the new version.
+Releases are built by GitHub Actions ([release.yml](../.github/workflows/release.yml)):
+1. Bump the version in `src-tauri/tauri.conf.json`, `Cargo.toml` (`workspace.package.version`) and `package.json`, and add a section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v1.1.0` and `git push origin v1.1.0`. A tag with a suffix (`v1.1.0-beta.1`) becomes a pre-release.
+3. The workflow checks that the tag matches the version, runs the tests, builds the signed installer and opens a **draft** release with `TarkovCompanion-Setup-<version>.exe`, its `.sig` file and `latest.json`, with notes taken from the changelog.
+4. Check the draft and click **Publish**. Installed apps only see published releases.
+
+The workflow needs the repository secret `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and, if the key has a password, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+To build locally instead, run `powershell -ExecutionPolicy Bypass -File build-installer.ps1`; it writes the same three files to `dist\` and you upload them by hand.
+
+## Continuous integration
+[ci.yml](../.github/workflows/ci.yml) runs on every push to `main` and on pull requests, on Windows:
+- `cargo fmt --check` and `cargo clippy -D warnings` (no warnings allowed)
+- a syntax check of the UI's JavaScript
+- the tests and a build of the app
+
+The Rust version is pinned in `rust-toolchain.toml`. The repository uses SHA-256 object IDs, which `actions/checkout` doesn't support, so the workflows check out with plain `git`.
 
 Updates are signed with `%USERPROFILE%\.tauri\tarkov-companion.key`; the public key is in `tauri.conf.json`. **Never commit the private key, and back it up**: without it, installed apps won't accept new versions. Installer artwork is made by `build/make-installer-art.ps1`.
 

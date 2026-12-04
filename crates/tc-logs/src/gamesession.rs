@@ -327,11 +327,7 @@ impl Session {
                 }
                 "raid-end" => {
                     if let Some(r) = inner.st.get("raid").filter(|r| js::truthy(Some(r))) {
-                        notify = Some(obj(&[
-                            ("kind", Some(&"raid-end".into())),
-                            ("map", r.get("map")),
-                            ("startAt", r.get("startAt")),
-                        ]));
+                        notify = Some(obj(&[("kind", Some(&"raid-end".into())), ("map", r.get("map")), ("startAt", r.get("startAt"))]));
                     }
                     inner.st.insert("raid".into(), Value::Null);
                 }
@@ -360,7 +356,12 @@ impl Session {
                         let n = flea.len() - MAX_FLEA;
                         flea.drain(..n);
                     }
-                    notify = Some(obj(&[("kind", Some(&kind_v)), ("itemId", ev.get("itemId")), ("count", ev.get("count")), ("pay", Some(&pay))]));
+                    notify = Some(obj(&[
+                        ("kind", Some(&kind_v)),
+                        ("itemId", ev.get("itemId")),
+                        ("count", ev.get("count")),
+                        ("pay", Some(&pay)),
+                    ]));
                     save = true;
                 }
                 "insurance" => {

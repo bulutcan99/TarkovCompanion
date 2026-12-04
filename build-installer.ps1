@@ -9,10 +9,13 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $conf = Get-Content (Join-Path $root 'src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json
 $ver = $conf.version
-$keyFile = Join-Path $env:USERPROFILE '.tauri\tarkov-companion.key'
-if (-not (Test-Path $keyFile)) { throw "Signing key not found: $keyFile" }
 $env:Path += ";$env:USERPROFILE\.cargo\bin"
-$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $keyFile -Raw
+# CI passes the key in TAURI_SIGNING_PRIVATE_KEY (a repository secret); locally it comes from the key file
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+  $keyFile = Join-Path $env:USERPROFILE '.tauri\tarkov-companion.key'
+  if (-not (Test-Path $keyFile)) { throw "Signing key not found: $keyFile" }
+  $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $keyFile -Raw
+}
 if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '' }
 
 Push-Location $root

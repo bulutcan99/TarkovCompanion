@@ -20,7 +20,8 @@ struct Shared {
     scan_history: Option<Vec<Value>>,
     stats_mem: Option<(i64, Value)>,
 }
-static SH: Lazy<Mutex<Shared>> = Lazy::new(|| Mutex::new(Shared { squad_needs: None, squad_quests: None, scan_history: None, stats_mem: None }));
+static SH: Lazy<Mutex<Shared>> =
+    Lazy::new(|| Mutex::new(Shared { squad_needs: None, squad_quests: None, scan_history: None, stats_mem: None }));
 
 fn setting(k: &str) -> Value {
     ST.lock().settings.get(k).cloned().unwrap_or(Value::Null)
@@ -126,7 +127,7 @@ fn phone_token() -> String {
     if !ph.is_object() {
         *ph = json!({});
     }
-    let ok = ph.s("token").map_or(false, |t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    let ok = ph.s("token").is_some_and(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
     if !ok {
         ph["token"] = json!(tc_core::rand_hex(16));
         state::save_settings(&st);
@@ -211,7 +212,10 @@ fn scan_hist() -> Vec<Value> {
 fn add_scan(r: &Value) {
     let mut list = scan_hist();
     let alts: Vec<Value> = r.arr("alts").iter().take(3).map(|a| a.get("id").cloned().unwrap_or(Value::Null)).collect();
-    list.insert(0, json!({ "id": r.get("id"), "at": tc_core::now_ms(), "sure": r.b("ok"), "via": r.s("via").unwrap_or("icon"), "alts": alts }));
+    list.insert(
+        0,
+        json!({ "id": r.get("id"), "at": tc_core::now_ms(), "sure": r.b("ok"), "via": r.s("via").unwrap_or("icon"), "alts": alts }),
+    );
     list.truncate(40);
     SH.lock().scan_history = Some(list.clone());
     let _ = write_json(&scans_file(), &json!({ "list": list }));
@@ -219,10 +223,10 @@ fn add_scan(r: &Value) {
 }
 /// Tanıma sonucu: imlecin yanında küçük kutu ya da (ayarla) Eşya bul penceresi
 pub fn on_scan_result(r: Value) {
-    if r.get("id").map_or(false, |v| !v.is_null()) {
+    if r.get("id").is_some_and(|v| !v.is_null()) {
         add_scan(&r);
     }
-    let payload = if r.get("id").map_or(false, |v| !v.is_null()) {
+    let payload = if r.get("id").is_some_and(|v| !v.is_null()) {
         json!({ "id": r["id"], "alts": r.get("alts").cloned().unwrap_or(json!([])), "score": r.get("score"), "ms": r.get("ms"), "sure": r.b("ok"), "note": if r.b("ok") { Value::Null } else { r.get("error").cloned().unwrap_or(Value::Null) }, "via": r.s("via").unwrap_or("icon") })
     } else {
         json!({ "id": null, "alts": r.get("alts").cloned().unwrap_or(json!([])), "error": r.s("error").map(String::from).unwrap_or_else(|| T!("Eşya tanınamadı")), "ms": r.get("ms") })
@@ -300,7 +304,8 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             squad()?.state()
         }
         "squad:profile" => {
-            let name: String = a.s("name").map(String::from).unwrap_or_else(|| T!("Oyuncu")).replace(['<', '>'], "").chars().take(24).collect();
+            let name: String =
+                a.s("name").map(String::from).unwrap_or_else(|| T!("Oyuncu")).replace(['<', '>'], "").chars().take(24).collect();
             {
                 let mut st = ST.lock();
                 let sq = st.settings.entry("squad").or_insert_with(|| json!({}));
@@ -382,7 +387,13 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let re = regex::Regex::new(r"AccountId[:=]\s*(\d{4,12})").unwrap();
             let logs = state::logs_dir();
             let mut folders: Vec<String> = std::fs::read_dir(&logs)
-                .map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("log_")).collect())
+                .map(|r| {
+                    r.filter_map(|e| e.ok())
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| e.file_name().to_string_lossy().to_string())
+                        .filter(|n| n.starts_with("log_"))
+                        .collect()
+                })
                 .unwrap_or_default();
             folders.sort();
             folders.reverse();
@@ -405,7 +416,11 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
         "stats:settings" => {
             if a.is_object() {
                 let cur = setting("stats");
-                let aid = a.get("aid").and_then(|v| v.as_str().map(String::from).or_else(|| (!v.is_null()).then(|| v.to_string()))).or_else(|| cur.s("aid").map(String::from)).unwrap_or_default();
+                let aid = a
+                    .get("aid")
+                    .and_then(|v| v.as_str().map(String::from).or_else(|| (!v.is_null()).then(|| v.to_string())))
+                    .or_else(|| cur.s("aid").map(String::from))
+                    .unwrap_or_default();
                 let aid = aid.trim().to_string();
                 let ok = (4..=12).contains(&aid.len()) && aid.bytes().all(|b| b.is_ascii_digit());
                 let mut st = ST.lock();
@@ -413,7 +428,11 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
                 state::save_settings(&st);
             }
             let s = setting("stats");
-            if s.is_object() { s } else { json!({ "aid": "", "consent": false }) }
+            if s.is_object() {
+                s
+            } else {
+                json!({ "aid": "", "consent": false })
+            }
         }
         "stats:get" => {
             let s = setting("stats");
@@ -434,7 +453,9 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
                 Err(e) => return Ok(json!({ "error": e.to_string() })),
             };
             if res.status().as_u16() == 404 {
-                return Ok(json!({ "error": T!("tarkov.dev bu hesabı henüz tanımıyor (profilin tarkov.dev/players sayfasında bir kez aranmış olmalı)") }));
+                return Ok(
+                    json!({ "error": T!("tarkov.dev bu hesabı henüz tanımıyor (profilin tarkov.dev/players sayfasında bir kez aranmış olmalı)") }),
+                );
             }
             if !res.status().is_success() {
                 return Ok(json!({ "error": format!("tarkov.dev HTTP {}", res.status().as_u16()) }));

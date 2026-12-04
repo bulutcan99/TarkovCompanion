@@ -60,7 +60,22 @@ fn stash_layout_finds_gear() {
     let qy = lay.quick_y.expect("quickY");
     assert!((qy - 1241.4).abs() < 15.0, "quickY {qy}");
     let heads: HashSet<String> = lay.headers.iter().map(|h| crate::text::norm(&h.text)).collect();
-    for h in ["earpiece", "headwear", "face cover", "armband", "body armor", "eyewear", "dogtag", "on sling", "on back", "holster", "sheath", "tactical rig", "backpack", "pouch"] {
+    for h in [
+        "earpiece",
+        "headwear",
+        "face cover",
+        "armband",
+        "body armor",
+        "eyewear",
+        "dogtag",
+        "on sling",
+        "on back",
+        "holster",
+        "sheath",
+        "tactical rig",
+        "backpack",
+        "pouch",
+    ] {
         assert!(heads.iter().any(|x| x == h || x.starts_with(&format!("{h} "))), "başlık yok: {h} ({heads:?})");
     }
     let sp = lay.special_rect.expect("specialRect");
@@ -100,7 +115,16 @@ fn capture_smoke() {
     assert!(c.img.width() > 0 && c.img.height() > 0);
     assert!(c.cx >= 0.0 && c.cy >= 0.0 && c.cx <= c.img.width() as f64 && c.cy <= c.img.height() as f64);
     let p = crate::scan::crop_around(&c.img, c.cx, c.cy);
-    eprintln!("ekran {}x{} imleç {},{} kesit {}x{} boş={}", c.img.width(), c.img.height(), c.cx, c.cy, p.w, p.h, crate::scan::is_blank(&c.img));
+    eprintln!(
+        "ekran {}x{} imleç {},{} kesit {}x{} boş={}",
+        c.img.width(),
+        c.img.height(),
+        c.cx,
+        c.cy,
+        p.w,
+        p.h,
+        crate::scan::is_blank(&c.img)
+    );
 }
 
 #[test]

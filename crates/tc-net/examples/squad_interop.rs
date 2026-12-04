@@ -6,7 +6,8 @@ use std::time::Duration;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let squad = tc_net::create_squad(|| json!({ "name": "Rust", "map": "customs", "pos": { "x": 1.5, "y": 0, "z": 2 }, "yaw": 45 }), |_| {});
+    let squad =
+        tc_net::create_squad(|| json!({ "name": "Rust", "map": "customs", "pos": { "x": 1.5, "y": 0, "z": 2 }, "yaw": 45 }), |_| {});
     match args.get(1).map(String::as_str) {
         Some("host") => {
             let st = squad.host(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(18800));

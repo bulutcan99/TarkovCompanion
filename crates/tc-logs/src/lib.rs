@@ -44,8 +44,7 @@ pub mod raids;
 
 pub use gamesession::{RaidMinutes, Session};
 pub use parsers::{
-    nameid_fallback, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name,
-    NAMEID_FALLBACK,
+    nameid_fallback, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name, NAMEID_FALLBACK,
 };
 pub use raids::{merge_raids, raid_duration, raid_key, ModeAt, RaidTracker, MAX_RAIDS};
 

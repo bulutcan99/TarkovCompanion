@@ -13,7 +13,8 @@ pub(crate) const DOT: &str = r"[^\n\r\x{2028}\x{2029}]";
 fn is_js_ws(c: char) -> bool {
     matches!(
         c,
-        '\t' | '\n' | '\x0B' | '\x0C' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}'
+        '\t' | '\n' | '\x0B' | '\x0C' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}' | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}'
     )
 }
 
@@ -129,11 +130,7 @@ pub(crate) fn to_string(v: &Value) -> String {
             _ => num_to_string(n.as_f64().unwrap_or(f64::NAN)),
         },
         Value::String(s) => s.clone(),
-        Value::Array(a) => a
-            .iter()
-            .map(|e| if e.is_null() { String::new() } else { to_string(e) })
-            .collect::<Vec<_>>()
-            .join(","),
+        Value::Array(a) => a.iter().map(|e| if e.is_null() { String::new() } else { to_string(e) }).collect::<Vec<_>>().join(","),
         Value::Object(_) => "[object Object]".into(),
     }
 }

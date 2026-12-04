@@ -177,7 +177,8 @@ pub fn build_layers(raw: &Value, normalized_name: &str) -> Value {
             let t = if truthy(t) { t } else { None };
             let ty = or(at(t, "normalizedName"), c.get("lootContainer"));
             let tn = tr(at(t, "name"));
-            let name = if truthy(Some(&tn)) { tn } else { or(at(t, "normalizedName"), None).cloned().unwrap_or_else(|| json!(T!("Konteyner"))) };
+            let name =
+                if truthy(Some(&tn)) { tn } else { or(at(t, "normalizedName"), None).cloned().unwrap_or_else(|| json!(T!("Konteyner"))) };
             Obj::new().opt("type", ty).set("name", name).set("position", pt(c.get("position"))).build()
         })
         .collect();
@@ -193,7 +194,7 @@ pub fn build_layers(raw: &Value, normalized_name: &str) -> Value {
         values(m.get("switches")).into_iter().map(|s| json!({ "name": tr(s.get("name")), "position": pt(s.get("position")) })).collect();
     let loose: Vec<Value> = values(m.get("lootLoose"))
         .into_iter()
-        .filter(|l| truthy(l.get("position")) && l.get("items").map_or(false, Value::is_array))
+        .filter(|l| truthy(l.get("position")) && l.get("items").is_some_and(Value::is_array))
         .map(|l| json!({ "position": pt(l.get("position")), "items": arr(l.get("items")).iter().take(60).cloned().collect::<Vec<_>>() }))
         .collect();
     json!({
