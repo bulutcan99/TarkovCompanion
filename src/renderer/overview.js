@@ -1,10 +1,10 @@
 'use strict';
 /* global tq, state, $, esc, page, IS_MAIN, questStatus, suggestions, questMaps, revealQuest, showPage, setMap, setQuestWithChain, buildGraph, graph,
-   idb, needsOf, haveOf, loadItemDb, hs, loadHideout, loadTraders, runWizard */
+   idb, needsOf, haveOf, itemOf, itemImg, openItem, loadItemDb, hs, loadHideout, loadTraders, runWizard */
 // Overview page (home): what to do next, how far you are (quests, Kappa, Lightkeeper, items, hideout),
 // trader loyalty and how many quests you finished each week. Everything comes from your own progress file.
 
-const ov = { loadingItems: false, loadingHideout: false };
+const ov = { loadingItems: false, loadingHideout: false, goal: localStorage.getItem('ovGoal') || 'kappa' };
 
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const pctStr = (p) => (LANG === 'tr' ? `%${p}` : `${p}%`);
@@ -88,6 +88,94 @@ function weeklyDone(weeks = 8) {
   return buckets;
 }
 
+// ---------- goals: Kappa and Lightkeeper ----------
+// A goal = its final quest plus every quest that leads to it (and quests tarkov.dev flags for it).
+// Kappa ends at Fence's "Collector"; Lightkeeper at "Keeper's Word".
+function ancestorsOf(id, out = new Set()) {
+  for (const r of state.taskById.get(id)?.taskRequirements || []) {
+    const p = r.task?.id;
+    if (state.taskById.has(p) && !out.has(p)) {
+      out.add(p);
+      ancestorsOf(p, out);
+    }
+  }
+  return out;
+}
+const GOAL_END = { kappa: 'collector', lightkeeper: 'keepers-word' };
+function goalQuests(goal) {
+  if (ov.goalCache?.tasks === state.tasks && ov.goalCache[goal]) return ov.goalCache[goal];
+  if (ov.goalCache?.tasks !== state.tasks) ov.goalCache = { tasks: state.tasks };
+  const end = state.tasks.find((t) => t.normalizedName === GOAL_END[goal]);
+  const set = new Set();
+  if (end) {
+    set.add(end.id);
+    ancestorsOf(end.id, set);
+  }
+  for (const t of state.tasks) if (goal === 'kappa' ? t.kappaRequired : t.lightkeeperRequired) set.add(t.id);
+  return (ov.goalCache[goal] = { end, ids: set });
+}
+// Items handed over in Collector: { id, count, fir }
+function kappaItems() {
+  const end = goalQuests('kappa').end;
+  if (!end || !idb.data) return null;
+  const out = [];
+  for (const [id, u] of Object.entries(idb.data.uses)) for (const q of u.quests) if (q.task === end.id && !q.alt) out.push({ id, count: q.count, fir: q.fir, obj: q.obj });
+  return out;
+}
+
+function goalHtml() {
+  const g = ov.goal;
+  const { end, ids } = goalQuests(g);
+  const quests = [...ids].map((id) => state.taskById.get(id)).filter(Boolean);
+  const done = quests.filter((t) => state.progress.quests[t.id]?.status === 'completed').length;
+  const left = quests.filter((t) => state.progress.quests[t.id]?.status !== 'completed');
+  const maxLvl = Math.max(0, ...left.map((t) => t.minPlayerLevel || 0));
+  const items = g === 'kappa' ? kappaItems() : null;
+  const itemsDone = items ? items.filter((i) => state.progress.objectives[i.obj] || haveOf(i.id) >= i.count).length : 0;
+  // remaining quests by trader
+  const byTrader = new Map();
+  for (const t of left) {
+    const k = t.trader?.name || '?';
+    if (!byTrader.has(k)) byTrader.set(k, []);
+    byTrader.get(k).push(t);
+  }
+  const groups = [...byTrader]
+    .map(([name, list]) => `<div class="ov-gq"><div class="ov-gq-h">${esc(name)} <span class="muted">${list.length}</span></div>${list
+      .sort((a, b) => (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0))
+      .map((t) => {
+        const st = questStatus(t);
+        const pill = st === 'started' ? `<span class="pill acc">${T('Aktif')}</span>` : st === 'available' ? `<span class="pill ok">${T('Alınabilir')}</span>` : `<span class="pill">${T('Kilitli')}</span>`;
+        return `<button class="ov-link" data-ovreveal="${t.id}"><span>${esc(t.name)}</span>${pill}</button>`;
+      })
+      .join('')}</div>`)
+    .join('');
+  const itemGrid = items
+    ? `<div class="label" style="margin-top:6px">${T('Kappa eşyaları')} <span class="muted">${itemsDone}/${items.length}</span></div>
+      <div class="ov-kitems">${items
+        .sort((a, b) => (haveOf(a.id) >= a.count) - (haveOf(b.id) >= b.count))
+        .map((i) => {
+          const ok = state.progress.objectives[i.obj] || haveOf(i.id) >= i.count;
+          const it = itemOf(i.id);
+          return `<button class="ov-kitem${ok ? ' ok' : ''}" data-ovitem="${i.id}" title="${esc(it?.name || '')}${i.fir ? ' · FiR' : ''}">${itemImg(i.id)}<span>${ok ? '✓' : `${Math.min(haveOf(i.id), i.count)}/${i.count}`}</span></button>`;
+        })
+        .join('')}</div>`
+    : g === 'kappa'
+      ? `<p class="muted small">${T('Yükleniyor…')}</p>`
+      : '';
+  return `<div class="ov-sec ov-box">
+    <div class="ov-goal-head"><div class="label">${T('Hedefler')}</div>
+      <div class="tabs seg"><button data-ovgoal="kappa" class="${g === 'kappa' ? 'active' : ''}">Kappa</button><button data-ovgoal="lightkeeper" class="${g === 'lightkeeper' ? 'active' : ''}">Lightkeeper</button></div></div>
+    ${!end ? `<p class="muted">${T('Bu hedefin son görevi verilerde bulunamadı.')}</p>` : `
+    <div class="ov-facts">
+      <div><span class="label">${T('Görevler')}</span><b>${done} / ${quests.length}</b></div>
+      <div><span class="label">${T('Son görev')}</span><b>${esc(end.name)}</b></div>
+      <div><span class="label">${T('Gereken en yüksek seviye')}</span><b>${maxLvl ? T('Sv {n}', { n: maxLvl }) : '—'}</b></div>
+    </div>
+    ${left.length ? `<div class="ov-goal-quests">${groups}</div>` : `<p class="ok">${T('Bu hedefin bütün görevleri bitti.')}</p>`}
+    ${itemGrid}`}
+  </div>`;
+}
+
 function progressCard(label, a, b, cls, sub) {
   const p = pctOf(a, b);
   return `<div class="ov-stat">
@@ -167,13 +255,18 @@ function renderOverview() {
 
   // ----- progress -----
   const all = questCounts();
-  const kappa = questCounts((t) => t.kappaRequired);
-  const lk = questCounts((t) => t.lightkeeperRequired);
+  const kIds = goalQuests('kappa').ids;
+  const lIds = goalQuests('lightkeeper').ids;
+  const kappa = questCounts((t) => kIds.has(t.id));
+  const lk = questCounts((t) => lIds.has(t.id));
+  const ki = kappaItems();
+  const kiDone = ki ? ki.filter((i) => state.progress.objectives[i.obj] || haveOf(i.id) >= i.count).length : 0;
   const ic = itemCounts();
   const hc = hideoutCounts();
   const cards = [
     progressCard(T('Görevler'), all.done, all.total, 'ok', T('{n} aktif', { n: all.active })),
     progressCard(T('Kappa görevleri'), kappa.done, kappa.total, 'kappa', T('{n} kaldı', { n: kappa.total - kappa.done })),
+    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş')) : loadingCard(T('Kappa eşyaları')),
     lk.total ? progressCard(T('Lightkeeper görevleri'), lk.done, lk.total, 'info', T('{n} kaldı', { n: lk.total - lk.done })) : '',
     ic ? progressCard(T('Görev eşyaları'), ic.q.have, ic.q.need, '', T('bitmemiş görevler için toplanan')) : loadingCard(T('Görev eşyaları')),
     ic ? progressCard(T('Hideout eşyaları'), ic.h.have, ic.h.need, '', T('sonraki seviyeler için toplanan')) : loadingCard(T('Hideout eşyaları')),
@@ -198,6 +291,23 @@ function renderOverview() {
     })
     .join('');
 
+  // ----- what finished quests earned, most recent first -----
+  const RUB = '5449016a4bdc2d6f028b456f';
+  let xp = 0, rubles = 0;
+  const recent = [];
+  for (const t of state.tasks) {
+    const rec = state.progress.quests[t.id];
+    if (rec?.status !== 'completed') continue;
+    xp += t.experience || 0;
+    for (const r of t.rewards?.items || []) if (r.id === RUB) rubles += r.count || 0;
+    recent.push({ t, at: Date.parse(rec.time) || 0 });
+  }
+  recent.sort((a, b) => b.at - a.at);
+  const recentHtml = recent
+    .slice(0, 6)
+    .map((r) => `<button class="ov-link" data-ovreveal="${r.t.id}"><span>${esc(r.t.name)}</span><span class="muted">${esc(r.t.trader?.name || '')} · ${r.at ? new Date(r.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : ''}</span></button>`)
+    .join('');
+
   // ----- weekly momentum -----
   const weeks = weeklyDone(8);
   const peak = Math.max(1, ...weeks);
@@ -214,6 +324,7 @@ function renderOverview() {
   el.innerHTML = `<div class="ov-wrap">
     <div class="ov-row2">${raidCard}${questCard}</div>
     <div class="ov-sec"><div class="label">${T('İlerleme')}</div><div class="ov-grid">${cards}</div></div>
+    ${goalHtml()}
     <div class="ov-row2">
       <div class="ov-sec ov-box"><div class="label">${T('Tüccar sadakati')}</div>
         <div class="ov-traders">${traders || `<p class="muted">${T('Yükleniyor…')}</p>`}</div>
@@ -225,7 +336,13 @@ function renderOverview() {
           <div><span class="label">${T('Haftalık ortalama')}</span><b>${fmtNum(last4, { maximumFractionDigits: 1 })}</b></div>
           <div><span class="label">${T('Kappa temposu')}</span><b>${kLeft === 0 ? T('Tamamlandı') : pace ? T('~{n} hafta', { n: pace }) : '—'}</b></div>
         </div>
-        <p class="muted small">${T('Son 4 haftada bitirdiğin görevlerden hesaplanır.')}</p></div>
+        <p class="muted small">${T('Son 4 haftada bitirdiğin görevlerden hesaplanır.')}</p>
+        <div class="ov-facts">
+          <div><span class="label">${T('Görevlerden XP')}</span><b>${fmtNum(xp)}</b></div>
+          <div><span class="label">${T('Görevlerden ruble')}</span><b>${fmtNum(rubles)} ₽</b></div>
+          <div><span class="label">${T('Tamamlanan')}</span><b>${fmtNum(recent.length)}</b></div>
+        </div>
+        ${recentHtml ? `<div class="ov-also"><span class="label">${T('Son tamamlananlar')}</span>${recentHtml}</div>` : ''}</div>
     </div>
   </div>`;
 }
@@ -239,6 +356,11 @@ function wireOverview() {
       showPage('map');
       setMap(b.dataset.ovmap, T('Genel bakıştan'));
     } else if (b.dataset.ovreveal) revealQuest(b.dataset.ovreveal);
+    else if (b.dataset.ovgoal) {
+      ov.goal = b.dataset.ovgoal;
+      localStorage.setItem('ovGoal', ov.goal);
+      renderOverview();
+    } else if (b.dataset.ovitem && typeof openItem === 'function') openItem(b.dataset.ovitem);
     else if (b.dataset.ovstart) {
       await setQuestWithChain(b.dataset.ovstart, 'started');
       renderOverview();

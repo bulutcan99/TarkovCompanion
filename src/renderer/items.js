@@ -158,7 +158,7 @@ function renderItems() {
         <div><span class="label">${T('Artık gerekmeyen')}</span><b>${spare.length}</b></div>
       </div>
       <div class="chips key-chips">${chip('needed', T('Gereken'), needed.length)}${chip('missing', T('Eksik'), missing.length)}${chip('owned', T('Elimde'), needed.length - missing.length)}${chip('active', T('Aktif görevde'), all.filter((r) => r.active).length)}${chip('spare', T('Artık gerekmeyen'), spare.length)}</div>` +
-      (rows.map((r) => keyRow(r.id, r.open, r.active, r.owned, r.done)).join('') ||
+      (keyGroupsHtml(rows) ||
         `<p class="muted pad">${f === 'spare' ? T('Elinde artık gerekmeyen anahtar yok.') : f === 'missing' ? T('Eksik anahtarın yok.') : T('Bitmemiş görevlerin için anahtar gerekmiyor.')}</p>`);
   } else {
     const ids = Object.keys(idb.data.items).filter((id) => matches(id, q));
@@ -213,6 +213,27 @@ function keyRows() {
     rows.push({ id, open, active, owned: haveOf(id) > 0, done: uses.length - open.length });
   }
   return rows;
+}
+
+// Keys grouped by the map they open a door on (a key for several maps shows under each)
+function keyGroupsHtml(rows) {
+  if (!rows.length) return '';
+  const groups = new Map();
+  for (const r of rows) {
+    const maps = [...new Set((r.open.length ? r.open : []).map((k) => k.map).filter(Boolean))];
+    for (const m of maps.length ? maps : ['']) {
+      if (!groups.has(m)) groups.set(m, []);
+      groups.get(m).push(r);
+    }
+  }
+  const name = (m) => (m ? state.apiMaps.find((x) => x.normalizedName === m)?.name || m : T('Haritasız'));
+  return [...groups]
+    .sort((a, b) => (!a[0]) - (!b[0]) || b[1].length - a[1].length)
+    .map(([m, list]) => {
+      const owned = list.filter((r) => r.owned).length;
+      return `<div class="key-group"><b>${esc(name(m))}</b><span class="muted small">${T('{n} anahtar', { n: list.length })} · ${T('{n} tanesi elinde', { n: owned })}</span></div>` + list.map((r) => keyRow(r.id, r.open, r.active, r.owned, r.done)).join('');
+    })
+    .join('');
 }
 
 function keyRow(id, open, active, owned, done) {
@@ -294,12 +315,30 @@ function itemDetailHtml(id, { compact = false } = {}) {
       <div><span class="muted">${T('Hücre başı')}</span><b>${perSlot ? rub(perSlot) : '—'}</b><small>${T('satış / hücre')}</small></div>
     </div>
     ${!fleaOpen() ? `<p class="muted small">${T('Seviyen bit pazarı seviyesinin ({n}) altında: alış ve satışta sadece tüccarlar sayılıyor.', { n: idb.data.flea.minPlayerLevel })}</p>` : ''}
+    ${unlockHtml(id)}
     ${section(T('Görevler'), quests, (u.quests || []).length)}
     ${section('Hideout', hideout, (u.hideout || []).length)}
     ${compact ? '' : section(T('Takasla al'), bOut.slice(0, 8).map((x) => recipe(x.inputs, x.output, `${x.trader} LL${x.level}`)).join(''), bOut.length)}
     ${compact ? '' : section(T('Takasta kullanılır'), bIn.slice(0, 8).map((x) => recipe(x.inputs, x.output, `${x.trader} LL${x.level}`)).join(''), bIn.length)}
     ${compact ? '' : section(T('Üretilir'), cOut.slice(0, 6).map((x) => recipe(x.inputs.filter((r) => !r.tool), x.output, `${x.station} ${x.level} · ${dur(x.duration)}`)).join(''), cOut.length)}
     ${compact ? '' : section(T('Üretimde kullanılır'), cIn.slice(0, 6).map((x) => recipe(x.inputs.filter((r) => !r.tool), x.output, `${x.station} ${x.level}`)).join(''), cIn.length)}`;
+}
+
+// Trader offers and barters for this item that a quest unlocks
+function unlockHtml(id) {
+  const rows = [
+    ...(idb.data.offers || []).filter((o) => o.item === id && o.task).map((o) => ({ task: o.task, trader: o.traderKey, level: o.level, kind: T('Satın alma') })),
+    ...(idb.data.barters || []).filter((b) => b.output.item === id && b.task).map((b) => ({ task: b.task, trader: b.trader, level: b.level, kind: T('Takas') })),
+  ];
+  if (!rows.length) return '';
+  const trName = (k) => (typeof page !== 'undefined' && page.traders?.list.find((t) => t.normalizedName === k)?.name) || k;
+  return `<h4>${T('Görevle açılır')}</h4><ul class="dl">${rows
+    .map((r) => {
+      const t = state.taskById.get(r.task);
+      const st = t ? questStatus(t) : 'locked';
+      return `<li class="s-${st}" ${t ? `data-quest="${r.task}"` : ''}><b>${esc(t?.name || r.task)}</b> <span class="muted">${esc(t?.trader?.name || '')}</span><div class="sub">${r.kind} · ${esc(trName(r.trader))} LL${r.level} · <span class="st">${STATUS_TR[st]}</span></div></li>`;
+    })
+    .join('')}</ul>`;
 }
 
 function renderItemDetail() {
@@ -324,6 +363,46 @@ function openItem(id) {
   if (idb.tab === 'need' && !needsOf(id).total) idb.tab = 'all';
   if (idb.tab === 'all') $('itemSearch').value = itemOf(id)?.name || '';
   showPage('items');
+}
+
+// ---------- per-quest index: items and keys it needs, trader offers it unlocks ----------
+function questIndex() {
+  if (idb.qIndex?.data === idb.data) return idb.qIndex.map;
+  const map = new Map();
+  const get = (id) => map.get(id) || (map.set(id, { items: [], keys: new Set(), offers: [], barters: [] }), map.get(id));
+  for (const [item, u] of Object.entries(idb.data.uses)) {
+    for (const q of u.quests || []) get(q.task).items.push({ item, ...q });
+    for (const k of u.keyFor || []) get(k.task).keys.add(item);
+  }
+  for (const o of idb.data.offers || []) if (o.task) get(o.task).offers.push(o);
+  for (const b of idb.data.barters || []) if (b.task) get(b.task).barters.push(b);
+  idb.qIndex = { data: idb.data, map };
+  return map;
+}
+
+// Shown inside an opened quest: what to bring (items with your counts, keys) and what finishing it unlocks at traders
+function questExtrasHtml(t) {
+  if (!idb.data) return '';
+  const x = questIndex().get(t.id);
+  if (!x) return '';
+  const chip = (id, extra) => `<span class="ichip qx" data-qitem="${id}" title="${esc(itemOf(id)?.name || '')}">${itemImg(id)}${extra}</span>`;
+  const items = x.items.filter((q) => q.kind !== 'mark' || q.count);
+  const gear = [
+    ...items.map((q) => {
+      const have = haveOf(q.item);
+      const ok = state.progress.objectives[q.obj] || have >= q.count;
+      return chip(q.item, `<b class="${ok ? 'ok' : ''}">${Math.min(have, q.count)}/${q.count}</b>${q.fir ? ' <i class="fir">FiR</i>' : ''}${q.alt ? ` <span class="muted">${T('veya')}</span>` : ''}`);
+    }),
+    ...[...x.keys].map((id) => chip(id, `<b class="${haveOf(id) > 0 ? 'ok' : ''}">${haveOf(id) > 0 ? '✓' : T('anahtar')}</b>`)),
+  ];
+  const unlocks = [
+    ...x.offers.map((o) => chip(o.item, `<span class="muted">${esc(itemOf(o.item)?.short || '')} · LL${o.level}</span>`)),
+    ...x.barters.map((b) => chip(b.output.item, `<span class="muted">${esc(itemOf(b.output.item)?.short || '')} · ${T('takas')} LL${b.level}</span>`)),
+  ];
+  return (
+    (gear.length ? `<div class="qx-sec"><div class="label">${T('Gerekli eşyalar')}</div><div class="qx-row">${gear.join('')}</div></div>` : '') +
+    (unlocks.length ? `<div class="qx-sec"><div class="label">${T('Açtığı tüccar teklifleri')}</div><div class="qx-row">${unlocks.join('')}</div></div>` : '')
+  );
 }
 
 // ---------- raid plan (map page) ----------

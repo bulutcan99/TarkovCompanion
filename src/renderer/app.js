@@ -89,6 +89,7 @@ async function setMap(normalizedName, source) {
   }
   state.currentMap = normalizedName;
   state.mapSource = source;
+  if (notes.tab === 'map') renderNotes();
   $('mapSelect').value = normalizedName;
   $('mapSource').textContent = source;
   mapData = md;
@@ -602,7 +603,7 @@ function questHtml(t, st, why) {
     : '';
   const opens = typeof graph !== 'undefined' && typeof buildGraph === 'function' ? (buildGraph(), graph.unlocks.get(t.id) || 0) : 0;
   const fav = questFav.has(t.id);
-  const helps = open ? helpsUnlockHtml(t) : '';
+  const helps = open ? (typeof questExtrasHtml === 'function' ? questExtrasHtml(t) : '') + helpsUnlockHtml(t) : '';
   const badge = rec?.source === 'log' ? `<span class="badge log" title="${esc(T('Loglardan otomatik'))}">${STATUS_TR[st]} · log</span>` : `<span class="badge">${STATUS_TR[st]}</span>`;
   return `<li class="quest s-${st}" data-id="${t.id}">
     <div class="top" data-toggle="${t.id}">
@@ -1083,6 +1084,41 @@ function applyRaidMap(ev) {
   else $('mapSource').textContent = T('Loglarda bilinmeyen harita: {id} — elle seç.', { id: ev.nameId });
 }
 
+// ---------- notes: one per map plus general notes (this computer only) ----------
+const notes = { tab: 'map' };
+const notesKey = () => (notes.tab === 'general' ? 'notes:general' : `notes:${state.currentMap || 'none'}`);
+function renderNotes() {
+  if (!IS_MAIN || !$('mapNotes')) return;
+  for (const b of document.querySelectorAll('#mapNotesBox [data-notes]')) b.classList.toggle('active', b.dataset.notes === notes.tab);
+  $('mapNotes').value = localStorage.getItem(notesKey()) || '';
+  $('mapNotes').placeholder = notes.tab === 'general' ? T('Genel notların: görev ipuçları, alışveriş, hatırlatmalar…') : T('Bu harita için notların: kod, saklanma yeri, rota…');
+  const n = (localStorage.getItem(`notes:${state.currentMap}`) || '').trim() ? '•' : '';
+  $('mapNotesN').textContent = n;
+}
+function wireNotes() {
+  if (!IS_MAIN || !$('mapNotes')) return;
+  $('mapNotesBox').onclick = (e) => {
+    const b = e.target.closest('[data-notes]');
+    if (!b) return;
+    notes.tab = b.dataset.notes;
+    renderNotes();
+  };
+  let t = null;
+  $('mapNotes').oninput = () => {
+    clearTimeout(t);
+    const key = notesKey();
+    const val = $('mapNotes').value;
+    t = setTimeout(() => {
+      if (val.trim()) localStorage.setItem(key, val);
+      else localStorage.removeItem(key);
+      renderNotes();
+    }, 300);
+  };
+  // keys typed here must not trigger page shortcuts
+  $('mapNotes').onkeydown = (e) => e.stopPropagation();
+  renderNotes();
+}
+
 function renderShots() {
   $('shotList').innerHTML = state.screens
     .slice(0, 30)
@@ -1136,6 +1172,8 @@ function wire() {
       state.showHidden = !state.showHidden;
       return renderQuests();
     }
+    const qi = el.closest('[data-qitem]');
+    if (qi && typeof openItem === 'function') return openItem(qi.dataset.qitem);
     const rq = el.closest('[data-reveal-q]');
     if (rq && typeof revealQuest === 'function') return revealQuest(rq.dataset.revealQ);
     if (el.dataset.cinc || el.dataset.cdec) {
@@ -1267,6 +1305,7 @@ async function init() {
   // i18n.js translates static HTML on DOMContentLoaded; text written by JS (already translated) should come after that
   if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   wire();
+  wireNotes();
   const p = await tq.getProgress();
   state.progress = p;
   state.mode = p.mode;

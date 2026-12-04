@@ -892,3 +892,45 @@ table.flips tr:hover td { background: var(--hover); }
 .flip-item { display: inline-flex; align-items: center; gap: 8px; }
 .flip-item img, .flip-item .noimg { width: 28px; height: 28px; object-fit: contain; background: var(--well); border-radius: 4px; flex: none; }
 .ov-why b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+/* overview: goals */
+.ov-goal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ov-goal-quests { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.ov-gq { background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.ov-gq-h { font-weight: 600; font-size: 12px; padding: 0 6px 4px; }
+.ov-gq .ov-link { align-items: center; }
+.ov-gq .ov-link > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.ov-kitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+.ov-kitem { display: flex; flex-direction: column; align-items: center; gap: 3px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 5px 2px; cursor: pointer; color: var(--muted); font: inherit; font-size: 11px; }
+.ov-kitem img, .ov-kitem .noimg { width: 38px; height: 38px; object-fit: contain; }
+.ov-kitem:hover { border-color: var(--line-2); }
+.ov-kitem.ok { border-color: rgba(69,184,156,.4); color: var(--ok); }
+.ov-kitem.ok img { opacity: .55; }
+
+/* ---------- hideout: station strip and upgrade ---------- */
+.st-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.st-tile { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 2px 6px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; cursor: pointer; color: var(--text); font: inherit; font-size: 12px; }
+.st-tile:hover { border-color: var(--line-2); background: var(--hover); }
+.st-tile b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-tile .pill { grid-row: 1 / 3; grid-column: 2; }
+.st-tile.st-go { border-color: rgba(69,184,156,.45); }
+.st-tile.st-max, .st-tile.st-locked { opacity: .6; }
+.st-deduct { margin: 0 0 12px; white-space: normal; }
+.st-up { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.st-up button.primary { padding: 4px 12px; font-size: 12px; }
+.quest .qx-sec { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.quest .qx-row { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
+.quest .ichip.qx { cursor: pointer; }
+.quest .ichip.qx:hover { border-color: var(--line-2); }
+.quest .ichip.qx b.ok { color: var(--ok); }
+
+/* ---------- map notes ---------- */
+#mapNotesBox { margin-top: 6px; font-size: 12px; padding: 0 2px; }
+#mapNotesBox summary { cursor: pointer; color: var(--muted); }
+#mapNotesBox summary .muted { color: var(--accent); }
+.notes-tabs { display: flex; gap: 2px; margin: 6px 0 4px; }
+.notes-tabs button { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 1px 9px; cursor: pointer; font: inherit; font-size: 11px; }
+.notes-tabs button.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+#mapNotes { width: 100%; resize: vertical; min-height: 70px; max-height: 260px; background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; font: inherit; font-size: 12px; line-height: 1.4; }
+#mapNotes:focus { outline: none; border-color: var(--accent-line); }
+.key-group { display: flex; align-items: baseline; gap: 10px; padding: 12px 8px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; position: sticky; top: -8px; background: var(--bg); z-index: 1; }
+.key-group b { font-size: 12px; text-transform: uppercase; letter-spacing: .7px; }

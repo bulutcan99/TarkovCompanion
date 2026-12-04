@@ -9,6 +9,7 @@ const hs = {
   mine: localStorage.getItem('craftMine') !== '0',
   flea: localStorage.getItem('craftFlea') !== '0',
   sort: localStorage.getItem('craftSort') || 'hour',
+  deduct: localStorage.getItem('hideoutDeduct') !== '0',
 };
 
 // tarkov.dev flea market fee formula (approximate; excludes Intelligence Center / Hideout Management discounts)
@@ -106,6 +107,7 @@ function renderBuild() {
   const d = hs.data;
   const tl = state.progress.traderLevels || {};
   const shopping = new Map(); // item -> { count, fir }
+  const strip = [];
   const cards = [...d.stations]
     .sort((a, b) => a.name.localeCompare(b.name, LOCALE))
     .map((s) => {
@@ -114,6 +116,8 @@ function renderBuild() {
       const next = s.levels.find((l) => l.level === cur + 1);
       let body = `<div class="ok">${T('En yüksek seviyede')} ✓</div>`;
       let ready = false;
+      let upgrade = '';
+      if (!next) strip.push({ s, cur, max, state: 'max' });
       if (next) {
         for (const r of next.items) {
           const e = shopping.get(r.item) || { count: 0, fir: 0 };
@@ -132,6 +136,9 @@ function renderBuild() {
         });
         const sk = next.skills.map((r) => `<span class="muted">${esc(r.name)} ${r.level}</span>`);
         ready = next.stations.every((r) => lvlOf(r.station) >= r.level) && next.traders.every((r) => (tl[r.trader] ?? 0) >= r.level);
+        const missingItems = next.items.filter((r) => !CASH[r.item] && haveOf(r.item) < r.count).length;
+        strip.push({ s, cur, max, state: ready && !missingItems ? 'go' : ready ? 'items' : 'locked', missing: missingItems });
+        upgrade = ready ? `<div class="st-up"><button class="primary" data-upgrade="${s.id}">${T('Yükselt → Sv {n}', { n: next.level })}</button>${missingItems ? `<span class="muted small">${T('{n} eşya eksik', { n: missingItems })}</span>` : `<span class="ok small">${T('Her şey elinde')}</span>`}</div>` : '';
         const cost = next.items.reduce((sum, r) => (sum == null ? null : itemCost(r.item) == null ? null : sum + itemCost(r.item) * r.count), 0);
         body = `<div class="lbl">${T('Seviye {n} için', { n: next.level })}${next.constructionTime ? ` · ${T('inşa {t}', { t: dur(next.constructionTime) })}` : ''}${cost ? ` · ${T('yaklaşık {cost}', { cost: rub(cost) })}` : ''}</div>
           <div class="items">${next.items.map((r) => itemChip(r.item, r.count, r.fir ? ` <i class="fir" title="${T("Raid'de bulunmuş olmalı")}">FiR</i>` : '')).join('') || `<span class="muted">${T('eşya gerekmiyor')}</span>`}</div>
@@ -139,19 +146,28 @@ function renderBuild() {
           ${next.bonuses?.length ? `<div class="bonus">${T('Kazanırsın:')} ${next.bonuses.map((b) => esc(b.text)).join(' · ')}</div>` : ''}`;
       }
       const curBonus = s.levels.find((l) => l.level === cur)?.bonuses || [];
-      return `<div class="station ${ready ? 'ready' : ''}">
+      return `<div class="station ${ready ? 'ready' : ''}" id="st-${s.id}">
         <div class="top"><b>${esc(s.name)}</b>
           <span class="pips" title="${cur}/${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < cur ? 'on' : ''}"></i>`).join('')}</span>
           <select data-station="${s.id}">${Array.from({ length: max + 1 }, (_, i) => `<option value="${i}" ${i === cur ? 'selected' : ''}>${i === 0 ? T('yok') : T('Sv {n}', { n: i })}</option>`).join('')}</select></div>
         ${curBonus.length ? `<div class="bonus now muted">${T('Şu an:')} ${curBonus.map((b) => esc(b.text)).join(' · ')}</div>` : ''}
         ${ready && next ? `<div class="readytag">${T('Koşullar tamam — sadece eşyalar')}</div>` : ''}
-        ${body}</div>`;
+        ${body}${upgrade}</div>`;
     });
+  const stripHtml = strip
+    .sort((a, b) => ({ go: 0, items: 1, locked: 2, max: 3 })[a.state] - ({ go: 0, items: 1, locked: 2, max: 3 })[b.state])
+    .map((x) => {
+      const tag = x.state === 'go' ? `<span class="pill ok">${T('Yükselt')}</span>` : x.state === 'items' ? `<span class="pill acc">${T('{n} eksik', { n: x.missing })}</span>` : x.state === 'max' ? `<span class="pill">${T('Maks')}</span>` : `<span class="pill">${T('Kilitli')}</span>`;
+      return `<button class="st-tile st-${x.state}" data-jump="${x.s.id}"><b>${esc(x.s.name)}</b><span class="muted small">${T('Sv {n}', { n: x.cur })} / ${x.max}</span>${tag}</button>`;
+    })
+    .join('');
   const shop = [...shopping].sort((a, b) => !!CASH[b[0]] - !!CASH[a[0]] || b[1].fir - a[1].fir || b[1].count - a[1].count);
   const roubles = 0; // cash is now at the top of the list
   const noLevels = !Object.keys(myLevels()).length;
   $('hideoutBody').innerHTML =
     (noLevels ? `<div class="card setup">${T('Önce her istasyonun yanındaki listeden <b>şu anki seviyeni</b> seç (bir kerelik). Sonra sadece bir sonraki seviyenin gereksinimleri görünür.')}</div>` : '') +
+    `<div class="st-strip">${stripHtml}</div>
+    <label class="check st-deduct"><input type="checkbox" id="hoDeduct" ${hs.deduct ? 'checked' : ''}/> ${T('Yükseltince gereken eşyaları topladıklarımdan düş')}</label>` +
     btcCard() +
     `<details class="shopping" open><summary><b>${T('Alışveriş listesi')}</b> <span class="muted">— ${T('tüm istasyonların bir sonraki seviyesi için')}${roubles ? ` · ${T('ayrıca {cost} nakit', { cost: rub(roubles) })}` : ''}</span></summary>
       <div class="items">${shop.map(([id, e]) => itemChip(id, e.count, e.fir ? ` <i class="fir">${e.fir === e.count ? 'FiR' : e.fir + ' FiR'}</i>` : '')).join('') || `<span class="muted">${T('Her şey en yüksek seviyede.')}</span>`}</div></details>
@@ -287,6 +303,11 @@ function wireHideout() {
     renderHideout();
   };
   $('page-hideout').onchange = async (e) => {
+    if (e.target.id === 'hoDeduct') {
+      hs.deduct = e.target.checked;
+      localStorage.setItem('hideoutDeduct', hs.deduct ? '1' : '0');
+      return;
+    }
     if (e.target.id === 'btcGpus') {
       localStorage.setItem('btcGpus', String(parseInt(e.target.value, 10) || 1));
       return renderHideout();
@@ -297,6 +318,10 @@ function wireHideout() {
     renderHideout();
   };
   $('page-hideout').onclick = async (e) => {
+    const jump = e.target.closest('[data-jump]');
+    if (jump) return document.getElementById(`st-${jump.dataset.jump}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const up = e.target.closest('[data-upgrade]');
+    if (up) return upgradeStation(up.dataset.upgrade);
     const start = e.target.dataset.start;
     if (start) {
       const c = hs.data.crafts.find((x) => x.id === start);
@@ -316,6 +341,18 @@ function wireHideout() {
 wireHideout();
 
 // Manual timer: for jobs like Scav Case whose duration is visible in-game but which have no data
+// Raise a station one level; optionally take the items it used out of your collected counts
+async function upgradeStation(id) {
+  const s = hs.stationById.get(id);
+  const next = s?.levels.find((l) => l.level === lvlOf(id) + 1);
+  if (!next) return;
+  // take the items first: once the level is raised they no longer count as needed
+  if (hs.deduct) for (const r of next.items) if (!CASH[r.item] && haveOf(r.item) > 0) state.progress = await tq.setMeta({ itemHave: { item: r.item, count: Math.max(0, haveOf(r.item) - r.count) } });
+  state.progress = await tq.setMeta({ stationLevel: { station: id, level: next.level } });
+  toast(T('{name} seviye {n} oldu', { name: s.name, n: next.level }), { type: 'ok' });
+  renderHideout();
+}
+
 async function addCustomTimer() {
   const body = `<div class="field"><label>${T('Ne için?')}</label>
       <select id="ctName"><option>Scav Case</option><option>${T('Su toplayıcı')}</option><option>Bitcoin farm</option><option>${T('Kültür / diğer')}</option></select></div>

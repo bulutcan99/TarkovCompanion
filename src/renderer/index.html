@@ -76,6 +76,11 @@
       </div>
       <div id="mapSource" class="muted small"></div>
       <div id="posInfo" class="pos muted">Konum bekleniyor: oyunda ekran görüntüsü tuşuna bas.</div>
+      <details id="mapNotesBox" class="notes">
+        <summary>Notlar <span id="mapNotesN" class="muted"></span></summary>
+        <div class="notes-tabs"><button data-notes="map" class="active">Bu harita</button><button data-notes="general">Genel</button></div>
+        <textarea id="mapNotes" rows="5" placeholder="Bu harita için notların: kod, saklanma yeri, rota…" spellcheck="false"></textarea>
+      </details>
       <details id="history">
         <summary>Son ekran görüntüleri</summary>
         <ul id="shotList"></ul>
