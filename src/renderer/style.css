@@ -891,3 +891,4 @@ table.flips tr { cursor: pointer; }
 table.flips tr:hover td { background: var(--hover); }
 .flip-item { display: inline-flex; align-items: center; gap: 8px; }
 .flip-item img, .flip-item .noimg { width: 28px; height: 28px; object-fit: contain; background: var(--well); border-radius: 4px; flex: none; }
+.ov-why b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }

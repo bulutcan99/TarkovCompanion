@@ -23,12 +23,13 @@ More: [Privacy and safety](docs/privacy-and-safety.md).
 | | |
 |---|---|
 | **Position from screenshots** | Press your screenshot key in game and see where you are, which way you face, the floor, and the nearest extracts. |
-| **Quest tracking from logs** | PvP, PvE and PvP Season tracked apart. Objective counters, quest tree, suggested quests, "new quest unlocked" notices, and import of active quests from a screenshot. |
+| **Overview** | Which map to play next for your active quests, the next quest to take, progress toward Kappa and Lightkeeper, trader loyalty and your weekly pace. |
+| **Quest tracking from logs** | PvP, PvE and PvP Season tracked apart. Objective counters, quest tree, suggested quests, favorites, grouping by map, "new quest unlocked" notices, and import of active quests from a screenshot. |
 | **Map layers** | Extracts, transits, spawns, locked doors and keys, containers, loose loot, hazards, and your own markers. |
 | **Overlays** | Minimap, GPS (heading-up, line to your next objective) and an item finder, on top of the game in Borderless mode. |
 | **Item recognition** | F3 or Shift+Click on an item shows price, quest and hideout needs next to your cursor. |
 | **Kits** | List the gear you take into every raid. Screenshot your inventory and the app tells you what's missing. |
-| **Items, hideout, traders** | What you still need, craft profit per hour, Bitcoin farm, restock timers, trader inventories. |
+| **Items, hideout, traders** | What you still need, keys you own or miss, craft profit per hour, Bitcoin farm, restock timers, trader inventories, profitable trader-to-flea flips. |
 | **Raid history and Raid Intel** | Raids and time spent from the logs, queue times, server region and ping, boss spawn chances, ammo chart. |
 | **Squad and phone** | Share positions and needs with friends over your own network (no server), or view the map on your phone. |
 

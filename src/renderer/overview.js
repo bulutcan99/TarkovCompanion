@@ -223,7 +223,7 @@ function renderOverview() {
         <div class="ov-facts">
           <div><span class="label">${T('Bu hafta')}</span><b>${T('{n} görev', { n: weeks[weeks.length - 1] })}</b></div>
           <div><span class="label">${T('Haftalık ortalama')}</span><b>${fmtNum(last4, { maximumFractionDigits: 1 })}</b></div>
-          <div><span class="label">${T('Kappa temposu')}</span><b>${kLeft === 0 ? T('Tamam') : pace ? T('~{n} hafta', { n: pace }) : '—'}</b></div>
+          <div><span class="label">${T('Kappa temposu')}</span><b>${kLeft === 0 ? T('Tamamlandı') : pace ? T('~{n} hafta', { n: pace }) : '—'}</b></div>
         </div>
         <p class="muted small">${T('Son 4 haftada bitirdiğin görevlerden hesaplanır.')}</p></div>
     </div>

@@ -64,7 +64,7 @@ Haritanın sol altında: seçili haritadaki **aktif görev hedeflerin** (tıkla 
 ## Eşyalar
 **Eşyalar** sayfası, üç sekme:
 - **Bana gerekenler**: bitmemiş görevlerin ve yapılmamış hideout seviyelerin için gereken her eşya; FiR (raid'de bulunmuş) sayısı, fiyat. **−/+** ile kaç tane topladığını işaretle (Shift = 10'ar). Eksiklerin toplam maliyeti üstte.
-- **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar ve haritaları; aktif görevdekiler önce.
+- **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar ve haritaları; aktif görevdekiler önce. Üstte özet: gereken, elimde, eksik, eksiklerin fiyatı, artık gerekmeyen. Her anahtarda **Elimde** düğmesi ve süzgeçler (gereken, eksik, elimde, aktif görevde, artık gerekmeyen).
 - **Tüm eşyalar**: arama.
 Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, en iyi satış, hücre başı değer, hangi görevler ve hideout seviyeleri istiyor, takasla nasıl alınır, takasta / üretimde nerede kullanılır.
 
@@ -120,6 +120,18 @@ Harf/rakam/ok tuşları tek başına atanamaz; Ctrl, Alt veya Shift ile birlikte
 - Konum canlı değildir: her ekran görüntüsünde güncellenir. GPS son konumun kaç dakika önce alındığını yazar.
 - Harita, katman seçimleri ve işaretlerin ana pencereyle aynıdır.
 
+## Genel bakış
+Uygulama ilk seferde **Genel bakış** sayfasında açılır (sonra en son kullandığın sayfada; yeni raid başlayınca harita öne gelir. Kısayol **Ctrl+0**).
+- **Sıradaki raid:** aktif görevlerinin en çok bitmemiş hedefinin olduğu harita, o görevler ve **Haritayı aç** düğmesi; altında sıradaki haritalar.
+- **Sıradaki görev:** alınabilir en iyi görev, nedeni (kaç görev açtığı, Kappa, aktif görevlerinle aynı harita), **Aktif yap**; altında diğer iyi seçenekler.
+- **İlerleme:** görevler, Kappa ve Lightkeeper görevleri, görev ve hideout için toplanan eşyalar, hideout seviyeleri.
+- **Tüccar sadakati** ve **haftalık tempo:** son 8 haftada her hafta bitirdiğin görevler ve bu tempoyla Kappa'nın kaç hafta süreceği.
+
+## Görev listesi
+- ☆ ile göreve **favori** ekle: favoriler her sekmenin en üstünde durur. Görevi açıp **Gizle** dersen listeden çıkar; listenin sonundaki bağlantı gizlileri tekrar gösterir.
+- **Tüccara göre / Haritaya göre** gruplama (haritaya göre, görevin bitmemiş hedeflerinin haritalarını kullanır).
+- Kartta **N açar**: bu görev bitince (dolaylı dahil) kaç görev açılır. Görevi açınca **Açtığı görevler** listelenir: başka engeli yoksa **hazır**, yoksa **bekliyor** ve neyin eksik olduğu.
+
 ## Görev ağacı ve önerilen görevler
 Sol üstte **Görev ağacı**: tüccar seç, görevler ön koşul zinciriyle soldan sağa dizilir. Renkler: yeşil bitti, sarı aktif, mavi alınabilir, gri kilitli.
 Kesikli çizgi = önceki görevin sadece *başlamış* olması yeter. "+1 başka tüccar" = başka tüccarın görevi de gerekiyor (üstüne gelince yazar).
@@ -129,6 +141,7 @@ Bir göreve tıkla: soldaki listede açılır, oradan Aktif yap / Tamamlandı de
 ## Tüccarlar
 **Tüccarlar** sayfası: stok yenileme geri sayımı (tarkov.dev tahmini; "haber ver" işaretlersen Windows bildirimi gelir),
 sadakat seviyeni (LL) seçersen bir sonraki seviye için gereken oyuncu seviyesi ve itibar, tüccarın görevlerinden kaçı bitti.
+**Kârlı al-sat** sekmesi: tüccardan alıp bit pazarında (ücret düşülünce) daha pahalıya satılan teklifler; stok başı kâr (alım limiti × kâr), adet başı kâr ya da kâr oranına göre sıralı. Sadakat seviyesi veya görev kilidi olanlar işaretlenir. Bit pazarı fiyatı 24 saatlik ortalamadır; çok almadan önce fiyatı oyunda kontrol et.
 **Envanter** düğmesi tüccarın sattığı her şeyi açar: nakit / takas sekmeleri, arama, "sadece açık olanlar". Her satırda LL ve görev kilidi, alım limiti gösterilir. Bit pazarından ucuzsa "bit pazarından %x ucuz" yazar, ihtiyacın olan eşyalar işaretlenir. Takaslarda kâr / zarar hesaplanır.
 
 ## Hideout

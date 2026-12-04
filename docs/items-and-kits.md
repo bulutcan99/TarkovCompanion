@@ -5,7 +5,7 @@
 
 Three tabs:
 - **Items I need:** every item your unfinished quests and hideout levels require, with found-in-raid (FiR) counts and prices. Mark how many you've collected with **−/+** (Shift adds 10). The total cost of what's missing is at the top.
-- **Keys:** keys your unfinished quests need and their maps, active quests first.
+- **Keys:** keys your unfinished quests need and their maps, active quests first. Totals at the top: needed, owned, missing, what the missing ones cost and keys you own but no longer need. Mark the ones you have with **Owned** and filter by needed, missing, owned, in active quests or no longer needed.
 - **All items:** search everything.
 
 The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, and where it's used in barters and crafts.

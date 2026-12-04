@@ -27,9 +27,10 @@ After that, the app follows the logs. You can reopen the wizard from the **Setup
 ![Main window](images/map.png)
 
 ## Around the main window
+- **Overview:** the home page: next map, next quest, progress and weekly pace ([Quests](quests.md#overview)).
 - **Top bar:** pages, search, overlay buttons, phone, squad, and the game mode badge.
 - **Search (Ctrl+K or /):** pages, commands (open minimap or GPS), maps, quests, traders, hideout stations and about 5,000 items.
-- **Shortcuts:** ☰ or **Ctrl+B** hides the quest panel, **Ctrl+1…8** switches pages, **?** lists all shortcuts.
+- **Shortcuts:** ☰ or **Ctrl+B** hides the quest panel, **Ctrl+0** opens Overview, **Ctrl+1…8** switches pages, **?** lists all shortcuts.
 - **Status bar:** whether the game is running and you're in a raid (and for how long), whether the logs and screenshot folders are working, when the last screenshot came in, and whether data has loaded. Click a red item to open Settings.
 - **Notifications** stack at the bottom right. Quest notices have a **Show** button. Hovering keeps them open.
 
