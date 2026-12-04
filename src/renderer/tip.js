@@ -34,6 +34,8 @@ function tipHtml(r) {
   const why = [];
   if (qNames.length) why.push(T('Görev: {list}', { list: qNames.slice(0, 2).map(esc).join(', ') + (qNames.length > 2 ? ` +${qNames.length - 2}` : '') }));
   if (hOpen.length) why.push(`Hideout: ${[...new Set(hOpen.map((h) => `${h.name} ${h.level}`))].slice(0, 2).map(esc).join(', ')}${hOpen.length > 2 ? '…' : ''}`);
+  const fav = JSON.parse(localStorage.getItem('itemFav') || '{}'); // watch list (Items → Watch); read fresh, it's set in the main window
+  if (r.id in fav) why.push(`★ ${T('Takip listende: {have}/{target}', { have, target: fav[r.id] || n.total || 1 })}`);
   const team = typeof sqNeedLine === 'function' ? sqNeedLine(r.id) : '';
   const unsure = !r.sure
     ? `<div class="tp-warn">${T('Emin değilim')}${(r.alts || []).length ? ' · ' + T('belki: {list}', { list: (r.alts || []).slice(0, 2).map((a) => esc(itemOf(a.id)?.short || itemOf(a.id)?.name || '')).join(', ') }) : ''}</div>`

@@ -33,6 +33,10 @@ function loadItemDb(force) {
 }
 
 const itemOf = (id) => idb.data?.items[id];
+// Items you chose to follow (stars), with an optional target count: { id: target }
+const itemFav = JSON.parse(localStorage.getItem('itemFav') || '{}');
+const saveItemFav = () => localStorage.setItem('itemFav', JSON.stringify(itemFav));
+const starBtn = (id) => `<button class="istar${id in itemFav ? ' on' : ''}" data-istar="${id}" title="${esc(id in itemFav ? T('Takipten çıkar') : T('Takip et'))}">${id in itemFav ? '★' : '☆'}</button>`;
 const haveOf = (id) => state.progress.items?.[id] || 0;
 const fleaOpen = () => !(state.progress.level && idb.data && state.progress.level < idb.data.flea.minPlayerLevel);
 function bestBuy(id) {
@@ -160,6 +164,10 @@ function renderItems() {
       <div class="chips key-chips">${chip('needed', T('Gereken'), needed.length)}${chip('missing', T('Eksik'), missing.length)}${chip('owned', T('Elimde'), needed.length - missing.length)}${chip('active', T('Aktif görevde'), all.filter((r) => r.active).length)}${chip('spare', T('Artık gerekmeyen'), spare.length)}</div>` +
       (keyGroupsHtml(rows) ||
         `<p class="muted pad">${f === 'spare' ? T('Elinde artık gerekmeyen anahtar yok.') : f === 'missing' ? T('Eksik anahtarın yok.') : T('Bitmemiş görevlerin için anahtar gerekmiyor.')}</p>`);
+  } else if (idb.tab === 'fav') {
+    const ids = Object.keys(itemFav).filter((id) => itemOf(id) && matches(id, q));
+    $('itemsStatus').textContent = T('{n} eşya takipte', { n: ids.length });
+    html = ids.map((id) => favRow(id)).join('') || `<p class="muted pad">${T('Takip ettiğin eşya yok. Bir eşyanın ayrıntısındaki ☆ ile ekle: takas, üretim ya da sadece toplamak istediğin şeyler için.')}</p>`;
   } else {
     const ids = Object.keys(idb.data.items).filter((id) => matches(id, q));
     ids.sort((a, b) => itemOf(a).name.localeCompare(itemOf(b).name, LOCALE));
@@ -250,6 +258,18 @@ function keyRow(id, open, active, owned, done) {
   </div>`;
 }
 
+function favRow(id) {
+  const it = itemOf(id);
+  const n = needsOf(id);
+  const target = itemFav[id] || n.total || 1;
+  const have = haveOf(id);
+  const pct = Math.min(100, Math.round((have / target) * 100));
+  return `<div class="irow ${have >= target ? 'done' : ''}" data-item="${id}">${itemImg(id, 'ic')}
+    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${T('hedef')} <input class="fav-target" type="number" min="1" max="9999" value="${target}" data-ftarget="${id}"/></span></div></div>
+    <div class="have"><button data-dec="${id}">−</button><span><b>${have}</b>/${target}</span><button data-inc="${id}">+</button><div class="bar"><i style="width:${pct}%"></i></div></div>
+    ${priceTag(id)}</div>`;
+}
+
 function plainRow(id) {
   const it = itemOf(id);
   const n = needsOf(id);
@@ -302,7 +322,7 @@ function itemDetailHtml(id, { compact = false } = {}) {
 
   return `<div class="id-head">
       ${itemImg(id, 'big')}
-      <div><h3>${esc(it.name)}</h3><div class="muted">${esc(it.short)}${it.slots ? ` · ${it.slots === 1 ? T('1 hücre') : T('{n} hücre', { n: it.slots })}` : ''}</div>
+      <div><h3>${esc(it.name)} ${compact ? '' : starBtn(id)}</h3><div class="muted">${esc(it.short)}${it.slots ? ` · ${it.slots === 1 ? T('1 hücre') : T('{n} hücre', { n: it.slots })}` : ''}</div>
       <div class="id-links">${it.wiki ? `<button class="link" data-wiki="${esc(it.wiki)}" title="${T('Wiki sayfasını tarayıcıda aç')}">Wiki ↗</button>` : ''}${it.link ? `<button class="link" data-wiki="${esc(it.link)}" title="${T('tarkov.dev sayfasını tarayıcıda aç')}">tarkov.dev ↗</button>` : ''}</div></div>
     </div>
     ${typeof sqNeedLine === 'function' ? sqNeedLine(id) : ''}
@@ -352,6 +372,7 @@ async function changeHave(id, delta) {
     // refresh only the row and details without re-sorting the list (so the row doesn't jump away while clicking)
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
     if (row && idb.tab === 'need') row.outerHTML = needRow(id, needsOf(id));
+    if (row && idb.tab === 'fav') row.outerHTML = favRow(id);
     if (idb.tab === 'keys') return renderItems();
     markSelected();
     renderItemDetail();
@@ -509,6 +530,15 @@ function wireItems() {
       localStorage.setItem('keyFilter', idb.keyFilter);
       return renderItems();
     }
+    const star = e.target.closest('[data-istar]');
+    if (star) {
+      const id = star.dataset.istar;
+      if (id in itemFav) delete itemFav[id];
+      else itemFav[id] = 0;
+      saveItemFav();
+      return renderItems();
+    }
+    if (e.target.dataset.ftarget) return;
     const own = e.target.closest('[data-own]');
     if (own) return changeHave(own.dataset.own, haveOf(own.dataset.own) > 0 ? -haveOf(own.dataset.own) : 1);
     const inc = e.target.closest('[data-inc]');
@@ -527,6 +557,13 @@ function wireItems() {
     }
   };
   $('itemsList').onclick = onClick;
+  $('itemsList').onchange = (e) => {
+    const id = e.target.dataset.ftarget;
+    if (!id) return;
+    itemFav[id] = Math.max(1, Math.min(9999, parseInt(e.target.value, 10) || 1));
+    saveItemFav();
+    renderItems();
+  };
   $('itemDetail').onclick = onClick;
   $('plannerBody').onclick = (e) => {
     const g = e.target.closest('[data-goto]');

@@ -30,5 +30,12 @@
   "{name} seviye {n} oldu": "{name} is now level {n}",
   "meşgul istasyonları gizle": "hide busy stations",
   "Aktif bonuslar": "Active bonuses",
-  "yaptığın seviyelerden": "from the levels you built"
+  "yaptığın seviyelerden": "from the levels you built",
+  "Takip": "Watch",
+  "Takip et": "Watch this item",
+  "Takipten çıkar": "Stop watching",
+  "{n} eşya takipte": "{n} items watched",
+  "Takip ettiğin eşya yok. Bir eşyanın ayrıntısındaki ☆ ile ekle: takas, üretim ya da sadece toplamak istediğin şeyler için.": "No watched items. Add one with the ☆ in its details: for barters, crafts or anything you want to collect.",
+  "hedef": "target",
+  "Takip listende: {have}/{target}": "On your watch list: {have}/{target}"
 }
