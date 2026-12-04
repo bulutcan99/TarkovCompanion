@@ -9,6 +9,7 @@ const idb = {
   error: null,
   tab: localStorage.getItem('itemTab') || 'need',
   filter: localStorage.getItem('itemFilter') || 'all',
+  keyFilter: localStorage.getItem('keyFilter') || 'needed',
   selected: null,
 };
 
@@ -137,19 +138,28 @@ function renderItems() {
     $('itemsStatus').textContent = T('{n} eşya · {m} tanesi eksik · eksikleri almak ~{cost}', { n: rows.length, m: missing.length, cost: rub(cost) });
     html = rows.map((r) => needRow(r.id, r.n)).join('') || `<p class="muted pad">${T('Bu süzgeçte gereken eşya yok. Görev ve hideout seviyelerini girdiysen tebrikler!')}</p>`;
   } else if (idb.tab === 'keys') {
-    const rows = [];
-    for (const [id, u] of Object.entries(idb.data.uses)) {
-      const open = (u.keyFor || []).filter((k) => {
-        const st = state.progress.quests[k.task]?.status;
-        return st !== 'completed' && st !== 'failed' && state.taskById.has(k.task);
-      });
-      if (!open.length || !matches(id, q)) continue;
-      const active = open.some((k) => state.progress.quests[k.task]?.status === 'started');
-      rows.push({ id, open, active });
-    }
-    rows.sort((a, b) => b.active - a.active || itemOf(a.id).name.localeCompare(itemOf(b.id).name, LOCALE));
-    $('itemsStatus').textContent = T('{n} anahtar bitmemiş görevlerinde gerekiyor · {a} tanesi aktif görevlerde', { n: rows.length, a: rows.filter((r) => r.active).length });
-    html = rows.map((r) => keyRow(r.id, r.open, r.active)).join('') || `<p class="muted pad">${T('Bitmemiş görevlerin için anahtar gerekmiyor.')}</p>`;
+    const all = keyRows();
+    const needed = all.filter((r) => r.open.length);
+    const missing = needed.filter((r) => !r.owned);
+    const spare = all.filter((r) => !r.open.length && r.owned);
+    const missingCost = missing.reduce((sum, r) => sum + (bestBuy(r.id)?.price || 0), 0);
+    const f = idb.keyFilter;
+    const rows = all
+      .filter((r) => (f === 'missing' ? r.open.length && !r.owned : f === 'owned' ? r.owned && r.open.length : f === 'active' ? r.active : f === 'spare' ? !r.open.length && r.owned : r.open.length))
+      .filter((r) => matches(r.id, q));
+    rows.sort((a, b) => b.active - a.active || a.owned - b.owned || itemOf(a.id).name.localeCompare(itemOf(b.id).name, LOCALE));
+    $('itemsStatus').textContent = T('{n} anahtar bitmemiş görevlerinde gerekiyor · {a} tanesi aktif görevlerde', { n: needed.length, a: needed.filter((r) => r.active).length });
+    const chip = (k, label, n) => `<button data-kf="${k}" class="${f === k ? 'active' : ''}">${label} <span class="n">${n}</span></button>`;
+    html = `<div class="key-sum">
+        <div><span class="label">${T('Gereken')}</span><b>${needed.length}</b></div>
+        <div><span class="label">${T('Elimde')}</span><b class="ok">${needed.length - missing.length}</b></div>
+        <div><span class="label">${T('Eksik')}</span><b class="${missing.length ? 'bad' : ''}">${missing.length}</b></div>
+        <div><span class="label">${T('Eksiklerin fiyatı')}</span><b>${rub(missingCost)}</b></div>
+        <div><span class="label">${T('Artık gerekmeyen')}</span><b>${spare.length}</b></div>
+      </div>
+      <div class="chips key-chips">${chip('needed', T('Gereken'), needed.length)}${chip('missing', T('Eksik'), missing.length)}${chip('owned', T('Elimde'), needed.length - missing.length)}${chip('active', T('Aktif görevde'), all.filter((r) => r.active).length)}${chip('spare', T('Artık gerekmeyen'), spare.length)}</div>` +
+      (rows.map((r) => keyRow(r.id, r.open, r.active, r.owned, r.done)).join('') ||
+        `<p class="muted pad">${f === 'spare' ? T('Elinde artık gerekmeyen anahtar yok.') : f === 'missing' ? T('Eksik anahtarın yok.') : T('Bitmemiş görevlerin için anahtar gerekmiyor.')}</p>`);
   } else {
     const ids = Object.keys(idb.data.items).filter((id) => matches(id, q));
     ids.sort((a, b) => itemOf(a).name.localeCompare(itemOf(b).name, LOCALE));
@@ -189,14 +199,32 @@ function needRow(id, n) {
   </div>`;
 }
 
-function keyRow(id, open, active) {
+// Every key a quest asks for: still needed (unfinished quests), whether you have it, and which quests are done
+function keyRows() {
+  const rows = [];
+  for (const [id, u] of Object.entries(idb.data.uses)) {
+    const uses = (u.keyFor || []).filter((k) => state.taskById.has(k.task));
+    if (!uses.length || !itemOf(id)) continue;
+    const open = uses.filter((k) => {
+      const st = state.progress.quests[k.task]?.status;
+      return st !== 'completed' && st !== 'failed';
+    });
+    const active = open.some((k) => state.progress.quests[k.task]?.status === 'started');
+    rows.push({ id, open, active, owned: haveOf(id) > 0, done: uses.length - open.length });
+  }
+  return rows;
+}
+
+function keyRow(id, open, active, owned, done) {
   const it = itemOf(id);
   const names = [...new Set(open.map((k) => state.taskById.get(k.task)?.name).filter(Boolean))];
   const maps = [...new Set(open.map((k) => state.apiMaps.find((m) => m.normalizedName === k.map)?.name).filter(Boolean))];
+  const uses = new Set(open.map((k) => k.task)).size;
   return `<div class="irow" data-item="${id}">
     ${itemImg(id, 'ic')}
     <div class="nm"><b>${esc(it.name)}</b><div class="tags">${active ? `<span class="tag a">${T('aktif görevde')}</span>` : ''}${maps.map((m) => `<span class="tag">${esc(m)}</span>`).join('')}
-      <span class="muted small">${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` +${names.length - 2}` : ''}</span></div></div>
+      <span class="muted small">${uses ? (uses === 1 ? T('1 görev') : T('{n} görev', { n: uses })) + ' · ' : done ? T('görevleri bitti') : ''}${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` +${names.length - 2}` : ''}</span></div></div>
+    <button class="own${owned ? ' on' : ''}" data-own="${id}" title="${esc(T('Bu anahtar elimde mi?'))}">${owned ? '✓ ' + T('Elimde') : T('Elimde değil')}</button>
     ${priceTag(id)}
   </div>`;
 }
@@ -285,6 +313,7 @@ async function changeHave(id, delta) {
     // refresh only the row and details without re-sorting the list (so the row doesn't jump away while clicking)
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
     if (row && idb.tab === 'need') row.outerHTML = needRow(id, needsOf(id));
+    if (idb.tab === 'keys') return renderItems();
     markSelected();
     renderItemDetail();
   }
@@ -395,6 +424,14 @@ function wireItems() {
     t = setTimeout(renderItems, 120);
   };
   const onClick = (e) => {
+    const kf = e.target.closest('[data-kf]');
+    if (kf) {
+      idb.keyFilter = kf.dataset.kf;
+      localStorage.setItem('keyFilter', idb.keyFilter);
+      return renderItems();
+    }
+    const own = e.target.closest('[data-own]');
+    if (own) return changeHave(own.dataset.own, haveOf(own.dataset.own) > 0 ? -haveOf(own.dataset.own) : 1);
     const inc = e.target.closest('[data-inc]');
     const dec = e.target.closest('[data-dec]');
     if (inc) return changeHave(inc.dataset.inc, e.shiftKey ? 10 : 1);

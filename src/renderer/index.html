@@ -99,8 +99,19 @@
       <div id="treeScroll" class="tree-scroll"><div id="treeCanvas" class="tree-canvas"></div></div>
     </section>
     <section id="page-traders" class="page" hidden>
-      <div class="page-head"><div id="tradersStatus" class="muted"></div></div>
+      <div class="page-head">
+        <div class="row">
+          <div class="tabs seg" id="traderTabs"><button data-trtab="list">Tüccarlar</button><button data-trtab="flips">Kârlı al-sat</button></div>
+          <div id="tradersStatus" class="muted"></div>
+        </div>
+        <div id="flipFilters" class="row" hidden>
+          <input id="flipSearch" type="search" placeholder="Eşya ara…" />
+          <label class="check"><input type="checkbox" id="flipOpen" checked /> sadece açabildiklerim</label>
+          <select id="flipSort"><option value="restock">Stok başı kâra göre</option><option value="unit">Adet başı kâra göre</option><option value="pct">Kâr oranına göre</option></select>
+        </div>
+      </div>
       <div id="traderGrid" class="trader-grid"></div>
+      <div id="flipList" class="flip-list" hidden></div>
     </section>
     <section id="page-hideout" class="page" hidden>
       <div class="page-head">

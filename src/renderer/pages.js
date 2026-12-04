@@ -2,7 +2,7 @@
 /* global tq, state, $, esc, toast, map, questStatus, STATUS_TR, renderQuests, IS_MAIN */
 // Pages in the main window: Quest tree (with recommended quests) and Traders.
 
-const page = { current: 'map', treeTrader: localStorage.getItem('treeTrader') || 'prapor', traders: null, tradersLoading: null };
+const page = { trTab: localStorage.getItem('traderTab') || 'list', current: 'map', treeTrader: localStorage.getItem('treeTrader') || 'prapor', traders: null, tradersLoading: null };
 
 function showPage(name) {
   page.current = name;
@@ -247,6 +247,10 @@ const notifyOn = (k) => localStorage.getItem(`notify:${k}`) === '1';
 const moneyFmt = (v, cur) => `${fmtNum(v || 0)} ${cur === 'USD' ? '$' : cur === 'EUR' ? '€' : '₽'}`;
 
 async function renderTraders() {
+  for (const b of document.querySelectorAll('#traderTabs button')) b.classList.toggle('active', b.dataset.trtab === page.trTab);
+  $('traderGrid').hidden = page.trTab !== 'list';
+  $('flipList').hidden = $('flipFilters').hidden = page.trTab !== 'flips';
+  if (page.trTab === 'flips') return renderFlips();
   if (!page.traders) {
     $('traderGrid').innerHTML = `<p class="muted">${T('Yükleniyor…')}</p>`;
     await loadTraders(false);
@@ -302,6 +306,66 @@ async function renderTraders() {
       </div>`;
     })
     .join('');
+}
+
+// ---------- profitable flips: buy from a trader, sell on the flea market ----------
+// Flea price is tarkov.dev's 24-hour average, so the real profit can differ. The fee uses the same formula as Hideout.
+function flipRows() {
+  const d = idb.data;
+  const mine = state.progress.traderLevels || {};
+  const lvl = state.progress.level;
+  const out = [];
+  for (const o of d.offers || []) {
+    const it = itemOf(o.item);
+    if (!it?.flea || !o.priceRUB) continue;
+    if (it.fleaMinLevel && lvl && lvl < it.fleaMinLevel) continue;
+    const fee = fleaFeeUnit(it.basePrice, it.flea, d.flea);
+    const unit = it.flea - fee - o.priceRUB;
+    if (unit <= 0) continue;
+    const ll = mine[o.traderKey];
+    const taskDone = !o.task || state.progress.quests[o.task]?.status === 'completed';
+    const open = (ll == null || o.level <= ll) && taskDone;
+    out.push({ o, it, fee, unit, pct: unit / o.priceRUB, restock: o.limit ? unit * o.limit : null, open, known: ll != null, taskDone });
+  }
+  return out;
+}
+
+function renderFlips() {
+  if (!idb.data) {
+    $('flipList').innerHTML = '<div class="skeleton-list">' + '<div class="sk"></div>'.repeat(8) + '</div>';
+    $('tradersStatus').textContent = T('Eşyalar ve fiyatlar yükleniyor… (ilk seferde biraz sürebilir)');
+    if (!idb.loading) loadItemDb(false).then(() => page.current === 'traders' && renderTraders());
+    return;
+  }
+  if (!fleaOpen()) {
+    $('tradersStatus').textContent = '';
+    $('flipList').innerHTML = `<p class="muted pad">${T('Bit pazarı {n}. seviyede açılır; o zamana kadar al-sat hesabı yapılmaz.', { n: idb.data.flea.minPlayerLevel })}</p>`;
+    return;
+  }
+  const q = lc($('flipSearch').value.trim());
+  const onlyOpen = $('flipOpen').checked;
+  const sort = $('flipSort').value;
+  const rows = flipRows()
+    .filter((r) => (!onlyOpen || r.open) && (!q || lc(`${r.it.name} ${r.it.short}`).includes(q)))
+    .sort((a, b) => (sort === 'unit' ? b.unit - a.unit : sort === 'pct' ? b.pct - a.pct : (b.restock ?? b.unit) - (a.restock ?? a.unit)));
+  const trName = (k) => page.traders?.list.find((t) => t.normalizedName === k)?.name || k;
+  $('tradersStatus').textContent = T('{n} kârlı teklif · bit pazarı fiyatı 24 saatlik ortalama, ücret düşülmüş', { n: rows.length });
+  $('flipList').innerHTML = rows.length
+    ? `<table class="crafts flips"><thead><tr><th>${T('Eşya')}</th><th>${T('Tüccar')}</th><th class="num">${T('Alış')}</th><th class="num">${T('Bit pazarı')}</th><th class="num">${T('Ücret')}</th><th class="num">${T('Adet başı kâr')}</th><th class="num">${T('Limit')}</th><th class="num">${T('Stok başı kâr')}</th></tr></thead><tbody>${rows
+        .slice(0, 150)
+        .map((r) => `<tr class="${r.open ? '' : 'missing'}" data-item="${r.o.item}">
+          <td><span class="flip-item">${itemImg(r.o.item)}<span>${esc(r.it.name)}</span></span></td>
+          <td>${esc(trName(r.o.traderKey))} <span class="pill ${r.open ? (r.known ? 'ok' : '') : 'bad'}" title="${esc(!r.taskDone ? T('görev: {name}', { name: state.taskById.get(r.o.task)?.name || '' }) : '')}">LL${r.o.level}${r.taskDone ? '' : ' + ' + T('görev')}</span></td>
+          <td class="num">${rub(r.o.priceRUB)}</td>
+          <td class="num">${rub(r.it.flea)}</td>
+          <td class="num muted">${rub(r.fee)}</td>
+          <td class="num ok">+${rub(r.unit)} <span class="muted small">${fmtNum(Math.round(r.pct * 100))}%</span></td>
+          <td class="num">${r.o.limit ?? '—'}</td>
+          <td class="num"><b>${r.restock != null ? '+' + rub(r.restock) : '—'}</b></td>
+        </tr>`)
+        .join('')}</tbody></table>
+      <p class="muted small pad">${T('Sadakat seviyelerini seçersen kilitli teklifler doğru ayrılır. Bit pazarında satış fiyatı ve satılma hızı değişebilir; büyük alımdan önce fiyatı oyunda kontrol et.')}</p>`
+    : `<p class="muted pad">${T('Şu an kârlı bir al-sat bulunamadı.')}</p>`;
 }
 
 // Countdown every second; notification and data refresh when it hits zero
@@ -360,6 +424,24 @@ function wirePages() {
       localStorage.setItem(`notify:${n}`, e.target.checked ? '1' : '0');
       if (e.target.checked && Notification.permission === 'default') Notification.requestPermission();
     }
+  };
+  $('traderTabs').onclick = (e) => {
+    const b = e.target.closest('button[data-trtab]');
+    if (!b) return;
+    page.trTab = b.dataset.trtab;
+    localStorage.setItem('traderTab', page.trTab);
+    renderTraders();
+  };
+  let flipT = null;
+  $('flipSearch').oninput = () => {
+    clearTimeout(flipT);
+    flipT = setTimeout(renderFlips, 120);
+  };
+  $('flipOpen').onchange = () => renderFlips();
+  $('flipSort').onchange = () => renderFlips();
+  $('flipList').onclick = (e) => {
+    const r = e.target.closest('[data-item]');
+    if (r && typeof openItem === 'function') openItem(r.dataset.item);
   };
   $('traderGrid').onclick = (e) => {
     if (e.target.dataset.inv && typeof openTraderInventory === 'function') return openTraderInventory(e.target.dataset.inv);
