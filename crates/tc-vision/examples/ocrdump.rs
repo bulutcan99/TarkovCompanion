@@ -1,5 +1,5 @@
-//! Geliştirme aracı: bir resmi OCR'dan geçirip satırları yazdırır.
-//! cargo run -p tc-vision --example ocrdump -- <resim> [ölçek] [psm] [eşik|-] [x y w h]
+//! Dev tool: runs an image through OCR and prints the lines.
+//! cargo run -p tc-vision --example ocrdump -- <image> [scale] [psm] [threshold|-] [x y w h]
 use tc_vision::ocr::*;
 
 fn main() -> anyhow::Result<()> {

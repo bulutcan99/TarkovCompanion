@@ -1,8 +1,8 @@
-// Tauri köprüsü: arayüzün kullandığı window.tq API'sini Rust arka ucuna bağlar.
-// Electron'da preload.js zaten window.tq tanımlar; bu dosya o zaman hiçbir şey yapmaz.
+// Tauri bridge: connects the window.tq API used by the UI to the Rust backend.
+// In Electron, preload.js already defines window.tq; in that case this file does nothing.
 (() => {
   if (window.tq || !window.__TAURI__) return;
-  // Self-test için arayüz hataları toplanır (Electron'da konsol mesajları terminale yazılıyordu)
+  // UI errors are collected for the self-test (in Electron, console messages were written to the terminal)
   window.__tqErrors = [];
   const note = (m) => window.__tqErrors.length < 50 && window.__tqErrors.push(String(m).slice(0, 400));
   window.addEventListener('error', (e) => note(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
@@ -11,7 +11,7 @@
   console.error = (...a) => (note(a.map(String).join(' ')), ce(...a));
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
-  // Rust tarafındaki tek komut: ipc(channel, arg). Kanal adları Electron'dakilerle aynı.
+  // The single command on the Rust side: ipc(channel, arg). Channel names are the same as in Electron.
   const call = (channel, arg) =>
     invoke('ipc', { channel, arg: arg === undefined ? null : arg }).catch((e) => {
       throw new Error(typeof e === 'string' ? e : e?.message || String(e));
@@ -22,7 +22,7 @@
     listen(channel, (ev) => cb(ev.payload)).then((u) => (dead ? u() : (off = u)));
     return () => (dead = true) && off && off();
   };
-  // Rust ikili veriyi base64 metin (ya da sayı dizisi) olarak yollar; arayüz Uint8Array bekler
+  // Rust sends binary data as base64 text (or a number array); the UI expects a Uint8Array
   const bytes = (b) => {
     if (b == null) return b;
     if (typeof b === 'string') {
@@ -34,7 +34,7 @@
     return Array.isArray(b) ? Uint8Array.from(b) : b;
   };
   window.tq = {
-    // Rust, sayfa yüklenmeden önce window.__TQ_I18N__ değişkenini koyar
+    // Rust sets window.__TQ_I18N__ before the page loads
     i18n: window.__TQ_I18N__ || { lang: 'en', dict: {} },
     getTasks: (o) => call('data:tasks', o),
     getStatus: () => call('status:get'),
@@ -63,7 +63,7 @@
     kitsGet: () => call('kits:get'),
     kitsSave: (d) => call('kits:save', d),
     kitShots: (o) => call('kits:shots', o),
-    // Rust baytları base64 döndürür; arayüz Uint8Array bekler
+    // Rust returns bytes as base64; the UI expects a Uint8Array
     kitShotBytes: (f) => call('kits:shotBytes', f).then(bytes),
     kitLayout: (f) => call('kits:layout', f),
     onKitShot: on('kit-shot'),
@@ -124,7 +124,7 @@
     phoneToggle: (v) => call('phone:toggle', v),
     phoneNewKey: () => call('phone:newKey'),
   };
-  // https bağlantıları varsayılan tarayıcıda açılsın (Electron'daki setWindowOpenHandler)
+  // open https links in the default browser (Electron's setWindowOpenHandler)
   const origOpen = window.open;
   window.open = (url, ...rest) => (typeof url === 'string' && url.startsWith('https://') ? (call('app:openExternal', url), null) : origOpen.call(window, url, ...rest));
   document.addEventListener('click', (e) => {

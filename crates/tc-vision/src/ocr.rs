@@ -1,23 +1,23 @@
-//! Yazı tanıma: Windows'un yerleşik OCR motoru (Windows.Media.Ocr). Ücretsiz, tamamen bu bilgisayarda çalışır,
-//! hiçbir şey indirmez ya da göndermez. Görüntüler sadece bellekte işlenir.
-//! Tesseract'taki psm kipleri yok; önemli olanlar taklit edilir (bkz. [`Psm`]).
+//! Text recognition: Windows' built-in OCR engine (Windows.Media.Ocr). Free, runs entirely on this computer,
+//! downloads or sends nothing. Images are processed in memory only.
+//! Tesseract's psm modes don't exist here; the important ones are emulated (see [`Psm`]).
 use anyhow::{anyhow, Result};
 use image::{imageops, GrayImage, Luma, RgbaImage};
 use serde::{Deserialize, Serialize};
 
-/// Sayfa bölümleme kipi (tesseract psm karşılığı)
+/// Page segmentation mode (counterpart of tesseract psm)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Psm {
-    /// '7': tek satır. Bütün sözcükler soldan sağa tek satırda birleşir (büyük boşluk = iki boşluk).
+    /// '7': single line. All words are joined left to right on one line (large gap = two spaces).
     SingleLine,
-    /// '6': blok. Windows OCR'ın kendi satırları.
+    /// '6': block. Windows OCR's own lines.
     #[default]
     Block,
-    /// '11': dağınık yazı. Windows satırları büyük yatay boşluklardan ayrı satırlara bölünür.
+    /// '11': sparse text. Windows lines are split into separate lines at large horizontal gaps.
     Sparse,
 }
 impl Psm {
-    /// "7" / "6" / "11" (bilinmeyen → Block)
+    /// "7" / "6" / "11" (unknown → Block)
     pub fn from_code(s: &str) -> Psm {
         match s.trim() {
             "7" | "8" | "13" => Psm::SingleLine,
@@ -46,7 +46,7 @@ impl BBox {
     }
 }
 
-/// Satır ya da sözcük. `conf`: Windows OCR güven puanı vermez → hep `null`.
+/// A line or a word. `conf`: Windows OCR gives no confidence score → always `null`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct OcrText {
     pub text: String,
@@ -54,7 +54,7 @@ pub struct OcrText {
     pub bbox: BBox,
 }
 
-/// ocr.js `recognize` sonucu: `{text, lines:[{text,conf,bbox}], words:[...]}`
+/// ocr.js `recognize` result: `{text, lines:[{text,conf,bbox}], words:[...]}`
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OcrResult {
     pub text: String,
@@ -65,14 +65,14 @@ pub struct OcrResult {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RecognizeOpts {
     pub psm: Psm,
-    /// sözcük kutuları da dönsün mü (false ise `words` boş)
+    /// whether word boxes are returned too (`words` is empty if false)
     pub words: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct PrepareOpts {
     pub scale: f64,
-    /// verilirse: ters çevrilmiş gri değer < eşik → 0, değilse 255
+    /// if given: inverted gray value < threshold → 0, otherwise 255
     pub threshold: Option<u8>,
 }
 impl Default for PrepareOpts {
@@ -81,7 +81,7 @@ impl Default for PrepareOpts {
     }
 }
 
-/// OCR'a uygun görüntü: gri, ters (koyu yazı açık zemin), büyütülmüş, isteğe bağlı eşik.
+/// Image prepared for OCR: gray, inverted (dark text on light background), enlarged, optional threshold.
 pub fn prepare(img: &RgbaImage, o: PrepareOpts) -> GrayImage {
     let (w, h) = img.dimensions();
     let src = img.as_raw();
@@ -99,7 +99,7 @@ pub fn prepare(img: &RgbaImage, o: PrepareOpts) -> GrayImage {
             None => (v + 0.5).clamp(0.0, 255.0) as u8,
         };
     }
-    let mut g = GrayImage::from_raw(w, h, buf).expect("boyut");
+    let mut g = GrayImage::from_raw(w, h, buf).expect("size");
     if (o.scale - 1.0).abs() > 1e-9 {
         let nw = ((w as f64 * o.scale).round() as u32).max(1);
         let nh = ((h as f64 * o.scale).round() as u32).max(1);
@@ -108,7 +108,7 @@ pub fn prepare(img: &RgbaImage, o: PrepareOpts) -> GrayImage {
     g
 }
 
-/// prepare + PNG kodlama (JS'teki `prepare` PNG döndürürdü)
+/// prepare + PNG encoding (`prepare` in JS returned a PNG)
 pub fn prepare_png(img: &RgbaImage, o: PrepareOpts) -> Result<Vec<u8>> {
     let g = prepare(img, o);
     let mut out = std::io::Cursor::new(Vec::new());
@@ -116,18 +116,18 @@ pub fn prepare_png(img: &RgbaImage, o: PrepareOpts) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
-/// PNG/JPEG/BMP baytlarını tanı (ocr.js `recognize(png, {psm, words})`)
+/// Recognize PNG/JPEG/BMP bytes (ocr.js `recognize(png, {psm, words})`)
 pub fn recognize(bytes: &[u8], o: RecognizeOpts) -> Result<OcrResult> {
     let img = image::load_from_memory(bytes)?.to_luma8();
     recognize_gray(&img, o)
 }
 
-/// Gri görüntüyü tanı. Windows OCR'ın satırlarına psm taklidi uygulanır.
+/// Recognize a gray image. The psm emulation is applied to Windows OCR's lines.
 pub fn recognize_gray(img: &GrayImage, o: RecognizeOpts) -> Result<OcrResult> {
     Ok(assemble(raw_lines(img)?, o))
 }
 
-/// Tek tanıma geçişinden birden çok psm görünümü (ör. görev ekranı için hem dağınık hem blok)
+/// Several psm views from a single recognition pass (e.g. both sparse and block for the quest screen)
 pub fn recognize_gray_multi(img: &GrayImage, opts: &[RecognizeOpts]) -> Result<Vec<OcrResult>> {
     let raw = raw_lines(img)?;
     Ok(opts.iter().map(|o| assemble(raw.clone(), *o)).collect())
@@ -137,7 +137,7 @@ fn raw_lines(img: &GrayImage) -> Result<Vec<Vec<OcrText>>> {
     if img.width() == 0 || img.height() == 0 {
         return Ok(vec![]);
     }
-    // Kenara yapışık yazıyı Windows OCR kaçırabiliyor: kenar rengiyle biraz pay ekle
+    // Windows OCR can miss text touching the edge: add some padding using the edge color
     let pad = 16u32;
     let padded = pad_image(img, pad);
     let raw = engine::recognize_lines(&padded)?;
@@ -158,7 +158,7 @@ fn raw_lines(img: &GrayImage) -> Result<Vec<Vec<OcrText>>> {
 
 fn pad_image(img: &GrayImage, pad: u32) -> GrayImage {
     let (w, h) = img.dimensions();
-    // kenar piksellerinin ortancası
+    // median of the edge pixels
     let mut edge: Vec<u8> = Vec::new();
     for x in 0..w {
         edge.push(img.get_pixel(x, 0).0[0]);
@@ -183,7 +183,7 @@ fn line_of(ws: &[OcrText], sep_gaps: bool) -> OcrText {
             let prev = &ws[i - 1];
             let gap = w.bbox.x0 - prev.bbox.x1;
             let hgt = prev.bbox.h().max(w.bbox.h()).max(1.0);
-            // tesseract preserve_interword_spaces gibi: geniş boşluk birden çok boşluk olur
+            // like tesseract preserve_interword_spaces: a wide gap becomes multiple spaces
             text.push_str(if sep_gaps && gap > hgt * 1.2 { "   " } else { " " });
         }
         text.push_str(&w.text);
@@ -196,7 +196,7 @@ fn bbox_of(ws: &[OcrText]) -> BBox {
     ws.iter().skip(1).fold(ws[0].bbox, |b, w| b.union(&w.bbox))
 }
 
-/// Aynı yatay hizadaki satır parçalarını birleştir. `max_gap`: satır yüksekliği cinsinden en büyük boşluk (None: sınırsız).
+/// Merge line fragments on the same horizontal alignment. `max_gap`: largest gap in units of line height (None: unlimited).
 fn merge_rows(raw: Vec<Vec<OcrText>>, max_gap: Option<f64>) -> Vec<Vec<OcrText>> {
     let mut lines: Vec<Vec<OcrText>> = raw;
     for ws in lines.iter_mut() {
@@ -220,19 +220,19 @@ fn merge_rows(raw: Vec<Vec<OcrText>>, max_gap: Option<f64>) -> Vec<Vec<OcrText>>
             None => out.push((b, ws)),
         }
     }
-    // okuma sırası: yukarıdan aşağı, soldan sağa
+    // reading order: top to bottom, left to right
     out.sort_by(|a, b| a.0.y0.total_cmp(&b.0.y0).then(a.0.x0.total_cmp(&b.0.x0)));
     out.into_iter().map(|x| x.1).collect()
 }
 
-/// Windows satırlarından (her biri sözcük listesi) psm'e göre satırlar
+/// Lines per psm from Windows lines (each a list of words)
 fn assemble(raw: Vec<Vec<OcrText>>, o: RecognizeOpts) -> OcrResult {
     let raw: Vec<Vec<OcrText>> = raw
         .into_iter()
         .map(|ws| {
             ws.into_iter()
                 .map(|mut w| {
-                    // Oyun yazı tipinde sıfır çizgili: Windows OCR onu "Ø" okur
+                    // In the game font the zero has a slash: Windows OCR reads it as "Ø"
                     w.text = w.text.trim().replace(['Ø', 'ø'], "0");
                     w
                 })
@@ -242,8 +242,8 @@ fn assemble(raw: Vec<Vec<OcrText>>, o: RecognizeOpts) -> OcrResult {
         .filter(|ws: &Vec<OcrText>| !ws.is_empty())
         .collect();
     let all_words: Vec<OcrText> = raw.iter().flatten().cloned().collect();
-    // Windows OCR satırı tire gibi yerlerde bölebiliyor ("Sew it Good -" / "part 4"): aynı hizadaki
-    // parçalar birleştirilir. Blok kipinde bütün sıra (tesseract psm 6 gibi), dağınıkta yakın olanlar.
+    // Windows OCR can split a line at places like a dash ("Sew it Good -" / "part 4"): fragments on the same
+    // alignment are merged. In block mode the whole row (like tesseract psm 6), in sparse mode only nearby ones.
     let mut raw = merge_rows(raw, if o.psm == Psm::Block { None } else { Some(1.5) });
     let lines: Vec<OcrText> = match o.psm {
         Psm::Block => raw.iter().map(|ws| line_of(ws, true)).collect(),
@@ -281,12 +281,12 @@ fn assemble(raw: Vec<Vec<OcrText>>, o: RecognizeOpts) -> OcrResult {
     OcrResult { text: if text.is_empty() { text } else { text + "\n" }, lines, words: if o.words { all_words } else { vec![] } }
 }
 
-/// Seçilen tanıma dili (BCP-47), ör. "en-US"
+/// Selected recognition language (BCP-47), e.g. "en-US"
 pub fn ocr_language() -> Result<String> {
     engine::language()
 }
 
-/// Kullanılabilir tanıma dilleri
+/// Available recognition languages
 pub fn available_languages() -> Vec<String> {
     engine::available().unwrap_or_default()
 }
@@ -311,7 +311,7 @@ mod engine {
     fn com() {
         static INIT: OnceCell<()> = OnceCell::new();
         INIT.get_or_init(|| unsafe {
-            // Süreç içinde bir MTA olsun (iş parçacığı başına CoInitialize gerekmez)
+            // Use an MTA within the process (no per-thread CoInitialize needed)
             let _ = windows::Win32::System::Com::CoIncrementMTAUsage();
         });
     }
@@ -326,7 +326,7 @@ mod engine {
         Ok(out)
     }
 
-    /// Oyun arayüzü İngilizce: en-US, yoksa başka bir en-*, yoksa Latin alfabeli bir dil (tr…), en son kullanıcı profili.
+    /// The game UI is English: en-US, else another en-*, else a Latin-script language (tr…), last the user profile.
     fn create() -> Result<Eng> {
         com();
         let langs = OcrEngine::AvailableRecognizerLanguages()?;
@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(one.lines.len(), 1);
         assert_eq!(one.lines[0].text, "a   b");
         assert_eq!(one.lines[0].bbox, BBox { x0: 0.0, y0: 0.0, x1: 60.0, y1: 10.0 });
-        // Windows'un tireden böldüğü satır birleşir; uzaktaki sütun dağınık kipte ayrı kalır, blokta birleşir
+        // A line Windows split at a dash gets merged; a distant column stays separate in sparse mode and is merged in block mode
         let split = vec![
             vec![w("Sew", 0.0, 30.0), w("Good", 35.0, 70.0), w("-", 75.0, 80.0)],
             vec![w("part", 88.0, 120.0), w("4", 125.0, 130.0)],

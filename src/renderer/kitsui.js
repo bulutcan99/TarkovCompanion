@@ -1,8 +1,8 @@
 'use strict';
 /* global tq, T, LANG, esc, $, toast, IS_MAIN, idb, loadItemDb, itemOf, itemImg, fold, say, kitAnalyzeImage, kitCounts, kitCompare, page, modal */
-// Kitler sayfası: her raid'e girmek istediğin eşya listeleri. Envanter ekranında (Karakter → Ekipman) ekran görüntüsü
-// alınca uygulama eksikleri söyler; eşleşme bulununca / harita yüklenirken eksik varsa tekrar hatırlatır.
-// Görüntüler sadece bu bilgisayarda okunur.
+// Kits page: item lists you want to bring into each raid. When a screenshot is taken on the inventory screen (Character → Equipment),
+// the app reports what's missing; when a match is found / the map is loading it reminds you again if anything is missing.
+// Images are only read on this computer.
 
 const kitst = {
   data: null, // { active, kits:[{id,name,items:[{id,count}]}], lastCheck, remind }
@@ -10,7 +10,7 @@ const kitst = {
   q: '',
   busy: false,
   progress: '',
-  detail: null, // son kontrolün ayrıntısı (tanınan her şey), bellekte
+  detail: null, // details of the last check (everything recognised), in memory
   timer: null,
   remindedAt: 0,
 };
@@ -29,7 +29,7 @@ function newKitId() {
   return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-// ---------- kontrol ----------
+// ---------- check ----------
 async function runKitCheck({ pick = false, since = null, create = false, auto = false } = {}) {
   if (kitst.busy) return;
   const kit = activeKit();
@@ -60,7 +60,7 @@ async function runKitCheck({ pick = false, since = null, create = false, auto = 
         renderKitsSoft(true);
       });
       const c = kitCounts(res, want);
-      // birden çok görüntü (ör. ikincisinde enjektör kutusu açık): eşya başına en yüksek sayı
+      // multiple images (e.g. injector case open in the second): highest count per item
       for (const [id, v] of Object.entries(c)) found[id] = Math.max(found[id] || 0, v);
       per.push({ name: f.name, items: res.items.length, slots: res.slots.length, ms: res.ms, inv: !!lay.headers.length });
     }
@@ -110,7 +110,7 @@ function announceKit(kit, missing, reminder) {
   toast(msg, { ms: 12000, type: 'err' });
   say(missing.length === 1 ? T('Kitte bir eksik: {item}', { item: itShort(missing[0].id) }) : T('Kitte {n} eksik var', { n: missing.length }));
 }
-// Eşleşme bulununca / harita yüklenmeye başlayınca: son kontrolde eksik varsa hatırlat
+// When a match is found / the map starts loading: remind if the last check found anything missing
 function kitReminder() {
   const lc = kitst.data?.lastCheck;
   const kit = activeKit();
@@ -121,7 +121,7 @@ function kitReminder() {
   announceKit(kit, lc.missing, true);
 }
 
-// ---------- sayfa ----------
+// ---------- page ----------
 function kitSearchHtml() {
   const q = fold(kitst.q.trim());
   if (q.length < 2 || !idb.data) return '';
@@ -212,7 +212,7 @@ function renderKits() {
     </section>
   </div>`;
 }
-// Arama yazarken sayfayı baştan çizme (odak kaybolmasın): sadece sonuçları güncelle
+// While typing in search, don't redraw the whole page (so focus isn't lost): only update the results
 function renderKitsSoft(progressOnly) {
   if (page.current !== 'kits') return;
   if (progressOnly && $('kProg')) {
@@ -236,7 +236,7 @@ function initKitsUi() {
     kitst.data = d;
     if (page.current === 'kits') renderKits();
   });
-  // Menüde ekran görüntüsü alındı: birkaç saniye bekle (oyuncu birkaç görüntü alabilir), sonra kontrol et
+  // Screenshot taken in the menu: wait a few seconds (the player may take several images), then check
   tq.onKitShot(() => {
     clearTimeout(kitst.timer);
     kitst.timer = setTimeout(() => runKitCheck({ auto: true, since: Date.now() - 3 * 60e3 }), 4000);

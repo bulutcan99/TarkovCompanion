@@ -1,8 +1,8 @@
-//! Eşya tanıma (scan.js, ana süreç tarafı): kısayola basınca imlecin çevresinden ekran görüntüsü alınır,
-//! tanımayı arayüz (scanner.js, canvas) yapar; olmazsa eşya adı OCR ile okunur.
-//! Oyuna dokunmaz: oyun işlemine, belleğine, ağına erişmez, oyuna tuş/fare göndermez.
-//! Görüntü diske yazılmaz, hiçbir yere gönderilmez; sadece bellekte işlenir.
-//! Karşılaştırma resimleri: tarkov.dev'in herkese açık eşya ızgara resimleri (assets.tarkov.dev), diskte önbellek.
+//! Item recognition (scan.js, main-process side): on the hotkey, a screenshot around the cursor is taken,
+//! the UI (scanner.js, canvas) does the recognition; if that fails, the item name is read via OCR.
+//! Does not touch the game: no access to the game process, memory or network, sends no keys/mouse to the game.
+//! The image is never written to disk or sent anywhere; processed in memory only.
+//! Comparison images: tarkov.dev's public item grid images (assets.tarkov.dev), cached on disk.
 use crate::ocr::{self, PrepareOpts, Psm, RecognizeOpts};
 use crate::text::{best_match, BestMatch, Candidate};
 use anyhow::{anyhow, Result};
@@ -23,8 +23,8 @@ use tokio::sync::oneshot;
 
 static ID_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^[0-9a-f]{24}$").unwrap());
 
-/// Arayüze ('scan-image' olayı) giden kesit: `{w, h, data (BGRA), px, py, S, screenH}`.
-/// `data` JSON'da sayı dizisi olur; scanner.js `p.data[i]` ile okur.
+/// Crop sent to the UI ('scan-image' event): `{w, h, data (BGRA), px, py, S, screenH}`.
+/// `data` becomes a number array in JSON; scanner.js reads it as `p.data[i]`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CropPayload {
@@ -42,7 +42,7 @@ fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
-/// Görüntüden imlecin çevresini kes (hücre ≈ 63 px @1080p; ölçek ekran yüksekliğiyle). Çıktı BGRA.
+/// Crop the area around the cursor from the image (cell ≈ 63 px @1080p; scale follows screen height). Output is BGRA.
 pub fn crop_around(img: &RgbaImage, cx: f64, cy: f64) -> CropPayload {
     let (wi, hi) = img.dimensions();
     let s = 63.0 * hi as f64 / 1080.0;
@@ -59,7 +59,7 @@ pub fn crop_around(img: &RgbaImage, cx: f64, cy: f64) -> CropPayload {
     CropPayload { w, h, data, px: js_round(cx - x) as i64, py: js_round(cy - y) as i64, s, screen_h: hi }
 }
 
-/// Ad tarama sonucu: `{key, score, second, text}`
+/// Name scan result: `{key, score, second, text}`
 #[derive(Debug, Clone, Serialize)]
 pub struct NameScan {
     pub key: String,
@@ -68,8 +68,8 @@ pub struct NameScan {
     pub text: String,
 }
 
-/// İmlecin çevresindeki yazı satırını OCR ile oku, eşya adlarıyla eşleştir (inceleme penceresinin başlığı).
-/// Engelleyicidir (OCR): async kodda `spawn_blocking` içinde çağır.
+/// Read the text line around the cursor via OCR and match it against item names (title of the inspect window).
+/// Blocking (OCR): in async code call inside `spawn_blocking`.
 pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Result<Option<NameScan>> {
     let (wi, hi) = img.dimensions();
     let k = hi as f64 / 1080.0;
@@ -110,15 +110,15 @@ pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Resu
     Ok(best)
 }
 
-// ---------- ekran yakalama ----------
-/// Yakalanan ekran (imlecin bulunduğu monitör) ve imlecin bu görüntüdeki konumu. Sadece bellekte.
+// ---------- screen capture ----------
+/// The captured screen (the monitor the cursor is on) and the cursor position in that image. In memory only.
 pub struct Captured {
     pub img: RgbaImage,
     pub cx: f64,
     pub cy: f64,
 }
 
-/// İmlecin bulunduğu monitörün tamamını GDI ile yakalar (fiziksel piksel). Diske yazılmaz.
+/// Captures the whole monitor the cursor is on via GDI (physical pixels). Never written to disk.
 #[cfg(windows)]
 pub fn capture_screen_at_cursor() -> Result<Captured> {
     use windows::Win32::Foundation::POINT;
@@ -126,7 +126,7 @@ pub fn capture_screen_at_cursor() -> Result<Captured> {
     use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
     use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
     unsafe {
-        // Ölçeklenmiş (ör. %125) ekranlarda gerçek pikselleri al
+        // On scaled (e.g. 125%) screens, get the real pixels
         let old = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let res = (|| -> Result<Captured> {
             let mut pt = POINT::default();
@@ -150,7 +150,7 @@ pub fn capture_screen_at_cursor() -> Result<Captured> {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                     biWidth: w,
-                    biHeight: -h, // yukarıdan aşağı
+                    biHeight: -h, // top to bottom
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -184,12 +184,12 @@ pub fn capture_screen_at_cursor() -> Result<Captured> {
     Err(anyhow!(T!("Ekran yakalanamadı")))
 }
 
-/// Tamamen siyah görüntü (tam ekran "Fullscreen" kipinde GDI siyah verir)
+/// Completely black image (in exclusive "Fullscreen" mode GDI returns black)
 pub fn is_blank(img: &RgbaImage) -> bool {
     img.width() == 0 || img.as_raw().as_chunks::<4>().0.iter().step_by(97).all(|p| p[0] < 3 && p[1] < 3 && p[2] < 3)
 }
 
-// ---------- simge önbelleği ----------
+// ---------- icon cache ----------
 pub fn icon_dir(cache_dir: &Path) -> PathBuf {
     cache_dir.join("icons")
 }
@@ -197,7 +197,7 @@ pub fn index_file(cache_dir: &Path) -> PathBuf {
     cache_dir.join("scan-index-v1.json")
 }
 
-/// Eşyanın ızgara resmi (webp): önce diskteki önbellek, yoksa assets.tarkov.dev'den indirip önbelleğe yazar.
+/// The item's grid image (webp): first the on-disk cache, otherwise downloaded from assets.tarkov.dev and written to the cache.
 pub async fn icon_bytes(cache_dir: &Path, id: &str) -> Result<Vec<u8>> {
     if !ID_RE.is_match(id) {
         return Err(anyhow!("bad id"));
@@ -212,14 +212,14 @@ pub async fn icon_bytes(cache_dir: &Path, id: &str) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-/// `scan:icons` öğesi: `{id, buf}`. `buf` base64 (Tauri IPC'de bayt dizisi verimsiz); yoksa `null`.
+/// `scan:icons` item: `{id, buf}`. `buf` is base64 (a byte array is inefficient over Tauri IPC); `null` if missing.
 #[derive(Debug, Clone, Serialize)]
 pub struct IconBuf {
     pub id: String,
     pub buf: Option<String>,
 }
 
-/// `scan:icons`: en fazla 64 kimlik, 8'i aynı anda. Sıra tamamlanma sırasıdır (JS gibi).
+/// `scan:icons`: at most 64 ids, 8 at a time. Order is completion order (like JS).
 pub async fn icons(cache_dir: &Path, ids: &Value) -> Vec<IconBuf> {
     use base64::Engine;
     let list: Vec<String> = ids
@@ -250,7 +250,7 @@ pub async fn icons(cache_dir: &Path, ids: &Value) -> Vec<IconBuf> {
 pub fn index_load(cache_dir: &Path) -> Value {
     tc_core::read_json(&index_file(cache_dir)).unwrap_or(Value::Null)
 }
-/// `scan:indexSave`: nesne değilse `false`
+/// `scan:indexSave`: `false` if not an object
 pub fn index_save(cache_dir: &Path, data: &Value) -> Result<bool> {
     if !data.is_object() {
         return Ok(false);
@@ -260,8 +260,8 @@ pub fn index_save(cache_dir: &Path, data: &Value) -> Result<bool> {
     Ok(true)
 }
 
-/// Tanıma isteği/yanıtı eşleyici (scan.js `createScanner`). Uygulama crate'i:
-/// `scan:result` → [`Scanner::handle_result`], kısayol / Shift+Click → [`Scanner::scan_now`].
+/// Recognition request/response matcher (scan.js `createScanner`). The app crate:
+/// `scan:result` → [`Scanner::handle_result`], hotkey / Shift+Click → [`Scanner::scan_now`].
 pub struct Scanner {
     emit: Emit,
     pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
@@ -274,7 +274,7 @@ impl Scanner {
         Scanner { emit, pending: Mutex::new(HashMap::new()), seq: AtomicU64::new(0), busy: AtomicBool::new(false) }
     }
 
-    /// `scan:result` (arayüzün yanıtı `{reqId, ok, id, ...}`)
+    /// `scan:result` (the UI's reply `{reqId, ok, id, ...}`)
     pub fn handle_result(&self, r: &Value) {
         let Some(id) = r.get("reqId").and_then(Value::as_u64) else { return };
         if let Some(tx) = self.pending.lock().remove(&id) {
@@ -282,7 +282,7 @@ impl Scanner {
         }
     }
 
-    /// Kesiti arayüze 'scan-image' olayıyla gönderir, yanıtı bekler (zaman aşımında `{ok:false, error}`).
+    /// Sends the crop to the UI as a 'scan-image' event and waits for the reply (on timeout `{ok:false, error}`).
     pub async fn recognize(&self, payload: &CropPayload, extra: Value, timeout: Duration) -> Value {
         let req_id = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
         let (tx, rx) = oneshot::channel();
@@ -304,8 +304,8 @@ impl Scanner {
         }
     }
 
-    /// Kısayol: ekranı yakala, simgeden tanı; emin değilse addan dene. Sonuç (`ms` eklenmiş) döner;
-    /// başka bir tarama sürüyorsa `None`. `name_cands`: eşya adı adayları (main.js itemNameCandidates).
+    /// Hotkey: capture the screen, recognize from the icon; if unsure, try the name. Returns the result (with `ms` added);
+    /// `None` if another scan is in progress. `name_cands`: item-name candidates (main.js itemNameCandidates).
     pub async fn scan_now<F, Fut>(&self, name_cands: F) -> Option<Value>
     where
         F: FnOnce() -> Fut,
@@ -342,7 +342,7 @@ impl Scanner {
         let mut r = self.recognize(&payload, json!({}), Duration::from_secs(15)).await;
         drop(payload);
         if r.get("ok").and_then(Value::as_bool) != Some(true) {
-            // simgeden emin değil: yazıdan dene
+            // not sure from the icon: try from the text
             let cands = name_cands().await;
             let c3 = cap.clone();
             let n = tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cands).ok().flatten()).await.ok().flatten();
@@ -361,7 +361,7 @@ impl Scanner {
         Ok(r)
     }
 
-    /// Test kipi: diskteki bir ekran görüntüsünde verilen noktaları arayüze tanıt (scan.js scanFile)
+    /// Test mode: have the UI recognize the given points on a screenshot on disk (scan.js scanFile)
     pub async fn scan_file(&self, file: &Path, points: &[(f64, f64)]) -> Result<Vec<Value>> {
         let img = image::open(file)?.to_rgba8();
         let mut out = Vec::new();
@@ -376,7 +376,7 @@ impl Scanner {
     }
 }
 
-/// Test kipi: ad tarama (scan.js nameScanFile). Engelleyici.
+/// Test mode: name scan (scan.js nameScanFile). Blocking.
 pub fn name_scan_file(file: &Path, points: &[(f64, f64)], cands: &[Candidate]) -> Result<Vec<Value>> {
     let img = image::open(file)?.to_rgba8();
     let mut out = Vec::new();
@@ -401,7 +401,7 @@ mod tests {
         img.put_pixel(100, 100, image::Rgba([1, 2, 3, 255]));
         let p = crop_around(&img, 100.0, 100.0);
         assert_eq!(p.s, 63.0);
-        // R = round(63*6.5) = 410 → x = 0, genişlik yine 2R (JS gibi)
+        // R = round(63*6.5) = 410 → x = 0, width is still 2R (like JS)
         assert_eq!((p.w, p.h, p.px, p.py), (820, 820, 100, 100));
         let i = ((100 * p.w + 100) * 4) as usize;
         assert_eq!(&p.data[i..i + 4], &[3, 2, 1, 255]); // BGRA

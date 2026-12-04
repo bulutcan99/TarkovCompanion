@@ -1,7 +1,7 @@
-//! Telefon haritası: sadece yerel ağda, gizli anahtarla açılan, SALT OKUNUR küçük bir web sunucusu (phone.js).
-//! Varsayılan kapalı. Telefon hiçbir şeyi değiştiremez; sadece harita, konum ve görev hedeflerini görür.
-//! Oyunun ağ trafiğine dokunmaz, sadece bu uygulamanın kendi verisini sunar.
-//! Statik dosyalar derlemeye gömülüdür (kurulu uygulamada da çalışır).
+//! Phone map: a small READ-ONLY web server, local network only, opened with a secret key (phone.js).
+//! Off by default. The phone cannot change anything; it only sees the map, position and quest objectives.
+//! Does not touch the game's network traffic, only serves this app's own data.
+//! Static files are embedded at compile time (works in the installed app too).
 use crate::net::{self, Body, BoxFuture};
 use bytes::Bytes;
 use hyper::{Method, Request, Response, StatusCode};
@@ -18,7 +18,7 @@ use tokio::task::JoinHandle;
 
 const PAGE: &str = include_str!("../../../src/phone/index.html");
 const PHONE_JS: &str = include_str!("../../../src/phone/phone.js");
-/// Sunulan dosyalar açıkça listelenir (klasör gezme yok)
+/// Served files are listed explicitly (no directory browsing)
 static STATIC: &[(&str, &[u8], &str)] = &[
     ("/phone.js", PHONE_JS.as_bytes(), "text/javascript; charset=utf-8"),
     ("/phone.css", include_bytes!("../../../src/phone/phone.css"), "text/css; charset=utf-8"),
@@ -41,15 +41,15 @@ pub type GetSvg = Arc<dyn Fn(String) -> BoxFuture<anyhow::Result<String>> + Send
 /// phone.js `createPhoneServer({ getToken, buildState, getSvg, basePort })`
 pub struct PhoneOptions {
     pub get_token: GetToken,
-    /// `/api/state` yanıtı; hata 500 olarak döner
+    /// `/api/state` response; an error is returned as 500
     pub build_state: BuildState,
-    /// `/api/svg?map=<ad>` yanıtı (ad yoksa boş dizgi); hata 500 olarak döner
+    /// `/api/svg?map=<name>` response (empty string if there is no name); an error is returned as 500
     pub get_svg: GetSvg,
-    /// varsayılan 8765; 10 port denenir
+    /// default 8765; 10 ports are tried
     pub base_port: u16,
 }
 
-/// Ev ağı adresleri (192.168.x, 10.x, 172.16-31.x önce; sanal/VPN arayüzleri sonra). phone.js `lanAddresses`.
+/// Home network addresses (192.168.x, 10.x, 172.16-31.x first; virtual/VPN interfaces after). phone.js `lanAddresses`.
 pub fn lan_addresses() -> Vec<Value> {
     static VIRT: Lazy<Regex> =
         Lazy::new(|| Regex::new(r"(?i)vethernet|virtualbox|vmware|hyper-v|wsl|loopback|tailscale|zerotier").unwrap());
@@ -114,8 +114,8 @@ fn reply(code: u16, ctype: &str, body: impl Into<Bytes>, extra: &[(&str, &str)])
 }
 
 impl Shared {
-    /// Sayfa + arayüz dili: sözlük sayfaya JSON veri bloğu olarak gömülür (çalıştırılmaz; CSP script-src 'self' kalır).
-    /// Sadece telefon sayfasında geçen metinler gönderilir.
+    /// Page + UI language: the dictionary is embedded into the page as a JSON data block (not executed; CSP script-src 'self' stays).
+    /// Only strings that appear on the phone page are sent.
     fn page(&self) -> String {
         let lang = tc_core::i18n::lang();
         if let Some((l, html)) = &*self.page_cache.lock() {
@@ -194,7 +194,7 @@ impl Shared {
 }
 
 impl PhoneServer {
-    /// Sunucuyu aç (açıksa sadece durumu döner). `base_port`'tan başlayarak 10 port dener.
+    /// Starts the server (if already running, only returns the status). Tries 10 ports starting at `base_port`.
     pub fn start(&self) -> Value {
         if self.sh.st.lock().shutdown.is_some() {
             return self.status();
@@ -263,7 +263,7 @@ impl PhoneServer {
         self.status()
     }
 
-    /// Konum/harita/ilerleme değişince bağlı telefonlara "yenile" de (300 ms birleştirilir)
+    /// When position/map/progress changes, tell connected phones to "refresh" (coalesced over 300 ms)
     pub fn notify(&self) {
         let mut st = self.sh.st.lock();
         st.clients.retain(|c| !c.is_closed());
@@ -309,7 +309,7 @@ impl Drop for PhoneServer {
     }
 }
 
-/// `qrcode` npm `toDataURL(text, { margin: 1, width: 240 })` karşılığı: PNG veri adresi. Metin çok uzunsa boş dizgi.
+/// Equivalent of the `qrcode` npm `toDataURL(text, { margin: 1, width: 240 })`: PNG data URL. Empty string if the text is too long.
 pub fn qr_data_url(text: &str) -> String {
     qr_png(text, 1, 240)
         .map(|png| {
@@ -323,7 +323,7 @@ fn qr_png(text: &str, margin: usize, width: usize) -> Option<Vec<u8>> {
     let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;
     let n = code.width();
     let colors = code.to_colors();
-    // node-qrcode: ölçek = genişlik / (boyut + 2*kenar); genişlik yetmiyorsa ölçek 4
+    // node-qrcode: scale = width / (size + 2*margin); if the width is not enough, scale is 4
     let total = n + margin * 2;
     let scale = if width >= total { width as f64 / total as f64 } else { 4.0 };
     let size = (total as f64 * scale).floor() as u32;
@@ -370,7 +370,7 @@ mod tests {
                     if name == "customs" {
                         Ok("<svg/>".to_string())
                     } else {
-                        anyhow::bail!("Bu haritanın çizimi yok")
+                        anyhow::bail!("No drawing for this map")
                     }
                 })
             }),
@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(r[5].0, 500);
         assert_eq!(r[6].0, 404);
 
-        // SSE: bağlan, notify → "event: update"
+        // SSE: connect, notify → "event: update"
         let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         write!(s, "GET /api/events?k=abc123 HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
@@ -427,7 +427,7 @@ mod tests {
         .unwrap();
         assert!(got.contains("retry: 3000") && got.contains("event: update"), "{got}");
 
-        // aynı portu ikinci sunucu: sonraki portu alır
+        // a second server on the same port: gets the next port
         let st2 = srv.stop();
         assert_eq!(st2["running"], false);
         assert!(st2["urls"].as_array().unwrap().is_empty());

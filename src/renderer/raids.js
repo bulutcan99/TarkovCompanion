@@ -1,7 +1,7 @@
 'use strict';
 /* global tq, state, $, esc, page, IS_MAIN, MODE_TR, T, LOCALE */
-// Raid geçmişi sayfası: loglardan çıkarılan raid'ler (harita, mod, başlangıç, süre) ve basit istatistikler.
-// Sonuç (hayatta kaldı/öldü), kill ve XP oyunun loglarında yok; gösterilmez.
+// Raid history page: raids extracted from the logs (map, mode, start, duration) and simple statistics.
+// Outcome (survived/died), kills and XP aren't in the game's logs; they aren't shown.
 
 const rs = {
   data: null, // { raids, current, mode }
@@ -99,7 +99,7 @@ async function renderRaids() {
       )
       .join('')}</tbody></table>`;
 
-  // günlere göre liste
+  // list by day
   const groups = new Map();
   for (const r of list) {
     const d = r.start.slice(0, 10);

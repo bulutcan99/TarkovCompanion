@@ -1,26 +1,26 @@
-//! test/parsers.test.js ve test/events.test.js'in Rust karşılığı (aynı gerçek log satırlarıyla).
+//! Rust equivalent of test/parsers.test.js and test/events.test.js (with the same real log lines).
 use super::*;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn find<'a>(evs: &'a [Value], kind: &str) -> &'a Value {
-    evs.iter().find(|e| e["kind"] == kind).unwrap_or_else(|| panic!("{kind} yok"))
+    evs.iter().find(|e| e["kind"] == kind).unwrap_or_else(|| panic!("{kind} missing"))
 }
 
 // ---------- parsers.test.js ----------
 #[test]
 fn screenshot_name() {
     let s = parse_screenshot_name("2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png")
-        .expect("konumlu ad ayrıştırılmalı");
+        .expect("name with a position should parse");
     assert_eq!(s["position"], json!({ "x": 209.82, "y": 4.66, "z": 309.25 }));
     assert_eq!(s["takenAt"], "2026-09-17 23:24");
-    assert!(s["forward"]["z"].as_f64().unwrap() < -0.99, "bu görüntüde oyuncu -Z yönüne bakıyor");
+    assert!(s["forward"]["z"].as_f64().unwrap() < -0.99, "the player faces -Z in this screenshot");
     let keys: Vec<&str> = s.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, ["fileName", "takenAt", "position", "quaternion", "forward", "yaw"]);
     let yaw = s["yaw"].as_f64().unwrap();
     assert!((0.0..360.0).contains(&yaw));
-    // Konumsuz eski ad -> null
+    // Old name without a position -> null
     assert_eq!(parse_screenshot_name("2026-09-15[21-19]_11.25 (0).png"), None);
 }
 
@@ -35,14 +35,14 @@ fn application_scene() {
             json!({ "kind": "raid-map", "time": "2026-12-03 18:35:52.140", "scene": "maps/customs_preset.bundle", "nameId": "bigmap", "guess": "customs" })
         ]
     );
-    // Interchange sahnesinde "_preset" eki yok
+    // No "_preset" suffix on the Interchange scene
     let i = parse_application_log(
         "2026-12-03 18:35:52.140|1.3.5.1.48982|Info|application|scene preset path:maps/shopping_mall.bundle rcid:Interchange.scenespreset.asset",
     );
     assert_eq!(i[0]["scene"], "maps/shopping_mall.bundle");
     assert_eq!(i[0]["guess"], "interchange");
     assert_eq!(i[0]["nameId"], "Interchange");
-    // BOM'lu ilk satır
+    // First line with a BOM
     assert_eq!(parse_application_log("\u{feff}2026-12-03 18:35:52.140|a|b|c|GameStarted:1").len(), 1);
 }
 
@@ -113,7 +113,7 @@ fn raid_history() {
             raids.push(r);
         }
     }
-    assert_eq!(raids.len(), 2, "iptal edilen yükleme raid sayılmamalı");
+    assert_eq!(raids.len(), 2, "a cancelled load must not count as a raid");
     assert_eq!(raids[0]["map"], "customs");
     assert_eq!(raids[0]["raidId"], "6b118c6b0fbd34814c095725");
     assert_eq!(raids[0]["endReason"], "menu");
@@ -122,9 +122,9 @@ fn raid_history() {
     let keys: Vec<&str> = raids[0].as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, ["nameId", "map", "scene", "queued", "raidId", "transits", "start", "mode", "key", "end", "endReason"]);
     assert_eq!(js::round(raid_duration(&raids[0]).unwrap() / 1000.0), (11 * 60 + 43) as f64);
-    assert_eq!(raids[1]["raidId"], "68d68d07bb46b78afc11ff75", "GameStarted sonrası gelen Transit satırı da işlenmeli");
+    assert_eq!(raids[1]["raidId"], "68d68d07bb46b78afc11ff75", "a Transit line after GameStarted must also be processed");
     assert_eq!(raids[1]["queued"], "2026-12-03 19:52:38.716");
-    assert_eq!(tracker.current().unwrap()["map"], "woods", "süren raid");
+    assert_eq!(tracker.current().unwrap()["map"], "woods", "ongoing raid");
     let closed = tracker.close().unwrap();
     assert_eq!(closed["endReason"], "closed");
     assert_eq!(closed["end"], Value::Null);
@@ -133,7 +133,7 @@ fn raid_history() {
     assert!(tracker.current().is_none());
     let merged = merge_raids(&[raids[0].clone()], &[raids[0].clone(), raids[1].clone()], MAX_RAIDS);
     assert_eq!(merged.len(), 2);
-    assert_eq!(merged[0]["start"], "2026-12-03 19:54:03.845", "yeniden eskiye");
+    assert_eq!(merged[0]["start"], "2026-12-03 19:54:03.845", "newest to oldest");
     assert_eq!(merge_raids(&merged, &[], 1).len(), 1);
 }
 
@@ -188,7 +188,7 @@ fn application_events() {
     let matched: Vec<&Value> = ev.iter().filter(|e| e["kind"] == "matched").collect();
     assert_eq!(matched.len(), 2);
     assert_eq!(matched[0]["queueSec"], json!(10.33));
-    assert_eq!(matched[1]["queueSec"], json!(0), "PvE yerel raid: kuyruk yok");
+    assert_eq!(matched[1]["queueSec"], json!(0), "PvE local raid: no queue");
     let srv = find(&ev, "server");
     assert_eq!(
         *srv,
@@ -198,7 +198,7 @@ fn application_events() {
         })
     );
     assert_eq!(find(&ev, "loaded")["loadSec"], json!(16.31));
-    assert_eq!(ev.iter().filter(|e| e["kind"] == "server").count(), 1, "\"TRACE-NetworkGameCreate 4\" olay değil");
+    assert_eq!(ev.iter().filter(|e| e["kind"] == "server").count(), 1, "\"TRACE-NetworkGameCreate 4\" is not an event");
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn push_flea_insurance() {
     assert_eq!(exp["pay"], json!({}));
     let ins = find(&pe, "insurance");
     assert_eq!(*ins, json!({ "kind": "insurance", "time": "2026-12-03 20:50:01.000", "items": 3, "expires": 172800 }));
-    assert!(!pe.iter().any(|e| e["kind"] == "quest"), "flea/sigorta görev sayılmamalı");
+    assert!(!pe.iter().any(|e| e["kind"] == "quest"), "flea/insurance must not count as a quest");
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn session_summary() {
     ses.ingest(&json!({ "kind": "raid-map", "time": "2026-12-03 19:52:50.000", "nameId": "bigmap", "guess": "customs" }), false, None);
     ses.ingest(&json!({ "kind": "raid-start", "time": "2026-12-03 19:54:03.845" }), false, None);
     let sum = ses.summary();
-    assert_eq!(sum["queueByMap"]["customs"]["n"], json!(1), "kuyruk süresi haritaya bağlanmalı (sunucu satırındaki Location)");
+    assert_eq!(sum["queueByMap"]["customs"]["n"], json!(1), "queue time must be tied to the map (Location in the server line)");
     assert_eq!(sum["queueByMap"]["customs"]["avg"], json!(10));
     assert_eq!(sum["server"]["dc"], "es-mdr02lgs021");
     assert_eq!(sum["net"]["rtt"], json!(81));
@@ -257,9 +257,9 @@ fn session_summary() {
     let keys: Vec<&str> = sum.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, ["lastQueue", "queueByMap", "server", "net", "raid", "flea", "insurance"]);
     ses.ingest(&json!({ "kind": "raid-start", "time": "2026-12-03 19:54:03.845" }), false, None);
-    assert_eq!(sent.lock().len(), 0, "eski olaylar bildirim üretmez");
+    assert_eq!(sent.lock().len(), 0, "old events produce no notification");
 
-    // Kalıcılık: aynı dosyadan yeni oturum (raid kaydedilmez)
+    // Persistence: a new session from the same file (the raid is not saved)
     ses.flush();
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let keys: Vec<&str> = saved.as_object().unwrap().keys().map(String::as_str).collect();

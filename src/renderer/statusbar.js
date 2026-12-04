@@ -1,6 +1,6 @@
 'use strict';
-// Alt durum çubuğu (oyun/raid, loglar, ekran görüntüleri, veri) + klavye kısayolları yardımı.
-// Sadece ana pencerede. Bilgiler ana süreçten okunur; oyunun dosyalarına yalnızca bakılır.
+// Bottom status bar (game/raid, logs, screenshots, data) + keyboard shortcut help.
+// Main window only. Information is read from the main process; the game's files are only looked at, never modified.
 
 const sbState = { last: null, raidSince: null };
 
@@ -30,7 +30,7 @@ async function sbTick() {
   }
   const prev = sbState.last;
   sbState.last = s;
-  // Oyun / raid
+  // Game / raid
   if (s.raid) {
     const start = typeof toMs === 'function' ? toMs(s.raid.start || s.raid.queued) : NaN;
     const mins = Number.isFinite(start) ? Math.max(0, Math.round((Date.now() - start) / 60000)) : null;
@@ -38,7 +38,7 @@ async function sbTick() {
     sbSet('sbGame', 'live', T("Raid'de: {map}", { map: name }) + (mins != null && s.raid.start ? ' · ' + T('{n} dk', { n: mins }) : s.raid.start ? '' : ' · ' + T('yükleniyor')), T('Loglardan: raid sürüyor'));
   } else if (s.gameRunning) sbSet('sbGame', 'ok', T('Oyun açık · menüde'), T('Oyun logları son 5 dakikada yazıldı'));
   else sbSet('sbGame', 'off', T('Oyun kapalı'), T('Son 5 dakikada oyun logu yazılmadı'));
-  // Raid bitti bildirimi (canlı)
+  // Raid-ended notification (live)
   if (prev?.raid && !s.raid && typeof showPage === 'function')
     toast(T('Raid bitti, raid geçmişine eklendi'), { type: 'ok', action: { label: T('Gör'), fn: () => showPage('raids') } });
   sbSet('sbLogs', s.logsOk ? 'ok' : 'bad', s.logsOk ? T('Loglar okunuyor') : T('Log klasörü yok'), s.logsOk ? T('Son klasör: {dir}', { dir: s.logsFolder }) : T('Ayarlar → Log klasörü'));
@@ -117,6 +117,6 @@ async function showShortcutHelp() {
   }
 }
 
-// i18n.js sabit HTML'i DOMContentLoaded'da çevirir; buradaki (zaten çevrilmiş) metinler ondan sonra yazılsın
+// i18n.js translates static HTML on DOMContentLoaded; the (already translated) text here should be written after that
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initStatusBar, { once: true });
 else initStatusBar();

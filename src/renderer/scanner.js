@@ -1,16 +1,16 @@
 'use strict';
 /* global tq, idb, loadItemDb, IS_MAIN, itemOf, T */
-// Eşya tanıma (arayüz tarafı, sadece ana pencerede çalışır).
-// 1) İmlecin altındaki eşyanın sınırını bul: Tarkov'da eşyaların arasında 1 px'lik gri-mavi çizgi var,
-//    çok hücreli bir eşyanın içinde çizgi yok. 2) Boyuta (w×h hücre, döndürülmüş olabilir) göre adayları süz.
-// 3) tarkov.dev ızgara resimleriyle normalleştirilmiş benzerlik (NCC) karşılaştır.
-// Görüntü sadece bellekte işlenir; diske yazılmaz, gönderilmez.
+// Item recognition (UI side, runs only in the main window).
+// 1) Find the boundary of the item under the cursor: in Tarkov there is a 1 px grey-blue line between items,
+//    and no line inside a multi-cell item. 2) Filter candidates by size (w×h cells, may be rotated).
+// 3) Compare against the tarkov.dev grid images using normalised similarity (NCC).
+// The image is only processed in memory; it is not written to disk or sent anywhere.
 
-const SC_CELL = 16; // özellik çözünürlüğü: hücre başına 16×16 gri
-const SC_CCELL = 4; // renk: hücre başına 4×4 RGB
+const SC_CELL = 16; // feature resolution: 16×16 grey per cell
+const SC_CCELL = 4; // colour: 4×4 RGB per cell
 const scIdx = { items: new Map(), building: null, done: 0, total: 0, loaded: false, error: null };
 
-// ---------- özellik çıkarma ----------
+// ---------- feature extraction ----------
 function scFeatures(source, sx, sy, sw, sh, w, h) {
   const gw = w * SC_CELL;
   const gh = h * SC_CELL;
@@ -37,7 +37,7 @@ function scFeatures(source, sx, sy, sw, sh, w, h) {
   return { w, h, g, c };
 }
 
-// Ağırlık maskesi: sağ alt (yığın sayısı, FiR işareti) ve sol alt (kilit/işaret) değişken → az ağırlık
+// Weight mask: bottom right (stack count, FiR mark) and bottom left (lock/mark) vary → low weight
 function scWeights(w, h, cell) {
   const W = w * cell;
   const H = h * cell;
@@ -64,7 +64,7 @@ const scW = (w, h, cell, ch = 1) => {
   return scWCache.get(k);
 };
 
-// Ağırlıklı normalleştirilmiş çapraz korelasyon (−1…1); parlaklık/kontrast farkına dayanıklı
+// Weighted normalised cross-correlation (−1…1); robust to brightness/contrast differences
 function scNcc(a, b, wt) {
   let sw = 0;
   let ma = 0;
@@ -89,7 +89,7 @@ function scNcc(a, b, wt) {
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 
-// Saat yönünde 90° döndür (w×h → h×w)
+// Rotate 90° clockwise (w×h → h×w)
 function scRotate(f, ch, cell) {
   const W = f.w * cell;
   const H = f.h * cell;
@@ -104,7 +104,7 @@ function scRotate(f, ch, cell) {
   return out;
 }
 
-// ---------- index (tarkov.dev ızgara resimleri → özellik) ----------
+// ---------- index (tarkov.dev grid images → features) ----------
 const scB64 = (u8) => {
   let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
@@ -144,7 +144,7 @@ function scEnsureIndex() {
         try {
           const bmp = await createImageBitmap(new Blob([buf], { type: 'image/webp' }));
           const it = idb.data.items[id];
-          // ızgara resminin 1 px'lik çerçevesini at
+          // drop the 1 px frame of the grid image
           scIdx.items.set(id, scFeatures(bmp, 1, 1, bmp.width - 2, bmp.height - 2, it.w, it.h));
           bmp.close();
         } catch {}
@@ -163,11 +163,11 @@ function scEnsureIndex() {
 }
 const scIndexStatus = () => ({ ready: scIdx.items.size > 0 && !scIdx.total, size: scIdx.items.size, done: scIdx.done, total: scIdx.total, error: scIdx.error });
 
-// ---------- eşya sınırı bulma ----------
+// ---------- item boundary detection ----------
 function scLum(d, i) {
   return (d[i + 2] * 77 + d[i + 1] * 150 + d[i] * 29) >> 8; // BGRA
 }
-// (x,y) ince açık gri çizgi pikseli mi? axis 'v' = dikey çizgi (yanları x±2), 'h' = yatay (y±2)
+// Is (x,y) a thin light-grey line pixel? axis 'v' = vertical line (sides x±2), 'h' = horizontal (y±2)
 function scIsLine(img, x, y, axis) {
   const { w, h, data: d } = img;
   if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) return false;
@@ -192,7 +192,7 @@ function scLineFrac(img, fixed, from, to, axis) {
   }
   return n ? k / n : 0;
 }
-// İmleçten bir yöne doğru "çizgi" adaylarını topla (eşya resminin içindeki çizgiler de çıkabilir)
+// Collect "line" candidates from the cursor in one direction (lines inside the item image can also show up)
 function scEdges(img, px, py, S, dir) {
   const span = S * 0.22;
   const max = S * 6.2;
@@ -213,12 +213,12 @@ function scEdges(img, px, py, S, dir) {
   }
   return out;
 }
-// Aday çiftten hücre sayısı: ızgaraya ±3 px içinde oturmalı
+// Cell count from a candidate pair: must sit within ±3 px of the grid
 function scCells(a, b, S) {
   const n = Math.round((b - a) / S);
   return n >= 1 && n <= 6 && Math.abs(b - a - n * S) <= 3 + n * 0.6 ? n : 0;
 }
-// Kutunun dört kenarı da baştan sona çizgi mi? (eşya resmindeki kısa çizgileri eler)
+// Are all four edges of the box lines from end to end? (eliminates short lines in item images)
 function scVerify(img, L, R, U, D) {
   const m = 4;
   return (
@@ -244,12 +244,12 @@ function scBounds(img, px, py, S) {
           if (h) boxes.push({ L, R, U, D, w, h });
         }
     }
-  boxes.sort((a, b) => a.w * a.h - b.w * b.h); // en küçük geçerli kutu
+  boxes.sort((a, b) => a.w * a.h - b.w * b.h); // smallest valid box
   for (const b of boxes) if (scVerify(img, b.L, b.R, b.U, b.D)) return b;
   return boxes.length ? { ...boxes[0], bad: true } : null;
 }
 
-// ---------- tanıma ----------
+// ---------- recognition ----------
 async function scRecognize(p) {
   await scEnsureIndex();
   const img = { w: p.w, h: p.h, data: p.data };
@@ -268,8 +268,8 @@ async function scRecognize(p) {
   return scClassify(cv, b, p.S, p.debug);
 }
 
-// Kutusu bilinen bir eşyayı (b: L,R,U,D, w×h hücre) index'le karşılaştır. Kit kontrolü de kullanır.
-const scStripCache = new Map(); // `${id}|${n}` → tarkov.dev resminin kısa ad şeridi
+// Compare an item with a known box (b: L,R,U,D, w×h cells) against the index. The kit check uses this too.
+const scStripCache = new Map(); // `${id}|${n}` → short-name strip of the tarkov.dev image
 async function scClassify(cv, b, S, debug) {
   const f = scFeatures(cv, b.L + 1, b.U + 1, b.R - b.L - 1, b.D - b.U - 1, b.w, b.h);
   const rot = b.w !== b.h ? { w: b.h, h: b.w, g: null, c: null } : null;
@@ -280,7 +280,7 @@ async function scClassify(cv, b, S, debug) {
     let s = -2;
     if (it.w === b.w && it.h === b.h) s = 0.72 * scNcc(f.g, it.g, wg) + 0.28 * scNcc(f.c, it.c, wc);
     else if (rot && it.w === b.h && it.h === b.w) {
-      // döndürülmüş eşya: index'teki resmi saat yönünde çevir, yakalananla karşılaştır
+      // rotated item: rotate the image in the index clockwise, compare with the captured one
       const g = scRotate(it, 1, SC_CELL);
       const c = scRotate(it, 3, SC_CCELL);
       s = 0.72 * scNcc(f.g, g, wg) + 0.28 * scNcc(f.c, c, wc) - 0.02;
@@ -288,9 +288,9 @@ async function scClassify(cv, b, S, debug) {
     if (s > -2) scores.push([id, s]);
   }
   scores.sort((a, z) => z[1] - a[1]);
-  // 2. aşama: en iyi 10 adayı sağ üstteki kısa ad yazısıyla yeniden sırala (aynı görünen kutular, anahtarlar…)
+  // Stage 2: re-rank the top 10 candidates by the short-name text at the top right (identical-looking boxes, keys…)
   const pre = scores.slice(0, 10);
-  // Sağ üst kısa ad şeridi → beyaz yazı pikselleri (ikili). Arka plan ve simge parçaları elenir.
+  // Top-right short-name strip → white text pixels (binary). Background and icon fragments are eliminated.
   const SW = 64;
   const SH = 16;
   const strip = (src, x0, y0, cellPx, n, itemW) => {
@@ -303,7 +303,7 @@ async function scClassify(cv, b, S, debug) {
     cx.drawImage(src, sx, y0, sw, sh, 0, 0, n * SW, SH);
     const d = cx.getImageData(0, 0, n * SW, SH).data;
     const g = new Uint8Array(n * SW * SH);
-    // Uyarlanır eşik: kilitli/kullanımdaki eşyaların yazısı soluk gri olur
+    // Adaptive threshold: text of locked/in-use items is faded grey
     let top = 0;
     for (let i = 0; i < d.length; i += 4) {
       const mx = Math.max(d[i], d[i + 1], d[i + 2]);
@@ -317,7 +317,7 @@ async function scClassify(cv, b, S, debug) {
     }
     return { n, w: n * SW, g };
   };
-  // İki ikili şeridin en iyi örtüşmesi (±3 px yatay, ±2 px dikey kayma): Dice katsayısı 0…1
+  // Best overlap of two binary strips (±3 px horizontal, ±2 px vertical shift): Dice coefficient 0…1
   const dice = (a, r) => {
     let best = 0;
     for (let dy = -2; dy <= 2; dy++)
@@ -400,7 +400,7 @@ function initScanner() {
     if (r.ok && r.id) r.name = itemOf(r.id)?.name;
     tq.scanResult({ reqId: p.reqId, ...r });
   });
-  // Index'i arka planda hazırla (ilk seferde ~5000 küçük resim iner; sonra diskten)
+  // Prepare the index in the background (~5000 small images are downloaded the first time; afterwards from disk)
   setTimeout(() => scEnsureIndex(), 15000);
 }
 initScanner();

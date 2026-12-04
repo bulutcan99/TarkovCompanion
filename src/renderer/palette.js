@@ -1,9 +1,9 @@
 'use strict';
 /* global tq, state, $, esc, IS_MAIN, showPage, setMap, revealQuest, openItem, idb, hs, page, questStatus, STATUS_TR, openSettings, openPhone, renderOverlayState, interactiveMapData */
-// Her yerden arama (Ctrl+K): sayfalar, komutlar, haritalar, görevler, eşyalar, tüccarlar, hideout istasyonları.
+// Search from anywhere (Ctrl+K): pages, commands, maps, quests, items, traders, hideout stations.
 
 const pal = { items: [], sel: 0 };
-// Türkçe harfleri sadeleştir: "gorev" yazınca "Görev" de bulunsun
+// Normalise Turkish letters: typing "gorev" also finds "Görev"
 const fold = (s) =>
   String(s || '')
     .toLocaleLowerCase('tr')
@@ -16,7 +16,7 @@ function palScore(text, q) {
   if (t.startsWith(q)) return 80;
   if (t.includes(' ' + q) || t.includes('-' + q) || t.includes('(' + q)) return 60;
   if (t.includes(q)) return 40;
-  // harflerin sırayla geçmesi (ör. "sl kit" → "Salewa first aid kit")
+  // letters matching in order (e.g. "sl kit" → "Salewa first aid kit")
   const parts = q.split(/\s+/).filter(Boolean);
   if (parts.length > 1 && parts.every((p) => t.includes(p))) return 30;
   return 0;
@@ -88,7 +88,7 @@ function palRender() {
 }
 
 function palOpen() {
-  pal.src = null; // durumlar (görev aktif/bitti) güncel olsun
+  pal.src = null; // so statuses (quest active/done) are up to date
   $('palette').hidden = false;
   $('palInput').value = '';
   $('palInput').focus();

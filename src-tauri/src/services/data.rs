@@ -1,4 +1,4 @@
-//! tarkov.dev verisi (tc-data) → IPC. Mod ve dil uygulamadan gelir.
+//! tarkov.dev data (tc-data) → IPC. Mode and language come from the app.
 use crate::state::{self, ST};
 use anyhow::{anyhow, Result};
 use serde_json::Value;
@@ -44,7 +44,7 @@ pub fn lang_changed() {
 }
 
 const ALLOWED_ASSET_HOSTS: [&str; 2] = ["assets.tarkov.dev", "raw.githubusercontent.com"];
-/// Harita çizimi gibi metin varlıkları (yalnızca izin verilen adreslerden, 7 gün önbellek)
+/// Text assets such as map drawings (only from allowed URLs, cached for 7 days)
 pub async fn asset(url: &str) -> Result<String> {
     let u = url::Url::parse(url)?;
     if u.scheme() != "https" || !u.host_str().is_some_and(|h| ALLOWED_ASSET_HOSTS.contains(&h)) {

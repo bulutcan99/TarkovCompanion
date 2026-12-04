@@ -1,8 +1,8 @@
-//! src/renderer/mapcore.js `findInteractiveMap` (JS dosyası arayüz için yerinde kalır).
+//! src/renderer/mapcore.js `findInteractiveMap` (the JS file stays in place for the UI).
 use crate::js::{arr, to_str};
 use serde_json::Value;
 
-/// tarkov.dev maps.json (grup dizisi) içinden etkileşimli harita ayarı; yoksa `Value::Null`.
+/// Interactive map settings from tarkov.dev maps.json (group array); `Value::Null` if missing.
 pub fn find_interactive_map(maps_json: &Value, normalized_name: &str) -> Value {
     for g in arr(Some(maps_json)) {
         for m in arr(g.get("maps")) {

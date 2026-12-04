@@ -1,4 +1,4 @@
-//! Ortak HTTP yardımcıları: küçük hyper sunucusu, akış (SSE) gövdesi, ağ adresleri, tokio çalışma ortamı.
+//! Shared HTTP helpers: small hyper server, streaming (SSE) body, network addresses, tokio runtime.
 use bytes::Bytes;
 use http_body::{Body as HttpBody, Frame, SizeHint};
 use hyper::body::Incoming;
@@ -13,14 +13,14 @@ use std::task::{Context, Poll};
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{mpsc, watch};
 
-/// Çağıran bir tokio ortamındaysa onu, değilse kendi küçük ortamımızı kullan.
+/// Use the caller's tokio runtime if there is one, otherwise our own small runtime.
 static FALLBACK: Lazy<Runtime> =
     Lazy::new(|| tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("tc-net").enable_all().build().expect("tokio"));
 pub(crate) fn rt() -> Handle {
     Handle::try_current().unwrap_or_else(|_| FALLBACK.handle().clone())
 }
 
-/// Tam gövde ya da kanal üzerinden akan (SSE) gövde.
+/// Full body, or a body streamed over a channel (SSE).
 pub(crate) struct Body {
     first: Option<Bytes>,
     rx: Option<mpsc::UnboundedReceiver<Bytes>>,
@@ -33,7 +33,7 @@ impl Body {
     pub fn empty() -> Self {
         Body { first: None, rx: None }
     }
-    /// Akış: ilk parça + kanal. Gönderici bırakılınca akış biter.
+    /// Stream: first chunk + channel. The stream ends when the sender is dropped.
     pub fn stream(first: impl Into<Bytes>) -> (Self, mpsc::UnboundedSender<Bytes>) {
         let (tx, rx) = mpsc::unbounded_channel();
         (Body { first: Some(first.into()), rx: Some(rx) }, tx)
@@ -67,7 +67,7 @@ impl HttpBody for Body {
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub(crate) type Handler = Arc<dyn Fn(Request<Incoming>) -> BoxFuture<anyhow::Result<Response<Body>>> + Send + Sync>;
 
-/// `base`'den başlayarak `tries` port dener (0.0.0.0). Hata: son denenen port + hata.
+/// Tries `tries` ports starting at `base` (0.0.0.0). On error: the last port tried + the error.
 pub(crate) fn bind(base: u16, tries: u16) -> Result<(std::net::TcpListener, u16), (u16, std::io::Error)> {
     let mut last = None;
     for i in 0..tries.max(1) {
@@ -91,7 +91,7 @@ pub(crate) fn bind(base: u16, tries: u16) -> Result<(std::net::TcpListener, u16)
     Err(last.unwrap())
 }
 
-/// Dinleyiciyi çalıştırır; `shutdown` göndericisi bırakılınca (ya da true yazılınca) her bağlantı kapanır.
+/// Runs the listener; every connection is closed when the `shutdown` sender is dropped (or true is written).
 pub(crate) fn serve(rt: &Handle, listener: std::net::TcpListener, handler: Handler, shutdown: watch::Receiver<bool>) {
     rt.spawn(async move {
         let listener = match tokio::net::TcpListener::from_std(listener) {
@@ -129,7 +129,7 @@ pub(crate) struct Addr {
     pub address: String,
     pub name: String,
 }
-/// Dış (loopback olmayan) IPv4 adresleri, arayüz adıyla.
+/// External (non-loopback) IPv4 addresses, with the interface name.
 pub(crate) fn ipv4_addrs() -> Vec<Addr> {
     if_addrs::get_if_addrs()
         .unwrap_or_default()
@@ -146,7 +146,7 @@ pub(crate) fn is_private(a: &str) -> bool {
     RE.is_match(a)
 }
 
-/// Sabit zamanlı karşılaştırma (crypto.timingSafeEqual gibi)
+/// Constant-time comparison (like crypto.timingSafeEqual)
 pub(crate) fn safe_eq(a: &str, b: &str) -> bool {
     let (x, y) = (a.as_bytes(), b.as_bytes());
     x.len() == y.len() && x.iter().zip(y).fold(0u8, |acc, (p, q)| acc | (p ^ q)) == 0

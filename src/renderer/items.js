@@ -1,7 +1,7 @@
 'use strict';
 /* global tq, state, $, esc, toast, page, IS_MAIN, map, pos, questStatus, STATUS_TR, revealQuest, showPage, fleaFeeUnit, rub, dur, setQuestWithChain */
-// Eşyalar sayfası (görev + hideout için neye ihtiyacın var, kaç tane topladın, fiyatlar, takaslar)
-// ve haritadaki "Raid planı" paneli (bu haritada aktif görev hedefleri, gereken anahtarlar, götürmen gereken eşyalar).
+// Items page (what you need for quests + hideout, how many you've collected, prices, barters)
+// and the "Raid plan" panel on the map (active quest objectives on this map, required keys, items you need to bring).
 
 const idb = {
   data: null,
@@ -26,7 +26,7 @@ function loadItemDb(force) {
       idb.loading = null;
       if (page.current === 'items') renderItems();
       renderPlanner();
-      if (state.expanded.size) renderQuests(); // ödüllerdeki eşya adları
+      if (state.expanded.size) renderQuests(); // item names in the rewards
     });
   return idb.loading;
 }
@@ -55,8 +55,8 @@ const itemImg = (id, cls = '') => {
   return it?.icon ? `<img class="${cls}" src="${esc(it.icon)}" alt="" loading="lazy"/>` : `<span class="noimg ${cls}"></span>`;
 };
 
-// ---------- ihtiyaç hesabı ----------
-// Görev: tamamlanmamış görevlerde, işaretlenmemiş hedefler. Hideout: şu anki seviyenden sonraki tüm seviyeler.
+// ---------- needs calculation ----------
+// Quest: unchecked objectives in unfinished quests. Hideout: all levels after your current one.
 function questNeedOpen(u) {
   const st = state.progress.quests[u.task]?.status;
   if (st === 'completed' || st === 'failed') return false;
@@ -73,7 +73,7 @@ function needsOf(id) {
     out.questRefs.push(q);
     if (q.alt) {
       out.alt = true;
-      continue; // "birkaç eşyadan biri" — toplamı şişirmesin
+      continue; // "one of several items" — don't inflate the total
     }
     out.quest += q.count;
     if (q.fir) out.questFir += q.count;
@@ -104,7 +104,7 @@ function needList() {
   return rows;
 }
 
-// ---------- liste ----------
+// ---------- list ----------
 function matches(id, q) {
   if (!q) return true;
   const it = itemOf(id);
@@ -213,7 +213,7 @@ function markSelected() {
   for (const el of document.querySelectorAll('#itemsList .irow')) el.classList.toggle('sel', el.dataset.item === idb.selected);
 }
 
-// ---------- ayrıntı ----------
+// ---------- details ----------
 function itemDetailHtml(id, { compact = false } = {}) {
   const it = itemOf(id);
   if (!it) return `<p class="muted">${T('Eşya bulunamadı.')}</p>`;
@@ -282,7 +282,7 @@ async function changeHave(id, delta) {
   const next = Math.max(0, Math.min(9999, haveOf(id) + delta));
   state.progress = await tq.setMeta({ itemHave: { item: id, count: next } });
   if (page.current === 'items') {
-    // listeyi yeniden sıralamadan sadece satırı ve ayrıntıyı tazele (tıklarken satır kaçmasın)
+    // refresh only the row and details without re-sorting the list (so the row doesn't jump away while clicking)
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
     if (row && idb.tab === 'need') row.outerHTML = needRow(id, needsOf(id));
     markSelected();
@@ -297,7 +297,7 @@ function openItem(id) {
   showPage('items');
 }
 
-// ---------- raid planı (harita sayfası) ----------
+// ---------- raid plan (map page) ----------
 function renderPlanner() {
   if (!IS_MAIN || !$('planner')) return;
   const m = state.currentMap;
@@ -418,7 +418,7 @@ function wireItems() {
     const it = e.target.closest('[data-item]');
     if (it) openItem(it.dataset.item);
   };
-  // fiyatlar arka planda hazırlansın (planlayıcı anahtarları için de gerekli)
+  // prepare prices in the background (also needed for the planner's keys)
   setTimeout(() => loadItemDb(false), 1500);
 }
 wireItems();

@@ -1,4 +1,4 @@
-/* Raid Intel sayfası ve oturum paneli */
+/* Raid Intel page and session panel */
 #page-intel { overflow: auto; }
 .in-wrap { max-width: 1100px; margin: 0 auto; padding: 16px 20px 40px; }
 .in-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
@@ -34,7 +34,7 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .alert-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 [data-raid-timer].warn { color: #ff8a65; font-weight: 700; }
 
-/* Kitler sayfası */
+/* Kits page */
 #page-kits { overflow: auto; }
 .kt-wrap { display: grid; grid-template-columns: 240px minmax(320px, 1fr) 360px; gap: 16px; padding: 16px 20px 40px; align-items: start; }
 .kt-side, .kt-main, .kt-check { background: #181b20; border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -72,7 +72,7 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .kt-empty { padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 @media (max-width: 1250px) { .kt-wrap { grid-template-columns: 220px 1fr; } .kt-check { grid-column: 1 / -1; } }
 
-/* Raid Intel ve Kitler: uygulamanın düğme/giriş görünümü */
+/* Raid Intel and Kits: the app's button/input look */
 #page-intel button, #page-kits button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 11px; cursor: pointer; font: inherit; font-size: 13px; }
 #page-intel button:hover, #page-kits button:hover { border-color: var(--accent); }
 #page-intel button.primary, #page-kits button.primary, #page-intel .in-tabs button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }

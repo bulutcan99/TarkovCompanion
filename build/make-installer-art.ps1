@@ -1,5 +1,5 @@
-# Kurulum sihirbazı görselleri (NSIS 24-bit BMP): sol kenar şeridi 164x314, üst başlık 150x57.
-# Uygulama ikonundan üretilir; ikon değişirse yeniden çalıştır.
+# Installer wizard images (NSIS 24-bit BMP): left side strip 164x314, top header 150x57.
+# Generated from the app icon; re-run if the icon changes.
 Add-Type -AssemblyName System.Drawing
 $dir = $PSScriptRoot
 $icon = [System.Drawing.Image]::FromFile((Resolve-Path (Join-Path $dir '..\src\assets\icon.png')))

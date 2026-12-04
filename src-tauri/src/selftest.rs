@@ -1,7 +1,7 @@
-//! Test modu (geliştirici). TQ_USERDATA ayrı veri klasörü, TQ_SHOTS_DIR ekran görüntüsü klasörü yerine.
-//! TQ_SELFTEST=<klasör>: açılır, summary.json, progress.json ve screen.png kaydedip kapanır.
-//! Ek: TQ_SELFTEST_EVAL=<js dosyası>, TQ_SELFTEST_OVERLAYS=minimap,gps, TQ_SELFTEST_DROP=<ad> (yalnızca test klasörüne yazar).
-//! Arayüz sonuçları `selftest:report` kanalıyla geri gönderir (Tauri'de eval değer döndürmez).
+//! Test mode (developer). TQ_USERDATA replaces the data folder, TQ_SHOTS_DIR the screenshots folder.
+//! TQ_SELFTEST=<folder>: starts, saves summary.json, progress.json and screen.png, then exits.
+//! Extra: TQ_SELFTEST_EVAL=<js file>, TQ_SELFTEST_OVERLAYS=minimap,gps, TQ_SELFTEST_DROP=<name> (writes only to the test folder).
+//! The UI sends results back via the `selftest:report` channel (eval doesn't return values in Tauri).
 use crate::{app, state::ST, win32};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -13,7 +13,7 @@ use tauri::Manager;
 
 static REPORTS: Lazy<Mutex<HashMap<String, Value>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
-/// Arayüzden gelen rapor (kanal: selftest:report, arg: {key, value})
+/// Report from the UI (channel: selftest:report, arg: {key, value})
 pub fn report(arg: &Value) {
     if let Some(k) = arg.get("key").and_then(Value::as_str) {
         REPORTS.lock().insert(k.to_string(), arg.get("value").cloned().unwrap_or(Value::Null));
@@ -69,7 +69,7 @@ async fn run(out: &PathBuf) -> anyhow::Result<()> {
     wait_true("main", "state.ready === true && !!map", 120).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     if let (Ok(drop), Ok(_)) = (std::env::var("TQ_SELFTEST_DROP"), std::env::var("TQ_SHOTS_DIR")) {
-        // sadece test klasörüne yazar, asla gerçek Tarkov klasörüne değil
+        // writes only to the test folder, never to the real Tarkov folder
         std::fs::write(crate::state::shots_dir().join(drop), b"")?;
         tokio::time::sleep(Duration::from_millis(4500)).await;
     }
@@ -108,7 +108,7 @@ async fn run(out: &PathBuf) -> anyhow::Result<()> {
         wait_true(k, "state.ready === true", 60).await;
         tokio::time::sleep(Duration::from_millis(2500)).await;
         if let (true, Ok(q)) = (k == "finder", std::env::var("TQ_SELFTEST_FINDER_Q")) {
-            // eşya verisi yüklenene kadar bekle, sonra ara ve ilk sonucu aç
+            // wait until item data is loaded, then search and open the first result
             wait_true(k, "typeof idb !== 'undefined' && !!idb.data", 60).await;
             let expr = format!(
                 "(async () => {{ const i = document.getElementById('fdInput'); i.value = {}; fdSearch(); if (fd.list[0]) fdShow(fd.list[0]); return {{ value: i.value, results: fd.list.length }}; }})()",

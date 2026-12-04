@@ -1,5 +1,5 @@
-//! Geliştirme aracı: kits:layout çıktısını JSON yazdırır (JS çıktısıyla karşılaştırmak için).
-//! cargo run -p tc-vision --example layoutdump -- <resim> <cands.json: {list:[{key,names}], all:[...]}>
+//! Dev tool: prints the kits:layout output as JSON (to compare with the JS output).
+//! cargo run -p tc-vision --example layoutdump -- <image> <cands.json: {list:[{key,names}], all:[...]}>
 use tc_vision::{layout_image, Candidate};
 
 fn main() -> anyhow::Result<()> {

@@ -1,7 +1,7 @@
-//! ArayÃ¼z dili (src/i18n.js karÅŸÄ±lÄ±ÄŸÄ±). Kaynak metinler TÃ¼rkÃ§e yazÄ±lÄ±r ve anahtar olarak kullanÄ±lÄ±r;
-//! Ä°ngilizceleri src/locales/en/*.json iÃ§indedir (derlemeye gÃ¶mÃ¼lÃ¼r). Ã‡evirisi olmayan metin olduÄŸu gibi dÃ¶ner.
-//!   t("GÃ¶rev tamamlandÄ±", &[])             â†’ "Quest completed" (en)
-//!   t("{n} gÃ¶rev bulundu", &[("n", "3")])  â†’ "3 quests found"
+//! UI language (counterpart of src/i18n.js). Source texts are written in Turkish and used as keys;
+//! their English versions live in src/locales/en/*.json (embedded at build time). Text without a translation is returned as is.
+//!   t("Görev tamamlandı", &[])             → "Quest completed" (en)
+//!   t("{n} görev bulundu", &[("n", "3")])  → "3 quests found"
 use include_dir::{include_dir, Dir};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
@@ -18,7 +18,7 @@ static DICT: Lazy<Map<String, Value>> = Lazy::new(|| {
         let text = f.contents_utf8().unwrap_or("").trim_start_matches('\u{feff}');
         match serde_json::from_str::<Map<String, Value>>(text) {
             Ok(m) => out.extend(m),
-            Err(e) => eprintln!("[i18n] {} okunamadÄ±: {e}", f.path().display()),
+            Err(e) => eprintln!("[i18n] could not read {}: {e}", f.path().display()),
         }
     }
     out
@@ -32,7 +32,7 @@ pub fn lang() -> String {
     LANG.read().clone()
 }
 
-/// `{key}` yer tutucularÄ±nÄ± doldurur; bilinmeyen anahtar olduÄŸu gibi kalÄ±r.
+/// Fills `{key}` placeholders; an unknown key is left as is.
 pub fn fill(s: &str, vars: &[(&str, &str)]) -> String {
     if vars.is_empty() {
         return s.to_string();
@@ -84,13 +84,13 @@ macro_rules! T {
     }};
 }
 
-/// ArayÃ¼ze verilen paket (preload'daki `tq.i18n`)
+/// Bundle given to the UI (`tq.i18n` in the preload)
 pub fn bundle() -> Value {
     let l = lang();
     let dict = if l == "tr" { Map::new() } else { DICT.clone() };
     serde_json::json!({ "lang": l, "dict": dict })
 }
-/// İngilizce sözlüğün tamamı (dil ne olursa olsun)
+/// The whole English dictionary (regardless of the language)
 pub fn en_dict() -> Value {
     Value::Object(DICT.clone())
 }
@@ -107,7 +107,7 @@ mod tests {
     use super::*;
     #[test]
     fn fills() {
-        assert_eq!(fill("{n} gÃ¶rev {x}", &[("n", "3")]), "3 gÃ¶rev {x}");
+        assert_eq!(fill("{n} görev {x}", &[("n", "3")]), "3 görev {x}");
         assert_eq!(fill("a {b", &[("b", "1")]), "a {b");
     }
 }

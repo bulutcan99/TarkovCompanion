@@ -1,4 +1,4 @@
-// Otomatik güncelleme arayüzü: durum çubuğu rozeti, "hazır" bildirimi ve Ayarlar → Hakkında bölümü
+// Auto-update UI: status bar badge, "ready" notification and the Settings → About section
 const upd = { s: null, toasted: null };
 
 function updateText(s) {
@@ -23,7 +23,7 @@ function updateText(s) {
   }
 }
 
-// Durum çubuğunda sadece indirme sürerken ve güncelleme hazırken görünür
+// Shown in the status bar only while a download is in progress and when an update is ready
 function updateBadge() {
   const el = $('sbUpd');
   if (!el) return;
@@ -46,7 +46,7 @@ function renderUpdateBox() {
   box.querySelector('[data-upd="install"]').hidden = s.state !== 'ready';
 }
 
-// Ayarlar → Hakkında içine konan HTML
+// HTML placed inside Settings → About
 function updateSectionHtml(st) {
   return `<div class="field" id="updBox"><label>${T('Güncellemeler')}</label>
     <div class="line"><span class="upd-msg muted"></span></div>

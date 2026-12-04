@@ -1,7 +1,7 @@
-//! LAN ekip, telefon haritası sunucusu, QR, fare kancası (squad.js, phone.js, clickhook.js + TarkovYardimciFare.cs).
-//! KURAL: oyun işlemine, belleğine, ağ trafiğine, BattlEye'a dokunulmaz. Fare kancası SADECE DİNLER
-//! (olayı engellemez/değiştirmez, girdi göndermez). Dış sunucu yok; ekip ve telefon yalnızca yerel ağda.
-//! Tokio ortamı içinden çağrılırsa o ortamı, değilse kendi küçük ortamını kullanır.
+//! LAN squad, phone map server, QR, mouse hook (squad.js, phone.js, clickhook.js + TarkovYardimciFare.cs).
+//! RULE: the game process, its memory, its network traffic and BattlEye are never touched. The mouse hook ONLY LISTENS
+//! (it neither blocks nor alters events, sends no input). No external server; squad and phone work on the local network only.
+//! If called from within a Tokio runtime it uses that runtime, otherwise its own small one.
 //!
 //! Genel API:
 //! ```ignore
@@ -9,7 +9,7 @@
 //! pub fn create_squad(get_self: impl Fn() -> Value + Send + Sync + 'static,
 //!                     on_change: impl Fn(Value) + Send + Sync + 'static) -> Squad;
 //! impl Squad {
-//!     pub fn host(&self, base_port: u16) -> Value;   // state; 11 port denenir (8766…)
+//!     pub fn host(&self, base_port: u16) -> Value;   // state; 11 ports are tried (8766…)
 //!     pub fn join(&self, code: &str) -> Value;        // "TYS1-<host>-<port>-<token32>"
 //!     pub fn leave(&self);
 //!     pub fn update(&self);
@@ -28,10 +28,10 @@
 //! impl PhoneServer {
 //!     pub fn start(&self) -> Value;   // status
 //!     pub fn stop(&self) -> Value;    // status
-//!     pub fn notify(&self);           // bağlı telefonlara "event: update" (300 ms birleştirilir)
+//!     pub fn notify(&self);           // sends "event: update" to connected phones (coalesced over 300 ms)
 //!     pub fn status(&self) -> Value;  // {running, port, urls:[{url,name}], clients, error}
 //! }
-//! pub fn qr_data_url(text: &str) -> String;           // "data:image/png;base64,…" (240 px, kenar 1); hata: ""
+//! pub fn qr_data_url(text: &str) -> String;           // "data:image/png;base64,…" (240 px, margin 1); on error: ""
 //! pub fn phone::lan_addresses() -> Vec<Value>;        // [{address,name,score}]
 //!
 //! // ---- clickhook (src/clickhook.js + native/TarkovYardimciFare.cs) ----
@@ -41,7 +41,7 @@
 //!     pub fn start(&self) -> Value;   // state
 //!     pub fn stop(&self);
 //!     pub fn state(&self) -> Value;   // {running, starting, error, method: "native"|null}
-//!     pub fn set_any_window(&self, any: bool); // deneme: her pencerede bildir
+//!     pub fn set_any_window(&self, any: bool); // for testing: report in any window
 //! }
 //! ```
 mod net;

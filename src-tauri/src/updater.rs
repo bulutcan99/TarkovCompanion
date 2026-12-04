@@ -1,6 +1,6 @@
-//! Otomatik güncelleme (updater.js): GitHub Releases'taki latest.json'u denetler, imzayı doğrular,
-//! arka planda indirir; kullanıcı onaylayınca ya da uygulama kapanınca kurar.
-//! Oyunla ilgisi yoktur; hesap, ilerleme ya da kişisel veri gönderilmez.
+//! Auto-update (updater.js): checks latest.json on GitHub Releases, verifies the signature,
+//! downloads in the background; installs when the user confirms or when the app closes.
+//! Unrelated to the game; no account, progress or personal data is sent.
 use crate::emit;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -53,7 +53,7 @@ fn auto_download() -> bool {
     crate::state::ST.lock().settings.get("autoUpdate").and_then(Value::as_bool) != Some(false)
 }
 
-/// Geliştirme derlemesinde ve self-testte kapalı
+/// Disabled in development builds and in self-test
 fn disabled_reason() -> Option<&'static str> {
     if cfg!(debug_assertions) && std::env::var("TQ_UPDATE_FORCE").is_err() {
         return Some("dev");
@@ -69,7 +69,7 @@ pub fn init(_app: &AppHandle) {
         return set(json!({ "state": "disabled", "error": r }));
     }
     tauri::async_runtime::spawn(async {
-        tokio::time::sleep(Duration::from_secs(15)).await; // açılışı yavaşlatmasın
+        tokio::time::sleep(Duration::from_secs(15)).await; // don't slow down startup
         loop {
             check().await;
             tokio::time::sleep(CHECK_EVERY).await;
@@ -128,14 +128,14 @@ pub async fn download() {
         .await;
     match r {
         Ok(bytes) => {
-            UP.lock().bytes = Some(bytes); // imza doğrulandı
+            UP.lock().bytes = Some(bytes); // signature verified
             set(json!({ "state": "ready", "version": u.version, "percent": 100 }));
         }
         Err(e) => set(json!({ "state": "error", "error": first_line(&e.to_string()) })),
     }
 }
 
-/// "Yeniden başlat ve kur": kurulum sessizce çalışır, uygulamayı yeniden açar
+/// "Restart and install": the install runs silently and relaunches the app
 pub fn install() {
     let (u, b) = {
         let mut g = UP.lock();
@@ -150,7 +150,7 @@ pub fn install() {
         crate::app().restart();
     }
 }
-/// Uygulama kapanırken: indirilmiş güncelleme varsa kur
+/// On app exit: install the downloaded update if there is one
 pub fn on_quit() {
     let (u, b) = {
         let mut g = UP.lock();

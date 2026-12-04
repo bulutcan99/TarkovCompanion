@@ -1,6 +1,6 @@
-//! Kitler (kits.js): kullanıcının her raid'e girmek istediği eşya listeleri ve envanter ekran görüntüsünden kontrol.
-//! Oyuna dokunmaz: sadece oyunun Screenshots klasörüne yazdığı menü ekran görüntülerini (salt okunur) okur.
-//! Görüntüler bu bilgisayarda işlenir, hiçbir yere gönderilmez. Kitler: userData/kits.json.
+//! Kits (kits.js): the item lists the user wants to bring into each raid, and checking them against an inventory screenshot.
+//! Does not touch the game: only reads (read-only) the menu screenshots the game writes to its Screenshots folder.
+//! Images are processed on this computer, never sent anywhere. Kits: userData/kits.json.
 use crate::ocr::{self, BBox, PrepareOpts, Psm, RecognizeOpts};
 use crate::text::{match_short, norm, Candidate};
 use anyhow::{anyhow, Result};
@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use tc_core::T;
 
-/// Ekipman yuvası başlıkları: bunların hemen altındaki çerçeve eşya ızgarası değil, yuva
+/// Equipment slot headers: the frame right below them is not an item grid but a slot
 pub const SLOT_HEADERS: [&str; 15] = [
     "earpiece",
     "headwear",
@@ -35,7 +35,7 @@ pub const SLOT_HEADERS: [&str; 15] = [
 
 static IMG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.(png|jpe?g|bmp)$").unwrap());
 static ID_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^[0-9a-f]{24}$").unwrap());
-// parsers.js parseScreenshotName: raid içindeki görüntülerin adında konum ve yön var
+// parsers.js parseScreenshotName: in-raid screenshots have position and orientation in their name
 static SHOT_POS_RE: Lazy<Regex> = Lazy::new(|| {
     let n = r"(-?\d+(?:\.\d+)?)";
     Regex::new(&format!(r"^(\d{{4}})-(\d{{2}})-(\d{{2}})\[(\d{{2}})-(\d{{2}})\]_{n}, {n}, {n}_{n}, {n}, {n}, {n}_")).unwrap()
@@ -45,12 +45,12 @@ pub fn is_image_name(name: &str) -> bool {
     IMG_RE.is_match(name)
 }
 
-/// Menüde alınan ekran görüntüsü: adında konum yok (raid içindekilerde x, y, z ve yön var)
+/// Screenshot taken in the menu: no position in its name (in-raid ones have x, y, z and orientation)
 pub fn is_menu_shot(name: &str) -> bool {
     IMG_RE.is_match(name) && !SHOT_POS_RE.is_match(name)
 }
 
-// ---------- JS dönüşümleri ----------
+// ---------- JS conversions ----------
 fn js_number(v: Option<&Value>) -> f64 {
     match v {
         None | Some(Value::Null) => 0.0,
@@ -79,7 +79,7 @@ fn num_or(v: Option<&Value>, d: f64) -> f64 {
 fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
-/// Tam sayıları JSON'a tam sayı olarak yaz (JS gibi)
+/// Write whole numbers to JSON as integers (like JS)
 fn num(x: f64) -> Value {
     if x.is_finite() && x.fract() == 0.0 && x.abs() < 9.0e15 {
         json!(x as i64)
@@ -120,7 +120,7 @@ fn is_id(v: Option<&Value>) -> bool {
     v.and_then(Value::as_str).is_some_and(|s| ID_RE.is_match(s))
 }
 
-/// kits.js `cleanKits`: geçersiz kimlikler atılır, sayılar 1..99, aktif kit geçerli olmalı.
+/// kits.js `cleanKits`: invalid ids are dropped, counts are 1..99, the active kit must be valid.
 pub fn clean_kits(d: &Value) -> Value {
     let empty = vec![];
     let kits_in = d.get("kits").and_then(Value::as_array).unwrap_or(&empty);
@@ -182,7 +182,7 @@ pub fn clean_kits(d: &Value) -> Value {
     json!({ "version": 1, "active": active, "kits": kits, "lastCheck": last_check, "remind": d.get("remind") != Some(&Value::Bool(false)) })
 }
 
-/// `kits:shots` sonucu: `{file, name, at}`
+/// `kits:shots` result: `{file, name, at}`
 #[derive(Debug, Clone, Serialize)]
 pub struct Shot {
     pub file: String,
@@ -195,7 +195,7 @@ fn mtime_f(p: &Path) -> Option<f64> {
     Some(m.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64() * 1000.0)
 }
 
-/// kits.js `layout` sonucu (arayüzdeki kitscan.js bunu kullanır)
+/// kits.js `layout` result (used by kitscan.js in the UI)
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
@@ -212,11 +212,11 @@ pub struct Layout {
     pub slot_hits: Vec<SlotHit>,
     pub special_rect: Option<BBox>,
     pub slot_texts: Vec<SlotTexts>,
-    /// tam sayfa OCR satır sayısı
+    /// number of full-page OCR lines
     pub lines: usize,
 }
 
-/// `{text, conf, x0, y0, x1, y1}` (görüntü pikselinde)
+/// `{text, conf, x0, y0, x1, y1}` (in image pixels)
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct TextBox {
     pub text: String,
@@ -256,7 +256,7 @@ fn crop(img: &RgbaImage, x: u32, y: u32, w: u32, h: u32) -> RgbaImage {
     image::imageops::crop_imm(img, x, y, w, h).to_image()
 }
 
-/// Tek satırlık bir şeridi oku (psm 7): metinler ve kutuları (görüntü pikselinde)
+/// Read a single-line strip (psm 7): texts and their boxes (in image pixels)
 fn read_strip(img: &RgbaImage, b: BBox, scale: f64, threshold: Option<u8>, psm: Psm) -> Vec<TextBox> {
     let (x, y) = (b.x0.max(0.0) as u32, b.y0.max(0.0) as u32);
     let w = ((b.x1 - b.x0) as u32).min(img.width().saturating_sub(x));
@@ -285,8 +285,8 @@ fn read_strip(img: &RgbaImage, b: BBox, scale: f64, threshold: Option<u8>, psm: 
     }
 }
 
-/// Yazılar: düzen işaretleri (depo, hızlı kullanım), yuva başlıkları ve yuvalardaki eşyaların kısa adları.
-/// `cands`: yuvaya takılabilen eşyalar (silah, giyilebilir, kap, türsüz); `all`: tüm eşyalar.
+/// Texts: layout markers (stash, quick use), slot headers and the short names of items in slots.
+/// `cands`: items that can go into a slot (weapon, wearable, container, untyped); `all`: all items.
 pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: &[Candidate]) -> Result<Layout> {
     let (wi, hi) = img.dimensions();
     if wi == 0 || hi == 0 {
@@ -294,7 +294,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
     }
     let (wf, hf) = (wi as f64, hi as f64);
     let s = 63.0 * hf / 1080.0;
-    // Sağdaki depo ızgarası kitin parçası değil: önce üst şeritte "SEARCH / SORT TABLE" yazısını ara
+    // The stash grid on the right is not part of the kit: first look for the "SEARCH / SORT TABLE" text in the top strip
     let scale = (2160.0 / hf).clamp(1.5, 2.5);
     let g = ocr::prepare(img, PrepareOpts { scale, threshold: None });
     let res = ocr::recognize_gray(&g, RecognizeOpts { psm: Psm::Sparse, words: true })?;
@@ -324,7 +324,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
     let quick_y = quick_y.map(|y| y - 0.15 * s);
     let in_gear = |b: &TextBox| stash_x.is_none_or(|x| b.x1 < x) && quick_y.is_none_or(|y| b.y0 < y);
 
-    // Yuva başlıkları (büyük harf satırlar). JS'te `{text: t, ...l}`: text satırın ham yazısı olarak kalır.
+    // Slot headers (uppercase lines). In JS `{text: t, ...l}`: text stays as the line's raw text.
     static TRAIL_NUM: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+\d+$").unwrap());
     let mut headers: Vec<TextBox> = Vec::new();
     for l in &lines {
@@ -337,9 +337,9 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
 
     let mut slot_hits: Vec<SlotHit> = Vec::new();
     let mut slot_texts: Vec<SlotTexts> = Vec::new();
-    // Aynı kısa adı taşıyan tüm eşyalar (ör. 5 farklı "Gamma") ids'e girer; kit hangisini isterse o sayılır
+    // All items sharing the same short name (e.g. 5 different "Gamma") go into ids; whichever the kit wants counts
     let add_hit = |slot_hits: &mut Vec<SlotHit>, text: &str, b: BBox, how: &'static str, list: &[Candidate]| {
-        // 2 harfli yazılar boş yuvadaki gürültüden de çıkar: sadece özel yuvalarda kabul
+        // 2-letter texts also come out of noise in an empty slot: accept them only in special slots
         if how != "special" && norm(text).replace(' ', "").len() < 3 {
             return;
         }
@@ -363,7 +363,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
         });
     };
 
-    // a) her yuva başlığının altındaki ince şeridi ayrıca oku (kısa ad yuvanın sağ üstünde yazar)
+    // a) also read the thin strip under each slot header separately (the short name is written at the slot's top right)
     let strip_scale = (3.0 * (1080.0 / hf)).max(2.0);
     for h in &headers {
         let right = headers
@@ -382,11 +382,11 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
         }
         let bb = BBox { x0: x, y0: y, x1: x + w, y1: y + hh };
         let mut texts = Vec::new();
-        // yazı beyaz; arka planda eşya resmi olabilir: hem düz hem eşikli dene
+        // text is white; the background may contain an item image: try both plain and thresholded
         for threshold in [None, Some(110u8)] {
             for l in read_strip(img, bb, strip_scale, threshold, Psm::SingleLine) {
                 texts.push(l.text.clone());
-                // yuva şeridi dar ve kesin: tüm eşyalarla karşılaştır; önce iki kelimelik, sonra tek kelimelik parçalar
+                // the slot strip is narrow and definitive: compare against all items; first two-word, then single-word fragments
                 let parts: Vec<&str> = l.text.split_whitespace().filter(|x| x.trim().chars().count() >= 2).collect();
                 add_hit(&mut slot_hits, &l.text, bb, "slot", all);
                 for p in parts.windows(2) {
@@ -402,7 +402,7 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
         slot_texts.push(SlotTexts { header: h.text.clone(), texts });
     }
 
-    // c) özel yuvalar (CMS, pusula, işaretçi…): simge küçültülmüş gösterilir, sadece yazıdan tanınır
+    // c) special slots (CMS, compass, marker…): the icon is shown shrunk, recognized only from text
     static SPECIAL_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^special slots?").unwrap());
     let special = lines.iter().find(|l| SPECIAL_RE.is_match(&norm(&l.text)));
     let mut special_rect = None;
@@ -411,8 +411,8 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
         special_rect = Some(r);
         let inside = |l: &TextBox| !(l.x0 < r.x0 || l.x1 > r.x1 || l.y0 < r.y0 || l.y1 > r.y1);
         let mut special_lines: Vec<TextBox> = lines.iter().filter(|l| inside(l)).cloned().collect();
-        // Windows OCR tam sayfada simgenin üstündeki yazıyı kaçırabiliyor ("Green" → "Gceen"):
-        // bölgeyi ayrıca düz ve eşikli oku
+        // Windows OCR can miss the text above the icon on the full page ("Green" → "Gceen"):
+        // read the region separately, plain and thresholded
         for threshold in [None, Some(110u8)] {
             special_lines.extend(read_strip(img, r, 2.0, threshold, Psm::Sparse).into_iter().filter(|l| inside(l)));
         }
@@ -425,8 +425,8 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
         }
     }
 
-    // b) tüm ekrandaki diğer kısa adlar. Üstteki sekme çubuğu (OVERALL, GEAR, … MAP) hariç:
-    // Windows OCR "MAP" sekmesini ayrı satır okuyor ve "Map" adlı bir eşya var.
+    // b) other short names on the whole screen. Except the top tab bar (OVERALL, GEAR, … MAP):
+    // Windows OCR reads the "MAP" tab as a separate line, and there is an item named "Map".
     for l in &lines {
         if !in_gear(l) || l.y1 < s * 0.75 || headers.iter().any(|h| h.y0 == l.y0 && h.x0 == l.x0) {
             continue;
@@ -448,19 +448,19 @@ pub fn layout_image(img: &RgbaImage, file_name: &str, cands: &[Candidate], all: 
     })
 }
 
-/// Kit verisi ve izinli dosyalar (kits.js `createKits`). IPC kanalları uygulama crate'inde bağlanır:
+/// Kit data and allowed files (kits.js `createKits`). IPC channels are wired in the app crate:
 /// `kits:get` → [`Kits::get`], `kits:save` → [`Kits::save`], `kits:shots` → [`Kits::shots`],
 /// `kits:shotBytes` → [`Kits::shot_bytes`], `kits:layout` → [`Kits::layout`].
 pub struct Kits {
     file: PathBuf,
     data: Mutex<Value>,
-    /// "Dosya seç…" ile seçilen dosyalar (klasör dışında olabilir)
+    /// files chosen via "Select file…" (may be outside the folder)
     allowed: Mutex<HashSet<PathBuf>>,
 }
 
 fn resolve(p: &Path) -> PathBuf {
     let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
-    // path.resolve gibi: . ve .. bileşenlerini çöz (dosya sistemine dokunmadan)
+    // like path.resolve: resolve . and .. components (without touching the file system)
     let mut out = PathBuf::new();
     for c in abs.components() {
         match c {
@@ -478,7 +478,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
 }
 
 impl Kits {
-    /// kits.json'u okur (yoksa boş) ve temizler
+    /// Reads kits.json (empty if missing) and cleans it
     pub fn new(file: PathBuf) -> Self {
         let raw = tc_core::read_json(&file).unwrap_or_else(|| json!({}));
         Kits { file, data: Mutex::new(clean_kits(&raw)), allowed: Mutex::new(HashSet::new()) }
@@ -487,7 +487,7 @@ impl Kits {
     pub fn get(&self) -> Value {
         self.data.lock().clone()
     }
-    /// `kits:save`: `{...data, ...d}` temizlenip kaydedilir
+    /// `kits:save`: `{...data, ...d}` is cleaned and saved
     pub fn save(&self, d: &Value) -> Value {
         let mut data = self.data.lock();
         let mut merged = data.as_object().cloned().unwrap_or_default();
@@ -501,8 +501,8 @@ impl Kits {
         data.clone()
     }
 
-    /// `kits:shots`. `picked`: uygulamanın dosya seçme penceresinden gelen yollar (iptal → `Some(vec![])`);
-    /// `None` ise ekran görüntüsü klasöründeki son menü görüntüleri (`since` ms'den yeni, en yeni 6).
+    /// `kits:shots`. `picked`: paths from the app's file-picker dialog (cancel → `Some(vec![])`);
+    /// if `None`, the latest menu images in the screenshots folder (newer than `since` ms, newest 6).
     pub fn shots(&self, shots_dir: Option<&Path>, since: f64, picked: Option<Vec<PathBuf>>) -> Vec<Shot> {
         if let Some(list) = picked {
             let mut out = Vec::new();
@@ -535,7 +535,7 @@ impl Kits {
         out
     }
 
-    /// Okunmasına izin verilen yol: seçilmiş dosyalar ya da ekran görüntüsü klasöründeki resimler
+    /// Path allowed to be read: selected files or images in the screenshots folder
     pub fn ok_path(&self, f: &str, shots_dir: Option<&Path>) -> Option<PathBuf> {
         let p = resolve(Path::new(f));
         if self.allowed.lock().iter().any(|a| same_path(a, &p)) {
@@ -550,13 +550,13 @@ impl Kits {
         }
     }
 
-    /// `kits:shotBytes`: dosyanın ham baytları (salt okunur). Arayüze base64 ile gönderilir (bridge.js çözer).
+    /// `kits:shotBytes`: the file's raw bytes (read-only). Sent to the UI as base64 (bridge.js decodes it).
     pub fn shot_bytes(&self, f: &str, shots_dir: Option<&Path>) -> Result<Vec<u8>> {
         let p = self.ok_path(f, shots_dir).ok_or_else(|| anyhow!(T!("Bu dosya okunamaz")))?;
         Ok(std::fs::read(p)?)
     }
 
-    /// `kits:layout`. Uzun sürer (OCR): uygulama `spawn_blocking` içinde çağırmalı.
+    /// `kits:layout`. Slow (OCR): the app must call it inside `spawn_blocking`.
     pub fn layout(&self, f: &str, shots_dir: Option<&Path>, cands: &[Candidate], all: &[Candidate]) -> Result<Layout> {
         let p = self.ok_path(f, shots_dir).ok_or_else(|| anyhow!(T!("Bu dosya okunamaz")))?;
         let img = image::open(&p).map_err(|_| anyhow!(T!("Resim açılamadı")))?.to_rgba8();
@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(d["remind"], true);
         assert_eq!(d["lastCheck"]["at"], 5);
         assert_eq!(d["lastCheck"]["missing"], json!([{ "id": c, "need": 2, "have": 0 }]));
-        // boş girdi
+        // empty input
         let e = clean_kits(&json!({}));
         assert_eq!(e, json!({ "version": 1, "active": null, "kits": [], "lastCheck": null, "remind": true }));
         assert_eq!(clean_kits(&json!({ "remind": false }))["remind"], false);
@@ -609,7 +609,7 @@ mod tests {
         assert!(k.ok_path(&shots.join("a.txt").to_string_lossy(), Some(&shots)).is_none());
         assert!(k.ok_path(&dir.join("a.png").to_string_lossy(), Some(&shots)).is_none());
         assert!(k.ok_path(&shots.join("..").join("a.png").to_string_lossy(), Some(&shots)).is_none());
-        // seçilen dosya klasör dışında da olabilir
+        // a selected file may be outside the folder too
         let other = dir.join("other.png");
         k.shots(Some(&shots), 0.0, Some(vec![other.clone()]));
         assert!(k.ok_path(&other.to_string_lossy(), Some(&shots)).is_some());

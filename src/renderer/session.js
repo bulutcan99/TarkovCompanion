@@ -1,20 +1,20 @@
 'use strict';
 /* global tq, T, LANG, LOCALE, fmtNum, esc, toast, IS_MAIN, VIEW, itemOf, $ */
-// Oyun oturumu (loglardan): raid zamanlayıcısı, kuyruk süresi, sunucu bölgesi, ping, flea satışları, sigorta.
-// Sesli uyarılar Windows'un yerleşik konuşma motoruyla (speechSynthesis) bu bilgisayarda üretilir; internet gerekmez.
+// Game session (from logs): raid timer, queue time, server region, ping, flea sales, insurance.
+// Audio alerts are generated on this computer with Windows' built-in speech engine (speechSynthesis); no internet needed.
 
 const SES_DEFAULTS = { voice: true, matched: true, raidStart: true, timeLeft: true, flea: true, insurance: true, volume: 0.9 };
 const ses = {
   data: null,
   opts: { ...SES_DEFAULTS, ...JSON.parse(localStorage.getItem('alerts') || '{}') },
-  warned: new Set(), // bu raid için söylenen kalan-süre uyarıları
+  warned: new Set(), // remaining-time warnings already announced for this raid
   timer: null,
 };
 function sesSaveOpts() {
   localStorage.setItem('alerts', JSON.stringify(ses.opts));
 }
 
-// ---------- ses ----------
+// ---------- audio ----------
 function sesVoice() {
   const vs = speechSynthesis.getVoices();
   const want = LANG === 'tr' ? /^tr/i : /^en/i;
@@ -33,7 +33,7 @@ function say(text) {
   } catch {}
 }
 
-// ---------- biçim ----------
+// ---------- formatting ----------
 const CITY = {
   fra: 'Frankfurt', ams: 'Amsterdam', lon: 'London', par: 'Paris', waw: 'Warsaw', hel: 'Helsinki', mdr: 'Madrid', mad: 'Madrid', mil: 'Milan',
   ist: 'Istanbul', sto: 'Stockholm', vie: 'Vienna', prg: 'Prague', buc: 'Bucharest', kie: 'Kyiv', msk: 'Moscow', spb: 'St Petersburg', nyc: 'New York',
@@ -59,12 +59,12 @@ function payText(pay) {
 }
 const itemName = (id) => (typeof itemOf === 'function' && id ? itemOf(id)?.name : null) || T('bir eşya');
 
-// ---------- raid zamanlayıcısı ----------
+// ---------- raid timer ----------
 function raidLeftMs() {
   const r = ses.data?.raid;
   if (!r?.endAt) return null;
   const left = r.endAt - Date.now();
-  return left < -15 * 60e3 ? null : left; // çok eski (oyun kapanmış, bitiş yazılmamış): gösterme
+  return left < -15 * 60e3 ? null : left; // too old (game closed, end not written): don't show
 }
 function sesTick() {
   const left = raidLeftMs();
@@ -87,7 +87,7 @@ function sesTick() {
   }
 }
 
-// ---------- olaylar ----------
+// ---------- events ----------
 function onGameEvent(ev) {
   if (!IS_MAIN || !ev) return;
   switch (ev.kind) {
@@ -174,7 +174,7 @@ async function initSession() {
     renderSessionPanels();
   });
   tq.onGameEvent(onGameEvent);
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.getVoices(); // sesleri önceden yükle
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.getVoices(); // preload the voices
   clearInterval(ses.timer);
   ses.timer = setInterval(sesTick, 1000);
   renderSessionPanels();

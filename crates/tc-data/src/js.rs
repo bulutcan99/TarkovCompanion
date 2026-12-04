@@ -1,5 +1,5 @@
-//! JavaScript semantiğini birebir taklit eden küçük yardımcılar (truthiness, `||`, `??`, `Object.values`,
-//! `Number()`, `String()`, `Math.round`, sayı yazımı). JS çıktısıyla aynı JSON'u üretmek için kullanılır.
+//! Small helpers that mimic JavaScript semantics exactly (truthiness, `||`, `??`, `Object.values`,
+//! `Number()`, `String()`, `Math.round`, number formatting). Used to produce the same JSON as the JS output.
 use serde_json::{Map, Number, Value};
 use std::cmp::Ordering;
 
@@ -28,18 +28,18 @@ pub fn nullish<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Option<&'a Val
         _ => a,
     }
 }
-/// `undefined` -> `null` (JSON.stringify bir dizinin içindeki undefined'ı null yazar)
+/// `undefined` -> `null` (JSON.stringify writes an undefined inside an array as null)
 pub fn or_null(v: Option<&Value>) -> Value {
     v.cloned().unwrap_or(Value::Null)
 }
 
-/// JS sayısını JSON değerine çevirir: tam sayılar tam sayı olarak, NaN/sonsuz `null` (JSON.stringify gibi)
+/// Converts a JS number to a JSON value: integers as integers, NaN/infinity as `null` (like JSON.stringify)
 pub fn num(f: f64) -> Value {
     if !f.is_finite() {
         return Value::Null;
     }
     if f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0 {
-        return Value::from(f as i64); // -0 de 0 olur
+        return Value::from(f as i64); // -0 also becomes 0
     }
     Number::from_f64(f).map(Value::Number).unwrap_or(Value::Null)
 }
@@ -68,7 +68,7 @@ pub fn fmt_num(f: f64) -> String {
     format!("{}", f)
 }
 
-/// `String(v)` / şablon dizesi `${v}`; aynı zamanda nesne özellik anahtarı dönüşümü
+/// `String(v)` / template string `${v}`; also the object property key conversion
 pub fn to_str(v: Option<&Value>) -> String {
     match v {
         None => "undefined".into(),
@@ -139,7 +139,7 @@ fn str_to_num(s: &str) -> f64 {
     t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-/// `Math.round` (yarım değerler +sonsuza doğru)
+/// `Math.round` (halves round toward +infinity)
 pub fn round(x: f64) -> f64 {
     if !x.is_finite() {
         return x;
@@ -161,7 +161,7 @@ fn is_index_key(k: &str) -> bool {
     }
     k.parse::<u64>().is_ok_and(|n| n < 4_294_967_295)
 }
-/// JS özellik sırası: dizi indisi gibi görünen anahtarlar önce (sayısal sırayla), sonra ekleme sırası
+/// JS property order: keys that look like array indices first (in numeric order), then insertion order
 pub fn ordered_entries(m: &Map<String, Value>) -> Vec<(&String, &Value)> {
     let mut idx: Vec<(&String, &Value)> = Vec::new();
     let mut rest: Vec<(&String, &Value)> = Vec::new();
@@ -192,14 +192,14 @@ pub fn entries(v: Option<&Value>) -> Vec<(String, &Value)> {
         _ => Vec::new(),
     }
 }
-/// `(o || [])` dizi olarak (dizi değilse boş)
+/// `(o || [])` as an array (empty if not an array)
 pub fn arr(v: Option<&Value>) -> &[Value] {
     match v {
         Some(Value::Array(a)) => a.as_slice(),
         _ => &[],
     }
 }
-/// `x.data || {}` gibi sözlük erişimi: `dict[key]`
+/// Dictionary access like `x.data || {}`: `dict[key]`
 pub fn get<'a>(dict: Option<&'a Value>, key: &str) -> Option<&'a Value> {
     dict.and_then(|d| d.as_object()).and_then(|m| m.get(key))
 }
@@ -217,7 +217,7 @@ pub fn data(v: &Value) -> Option<&Value> {
     }
 }
 
-/// JSON nesnesi kurucu; `opt` JS'teki `undefined` gibi davranır (alan hiç yazılmaz)
+/// JSON object builder; `opt` behaves like `undefined` in JS (the field is not written at all)
 #[derive(Default)]
 pub struct Obj(pub Map<String, Value>);
 impl Obj {
@@ -245,8 +245,8 @@ impl Obj {
     }
 }
 
-// ---------- String.prototype.localeCompare(b, 'en', { numeric: true }) yaklaşığı ----------
-// ICU kök sıralaması: boşluk < noktalama/semboller < rakamlar (sayısal değerle) < harfler (büyük/küçük harf ayrımı ikincil).
+// ---------- approximation of String.prototype.localeCompare(b, 'en', { numeric: true }) ----------
+// ICU root collation: space < punctuation/symbols < digits (by numeric value) < letters (case difference is secondary).
 const PUNCT: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -293,7 +293,7 @@ pub fn locale_compare(a: &str, b: &str) -> Ordering {
         Ordering::Equal => {}
         o => return o,
     }
-    // üçüncül: küçük harf önce
+    // tertiary: lowercase first
     for (x, y) in a.chars().zip(b.chars()) {
         if x != y {
             if x.is_lowercase() && y.is_uppercase() {
@@ -308,7 +308,7 @@ pub fn locale_compare(a: &str, b: &str) -> Ordering {
     a.len().cmp(&b.len())
 }
 
-/// `Number(n).toLocaleString(locale)` (en-US / tr-TR; en çok 3 ondalık)
+/// `Number(n).toLocaleString(locale)` (en-US / tr-TR; at most 3 decimals)
 pub fn to_locale_string(f: f64, locale: &str) -> String {
     if f.is_nan() {
         return "NaN".into();
@@ -366,7 +366,7 @@ mod tests {
     }
     #[test]
     fn collation() {
-        // beklenen sıra Node'un localeCompare(…, 'en', { numeric: true }) çıktısından
+        // expected order is from the output of Node's localeCompare(…, 'en', { numeric: true })
         let mut v = vec![
             "9x19mm",
             "5.56x45mm",

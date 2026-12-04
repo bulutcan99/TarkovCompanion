@@ -1,15 +1,15 @@
-//! Raid geçmişi (src/raids.js): application log olaylarından (raid-map, raid-transit, raid-start, raid-end)
-//! raid kayıtları çıkarır. Saf mantık; dosya okumaz. Bir oyun oturumu (log klasörü) için bir izleyici kullanılır.
+//! Raid history (src/raids.js): extracts raid records from application log events (raid-map, raid-transit, raid-start, raid-end).
+//! Pure logic; reads no files. One tracker is used per game session (log folder).
 //!
-//! Raid kaydı: { nameId, map, scene, queued, raidId, transits, start, mode, key, end, endReason }
-//!   queued = harita yüklenmeye başladı, start = GameStarted, end = menüye dönüş (yoksa null)
-//!   endReason: 'menu' (normal), 'next-raid' (bitiş görülmeden yeni raid başladı), 'closed' (oyun kapandı / log bitti)
+//! Raid record: { nameId, map, scene, queued, raidId, transits, start, mode, key, end, endReason }
+//!   queued = map started loading, start = GameStarted, end = return to menu (null if none)
+//!   endReason: 'menu' (normal), 'next-raid' (a new raid started without an end being seen), 'closed' (game closed / log ended)
 use crate::js;
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-/// `modeAt(time)`: o andaki oyun modu ("regular" | "pve" | "pvp-season")
+/// `modeAt(time)`: the game mode at that moment ("regular" | "pve" | "pvp-season")
 pub type ModeAt = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 /// raidKey(r) = `${r.start}|${r.nameId}`
@@ -20,9 +20,9 @@ pub fn raid_key(r: &Value) -> String {
 /// createRaidTracker({ modeAt })
 pub struct RaidTracker {
     mode_at: Option<ModeAt>,
-    /// harita yükleniyor, henüz başlamadı
+    /// map is loading, not started yet
     pending: Option<Map<String, Value>>,
-    /// raid sürüyor
+    /// raid in progress
     current: Option<Map<String, Value>>,
 }
 
@@ -31,7 +31,7 @@ impl RaidTracker {
         Self { mode_at, pending: None, current: None }
     }
 
-    /// `end` None = undefined (anahtar yazılmaz), Some(Null) = null
+    /// `end` None = undefined (key is not written), Some(Null) = null
     fn finish(&mut self, end: Option<&Value>, reason: &str) -> Option<Value> {
         let mut r = self.current.take()?;
         js::put(&mut r, "end", end);
@@ -39,7 +39,7 @@ impl RaidTracker {
         Some(Value::Object(r))
     }
 
-    /// Bir olayı işler; biten raid varsa onu döndürür
+    /// Processes an event; returns the finished raid, if any
     pub fn feed(&mut self, ev: &Value) -> Option<Value> {
         match ev.get("kind").and_then(Value::as_str) {
             Some("raid-map") => {
@@ -64,7 +64,7 @@ impl RaidTracker {
                 None
             }
             Some("raid-start") => {
-                // haritası bilinmeyen başlangıç (ör. hideout): yok say
+                // start with an unknown map (e.g. hideout): ignore
                 let pending = self.pending.take()?;
                 let done = self.finish(pending.get("queued"), "next-raid");
                 let mut cur = pending;
@@ -84,13 +84,13 @@ impl RaidTracker {
         }
     }
 
-    /// Oturum bitti (oyun kapandı): süren raid bitişi bilinmeden (`end: null`) kaydedilir
+    /// Session ended (game closed): the ongoing raid is saved without a known end (`end: null`)
     pub fn close(&mut self) -> Option<Value> {
         self.pending = None;
         self.finish(Some(&Value::Null), "closed")
     }
 
-    /// Şu an süren raid (kopya)
+    /// The ongoing raid right now (copy)
     pub fn current(&self) -> Option<Value> {
         self.current.clone().map(Value::Object)
     }
@@ -103,15 +103,15 @@ fn parse_time(v: Option<&Value>) -> f64 {
     }
 }
 
-/// raidDuration(r): süre (ms) veya None
+/// raidDuration(r): duration (ms) or None
 pub fn raid_duration(r: &Value) -> Option<f64> {
     let a = parse_time(r.get("start"));
     let b = parse_time(r.get("end"));
     (a.is_finite() && b.is_finite() && b >= a).then_some(b - a)
 }
 
-/// mergeRaids(existing, fresh, max): anahtara göre birleştirir (yenisi kazanır), başlangıca göre yeniden eskiye
-/// sıralar, ilk `max` kaydı döner (JS varsayılanı 3000: [`MAX_RAIDS`]).
+/// mergeRaids(existing, fresh, max): merges by key (the newer one wins), sorts by start from newest to oldest,
+/// returns the first `max` records (JS default 3000: [`MAX_RAIDS`]).
 pub fn merge_raids(existing: &[Value], fresh: &[Value], max: usize) -> Vec<Value> {
     let mut order: Vec<Value> = Vec::new();
     let mut idx: HashMap<String, usize> = HashMap::new();
@@ -148,7 +148,7 @@ pub fn merge_raids(existing: &[Value], fresh: &[Value], max: usize) -> Vec<Value
             }
         }
     }
-    // (a, b) => (a.start < b.start ? 1 : -1): yeniden eskiye
+    // (a, b) => (a.start < b.start ? 1 : -1): newest to oldest
     order.sort_by(|a, b| match (a.get("start").and_then(Value::as_str), b.get("start").and_then(Value::as_str)) {
         (Some(x), Some(y)) => y.cmp(x),
         (Some(_), None) => Ordering::Less,
@@ -159,5 +159,5 @@ pub fn merge_raids(existing: &[Value], fresh: &[Value], max: usize) -> Vec<Value
     order
 }
 
-/// mergeRaids'in varsayılan üst sınırı
+/// Default upper limit of mergeRaids
 pub const MAX_RAIDS: usize = 3000;

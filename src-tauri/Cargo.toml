@@ -11,7 +11,7 @@ name = "tarkov_companion_lib"
 crate-type = ["rlib"]
 
 [features]
-# tauri build bunu açar; elle derlerken de sayfaların gömülü sürümü kullanılsın
+# tauri build enables this; so the embedded version of the pages is used even when building manually
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 

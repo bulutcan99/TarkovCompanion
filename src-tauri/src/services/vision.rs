@@ -1,5 +1,5 @@
-//! OCR, kit kontrolü, eşya tanıma (tc-vision) → IPC. OCR/yakalama engelleyicidir: spawn_blocking içinde.
-//! Ekran yakalamaları yalnızca bellekte işlenir; oyunun ekran görüntüleri salt okunur açılır.
+//! OCR, kit check, item recognition (tc-vision) → IPC. OCR/capture is blocking: runs inside spawn_blocking.
+//! Screen captures are processed in memory only; the game's screenshots are opened read-only.
 use super::data;
 use crate::state::{self, ST};
 use crate::{app, emit_to};
@@ -27,7 +27,7 @@ fn b64(b: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(b)
 }
 
-/// Dosya seçici (çoklu, resim); en çok `max` dosya
+/// File picker (multiple, images); at most `max` files
 async fn pick_images(title: String, max: usize) -> Option<Vec<PathBuf>> {
     let mut d = app().dialog().file().set_title(title).add_filter(T!("Resim"), &["png", "jpg", "jpeg", "bmp"]);
     if let Some(s) = shots_dir() {
@@ -37,7 +37,7 @@ async fn pick_images(title: String, max: usize) -> Option<Vec<PathBuf>> {
     Some(r.into_iter().filter_map(|p| p.into_path().ok()).take(max).collect())
 }
 
-/// F3 / Shift+Click: imlecin çevresini (bellekte) yakala, simgeden tanı; emin değilse adından dene
+/// F3 / Shift+Click: capture the area around the cursor (in memory), recognize from the icon; if unsure, try by name
 pub async fn scan_now() {
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
@@ -59,7 +59,7 @@ pub async fn scan_now() {
 pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>> {
     let r: Result<Value> = async {
         Ok(match ch {
-            // ---------- eşya tanıma ----------
+            // ---------- item recognition ----------
             "scan:icons" => serde_json::to_value(tc_vision::icons(&cache_dir(), a).await)?,
             "scan:indexLoad" => tc_vision::index_load(&cache_dir()),
             "scan:indexSave" => json!(tc_vision::index_save(&cache_dir(), a)?),
@@ -68,7 +68,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
                 Value::Null
             }
 
-            // ---------- kit kontrolü ----------
+            // ---------- kit check ----------
             "kits:get" => KITS.get(),
             "kits:save" => KITS.save(a),
             "kits:shots" => {
@@ -96,7 +96,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
                 serde_json::to_value(lay)?
             }
 
-            // ---------- ekran görüntüsünden görev listesi (kurulum) ----------
+            // ---------- quest list from screenshot (setup) ----------
             "ocr:questShots" => {
                 let picked = if a.b("pick") {
                     Some(pick_images(T!("Görevler ekranının ekran görüntülerini seç"), 12).await.unwrap_or_default())

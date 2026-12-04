@@ -1,4 +1,4 @@
-//! IPC işleyicileri (main.js'teki ipcMain.handle karşılıkları). Kanal adları Electron'dakilerle aynı.
+//! IPC handlers (counterparts of ipcMain.handle in main.js). Channel names are the same as in Electron.
 use crate::state::{self, ST};
 use crate::{app, emit, overlays, updater, watch};
 use anyhow::{anyhow, Result};
@@ -12,7 +12,7 @@ use tc_core::{is_hex24, now_ms, rand_hex, read_json, user_dir, write_json, J, MO
 
 pub fn start(_app: &AppHandle) {
     watch::restart();
-    // üretim zamanlayıcıları
+    // production timers
     tauri::async_runtime::spawn(async {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
@@ -41,7 +41,7 @@ fn arg_bool(a: &Value, k: &str) -> bool {
 }
 
 pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
-    // moda bağlı istekler ilk log taramasını bekler
+    // mode-dependent requests wait for the first log scan
     if matches!(
         ch,
         "data:tasks"
@@ -57,7 +57,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
         watch::initial_scan_done().await;
     }
     Ok(match ch {
-        // ---------- ayarlar ----------
+        // ---------- settings ----------
         "settings:get" => settings_get(),
         "settings:set" => settings_set(&a)?,
         "settings:browse" => {
@@ -74,7 +74,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             "screenshotsDir": state::detect_shots_dir().map(|p| p.to_string_lossy().to_string()),
         }),
 
-        // ---------- ilerleme ----------
+        // ---------- progress ----------
         "progress:get" => ST.lock().progress_payload(),
         "progress:setQuests" => {
             let mut st = ST.lock();
@@ -102,7 +102,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let mode = st.active_mode();
             let m = st.mode_data(&mode);
             let id = a.s("id").unwrap_or("").to_string();
-            // count: çok adımlı hedefte (ör. 5 kill) kaçıncı adımda olduğun; elle tutulur
+            // count: which step you are on in a multi-step objective (e.g. 5 kills); tracked manually
             if let Some(c) = a.get("count").and_then(Value::as_i64).filter(|c| (0..=10000).contains(c)) {
                 if !id.is_empty() {
                     let oc = m.entry("objCounts").or_insert_with(|| json!({}));
@@ -124,7 +124,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let mut st = ST.lock();
             let mode = st.active_mode();
             let m = st.mode_data(&mode);
-            // itemHave: { item, count 0-9999 } — kullanıcının topladığı eşya sayısı
+            // itemHave: { item, count 0-9999 } — number of items the user has collected
             if let Some(ih) = a.get("itemHave") {
                 let item = ih.s("item").unwrap_or("");
                 if let Some(c) = ih.get("count").and_then(Value::as_i64).filter(|c| (0..=9999).contains(c)) {
@@ -215,7 +215,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             json!({ "ok": true, "backup": backup })
         }
         "progress:reset" => {
-            // Yeni wipe ya da prestige: sadece seçili modun ilerlemesi sıfırlanır
+            // New wipe or prestige: only the selected mode's progress is reset
             let backup = state::backup_progress("sifirlama-oncesi");
             let mut st = ST.lock();
             let mode = st.active_mode();
@@ -245,7 +245,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             json!("")
         }
 
-        // ---------- üretim zamanlayıcıları (oyun loglara yazmıyor; kullanıcı "başlattım" der) ----------
+        // ---------- production timers (the game doesn't write them to logs; the user says "I started it") ----------
         "timers:add" => {
             let mut st = ST.lock();
             let mode = st.active_mode();
@@ -277,7 +277,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             state::progress_changed(&mut st, Some(sender))
         }
 
-        // ---------- kendi işaretlerin (harita başına, modlardan bağımsız) ----------
+        // ---------- your own markers (per map, independent of modes) ----------
         "markers:get" => {
             let map = a.as_str().unwrap_or("");
             read_json(&markers_file()).and_then(|m| m.get(map).cloned()).unwrap_or_else(|| json!([]))
@@ -323,7 +323,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
         "raids:get" => watch::raids_payload(),
         "session:get" => watch::session_summary(),
 
-        // ---------- overlay'ler ----------
+        // ---------- overlays ----------
         "overlay:toggle" => {
             let k = a.as_str().unwrap_or("").to_string();
             on_main(move || overlays::toggle(&k)).await;
@@ -346,7 +346,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             json!(true)
         }
 
-        // ---------- güncelleme ----------
+        // ---------- update ----------
         "update:check" => updater::check().await,
         "update:download" => {
             tauri::async_runtime::spawn(updater::download());
@@ -362,12 +362,12 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             Value::Null
         }
 
-        // veri, tanıma, kit, ekip, telefon, istatistik
+        // data, recognition, kit, squad, phone, stats
         _ => return crate::services::dispatch(sender, ch, a).await,
     })
 }
 
-/// Pencere işlemleri ana iş parçacığında yapılır
+/// Window operations run on the main thread
 pub async fn on_main<F: FnOnce() + Send + 'static>(f: F) {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let _ = app().run_on_main_thread(move || {
@@ -437,7 +437,7 @@ fn settings_set(patch: &Value) -> Result<Value> {
     if let Some(v) = patch.get("autoUpdate").and_then(Value::as_bool) {
         clean.insert("autoUpdate".into(), json!(v));
     }
-    // Arayüz dili; tarkov.dev verisinin dili de (görev/eşya adları) onu izler
+    // UI language; the language of the tarkov.dev data (quest/item names) follows it
     let cur_lang = ST.lock().settings.get("uiLang").and_then(Value::as_str).unwrap_or("en").to_string();
     let lang_changed = patch.s("uiLang").filter(|l| tc_core::i18n::LANGS.contains(l) && *l != cur_lang).map(String::from);
     if let Some(l) = &lang_changed {
@@ -469,7 +469,7 @@ fn settings_set(patch: &Value) -> Result<Value> {
         overlays::register_keys();
     }
     match clean.get("shiftClick").and_then(Value::as_bool) {
-        Some(true) => crate::services::click_hook_start(), // başlamadıysa her kayıtta yeniden dener
+        Some(true) => crate::services::click_hook_start(), // retries on every save if it hasn't started
         Some(false) => crate::services::click_hook_stop(),
         None => {}
     }
@@ -483,7 +483,7 @@ fn settings_set(patch: &Value) -> Result<Value> {
     if let Some(l) = lang_changed {
         tc_core::i18n::set_lang(&l);
         crate::services::lang_changed();
-        // tüm pencereleri yeni dille yeniden yükle (çeviri paketi yükleme betiğinde)
+        // reload all windows with the new language (the translation pack is loaded in the init script)
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             crate::reload_all_windows();

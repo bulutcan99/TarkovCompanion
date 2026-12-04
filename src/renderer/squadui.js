@@ -1,6 +1,6 @@
 'use strict';
 /* global L, tq, $, esc, state, map, pos, screenHeading, modal, toast, IS_MAIN, VIEW, idb, needsOf, haveOf, itemOf, itemImg, renderPlanner, loadItemDb, T */
-// Ekip arayüzü: kur / katıl / ayrıl, ekip arkadaşlarını haritada göster, ekibin eşya ihtiyacını birleştir.
+// Squad UI: create / join / leave, show squad mates on the map, merge the squad's item needs.
 
 const sq = { st: null, layer: null, layerMap: null };
 
@@ -10,7 +10,7 @@ function sqOthers() {
   return st.members.filter((m) => m.id !== st.selfId);
 }
 
-// Haritada ekip arkadaşları: renkli ok + ad + ne zamanki konum
+// Squad mates on the map: coloured arrow + name + how long ago the position was
 function sqDraw() {
   if (typeof map === 'undefined' || !map) return;
   if (sq.layer && sq.layerMap === map) sq.layer.clearLayers();
@@ -48,7 +48,7 @@ function sqRenderBtn() {
   b.title = st?.role === 'host' ? T('Ekibi sen kurdun') : st?.role === 'member' ? (st.connected ? T('Ekibe bağlısın') : T('Ekibe bağlanılıyor…')) : T('Ekip: arkadaşlarınla konum ve eşya ihtiyacı paylaş');
 }
 
-// Ekibin (senin dışındakilerin) ihtiyaçları: eşya → [{ad, sayı}]
+// Squad needs (excluding yours): item → [{name, count}]
 function sqTeamNeeds() {
   const out = new Map();
   for (const m of sqOthers()) for (const n of m.needs || []) {
@@ -57,14 +57,14 @@ function sqTeamNeeds() {
   }
   return out;
 }
-// Eşya ayrıntısına eklenen satır (items.js itemDetailHtml çağırır)
+// Row added to the item details (called by items.js itemDetailHtml)
 function sqNeedLine(id) {
   const l = sqTeamNeeds().get(id);
   if (!l) return '';
   return `<div class="sq-need"><b>${T('Ekipte gereken:')}</b> ${l.map((x) => `<span style="color:${x.color}">${esc(x.name)} ${x.n}${x.fir ? ' FiR' : ''}</span>`).join(' · ')}</div>`;
 }
 
-// Kendi ihtiyaçlarını ana sürece bildir (paylaşım açıksa ekibe gider)
+// Report your own needs to the main process (goes to the squad if sharing is on)
 let sqNeedsTimer = null;
 function sqPushNeeds() {
   if (!IS_MAIN || typeof idb === 'undefined' || !idb.data) return;
@@ -81,7 +81,7 @@ function sqPushNeeds() {
   }, 1500);
 }
 
-// Aktif görevlerimi ve kalan hedeflerini ana sürece bildir (ekip raid planı için)
+// Report my active quests and remaining objectives to the main process (for the squad raid plan)
 let sqQuestTimer = null;
 function sqPushQuests() {
   if (!IS_MAIN || !state.tasks?.length) return;
@@ -96,8 +96,8 @@ function sqPushQuests() {
   }, 1500);
 }
 
-// Raid planına eklenen bölüm: ekip arkadaşlarının bu haritadaki kalan hedefleri.
-// Ortak görevler (sende de aktif) önce ve "ortak" etiketiyle.
+// Section added to the raid plan: squad mates' remaining objectives on this map.
+// Shared quests (also active for you) come first, with a "shared" label.
 function sqTeamPlanHtml(m) {
   const others = sqOthers().filter((x) => x.quests?.length);
   if (!others.length) return '';
@@ -230,14 +230,14 @@ function initSquadUi() {
       sqPushNeeds();
       sqPushQuests();
     });
-    // görevler yüklenince bir kez
+    // once, when quests have loaded
     const waitTasks = setInterval(() => {
       if (!state.tasks?.length) return;
       clearInterval(waitTasks);
       sqPushQuests();
     }, 2000);
   }
-  // ekip arkadaşlarının "x dk önce" yazısı güncel kalsın
+  // keep squad mates' "x min ago" text up to date
   setInterval(sqDraw, 30000);
 }
 initSquadUi();

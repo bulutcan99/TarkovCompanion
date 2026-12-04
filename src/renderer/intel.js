@@ -1,7 +1,7 @@
 'use strict';
 /* global tq, T, LOCALE, fmtNum, esc, state, $, itemOf, idb, loadItemDb, sessionHtml, alertOptionsHtml, wireAlertOptions, renderSessionPanels, toast */
-// "Raid Intel" sayfası: oturum (kuyruk, sunucu, ping, flea), bosslar ve Goons, mermi–zırh tablosu.
-// Veri: loglar (oturum) ve tarkov.dev (boss şansları, mermi özellikleri). Oyuna dokunmaz.
+// "Raid Intel" page: session (queue, server, ping, flea), bosses and Goons, ammo–armor table.
+// Data: logs (session) and tarkov.dev (boss spawn chances, ammo properties). Doesn't touch the game.
 
 const intel = {
   tab: localStorage.getItem('intelTab') || 'session',
@@ -119,7 +119,7 @@ async function renderIntel() {
     if (!intel.error) loadIntel(false).then(() => intel.tab !== 'session' && renderIntel());
   } else {
     body = intel.tab === 'bosses' ? bossesHtml() : ammoHtml();
-    // fiyat sütunu için eşya veritabanı (ilk açılışta arka planda)
+    // item database for the price column (in the background on first open)
     if (intel.tab === 'ammo' && typeof idb !== 'undefined' && !idb.data && !idb.error && typeof loadItemDb === 'function') loadItemDb(false).then(() => intel.tab === 'ammo' && renderIntel());
   }
   root.innerHTML = `<div class="in-wrap">${head}<div class="in-body">${body}</div></div>`;

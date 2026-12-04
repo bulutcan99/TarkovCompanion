@@ -1,5 +1,5 @@
-//! Alan crate'lerinin uygulamaya bağlanması: ekip, telefon, fare kancası, istatistik, tarama geçmişi,
-//! tarkov.dev verisi (tc-data), OCR / kit / eşya tanıma (tc-vision).
+//! Wiring the domain crates into the app: squad, phone, mouse hook, stats, scan history,
+//! tarkov.dev data (tc-data), OCR / kit / item recognition (tc-vision).
 use crate::state::{self, ST};
 use crate::{app, emit, handlers, overlays, watch};
 use anyhow::{anyhow, Result};
@@ -28,7 +28,7 @@ fn setting(k: &str) -> Value {
 }
 
 pub fn start() {
-    // ---------- ekip (sunucusuz; biri kurar, diğerleri kodla katılır) ----------
+    // ---------- squad (serverless; one person creates it, the others join with a code) ----------
     let squad = create_squad(
         || {
             let s = setting("squad");
@@ -47,7 +47,7 @@ pub fn start() {
         {
             let gen = Arc::new(std::sync::atomic::AtomicU64::new(0));
             move |st: Value| {
-                // 250 ms içinde gelen değişiklikler birleştirilir
+                // changes arriving within 250 ms are merged
                 let g = gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
                 let gen = gen.clone();
                 tauri::async_runtime::spawn(async move {
@@ -61,7 +61,7 @@ pub fn start() {
     );
     let _ = SQUAD.set(squad);
 
-    // ---------- telefon haritası (yerel ağ, salt okunur) ----------
+    // ---------- phone map (local network, read-only) ----------
     let phone = create_phone_server(PhoneOptions {
         get_token: Arc::new(phone_token),
         build_state: Arc::new(|| Box::pin(phone_state())),
@@ -75,7 +75,7 @@ pub fn start() {
         PHONE.get().unwrap().start();
     }
 
-    // ---------- Shift+Click tanıma (fareyi sadece DİNLER) ----------
+    // ---------- Shift+Click recognition (only LISTENS to the mouse) ----------
     let hook = create_click_hook(|| setting("shiftClick").as_bool() != Some(false), scan_now);
     let _ = HOOK.set(hook);
     if setting("shiftClick").as_bool() != Some(false) && (!selftest || std::env::var("TQ_SELFTEST_CLICK").is_ok()) {
@@ -108,7 +108,7 @@ pub fn click_hook_state() -> Value {
 }
 pub fn click_hook_start() {
     if let Some(h) = HOOK.get() {
-        // start() kancanın kurulmasını bekler: arayüzü bekletmesin
+        // start() waits for the hook to be installed: don't block the UI
         std::thread::spawn(|| {
             HOOK.get().unwrap().start();
         });
@@ -142,7 +142,7 @@ async fn phone_status() -> Value {
     s
 }
 
-/// Telefon sayfasının durumu: harita, son konum, aktif görev hedefleri, çıkışlar, işaretler
+/// State of the phone page: map, last position, active quest objectives, extracts, markers
 async fn phone_state() -> Result<Value> {
     watch::initial_scan_done().await;
     let name = watch::current_map_name();
@@ -197,7 +197,7 @@ async fn phone_svg(name: String) -> Result<String> {
     data::asset(&svg).await
 }
 
-// ---------- tarama geçmişi (son 40; scans.json) ----------
+// ---------- scan history (last 40; scans.json) ----------
 fn scans_file() -> std::path::PathBuf {
     user_dir().join("scans.json")
 }
@@ -221,7 +221,7 @@ fn add_scan(r: &Value) {
     let _ = write_json(&scans_file(), &json!({ "list": list }));
     emit("scan-history", list, None);
 }
-/// Tanıma sonucu: imlecin yanında küçük kutu ya da (ayarla) Eşya bul penceresi
+/// Recognition result: a small box next to the cursor or (per setting) the Item finder window
 pub fn on_scan_result(r: Value) {
     if r.get("id").is_some_and(|v| !v.is_null()) {
         add_scan(&r);
@@ -237,7 +237,7 @@ pub fn on_scan_result(r: Value) {
             overlays::show_item(payload);
         } else {
             overlays::show_tip(payload.clone());
-            // Eşya bul penceresi zaten açıksa onu da güncelle
+            // if the Item finder window is already open, update it too
             if overlays::finder_visible() {
                 let mut p = payload;
                 p["cmd"] = json!("showItem");
@@ -250,7 +250,7 @@ pub fn on_scan_result(r: Value) {
 pub fn scan_now() {
     tauri::async_runtime::spawn(vision::scan_now());
 }
-/// Son tanınan eşyanın wiki / tarkov.dev sayfası (kısayol)
+/// Wiki / tarkov.dev page of the last recognized item (hotkey)
 pub fn open_last_scanned(kind: String) {
     tauri::async_runtime::spawn(async move {
         let Some(last) = scan_hist().into_iter().next() else { return };
@@ -368,7 +368,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             }
             let p = PHONE.get().unwrap();
             if p.status().b("running") {
-                p.stop(); // eski bağlantılar kopsun
+                p.stop(); // drop old connections
                 p.start();
             }
             phone_status().await
@@ -381,9 +381,9 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             json!([])
         }
 
-        // ---------- oyuncu istatistiği (İSTEĞE BAĞLI; sadece izinle) ----------
+        // ---------- player stats (OPTIONAL; only with permission) ----------
         "stats:findAid" => {
-            // Hesap kimliği loglardan yerelde okunur; hiçbir yere gönderilmez
+            // The account ID is read locally from the logs; it is not sent anywhere
             let re = regex::Regex::new(r"AccountId[:=]\s*(\d{4,12})").unwrap();
             let logs = state::logs_dir();
             let mut folders: Vec<String> = std::fs::read_dir(&logs)

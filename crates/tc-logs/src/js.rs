@@ -1,13 +1,13 @@
-//! JavaScript semantiğini birebir taklit eden küçük yardımcılar (ToNumber, ToString, truthy, Math.round,
-//! Date.parse, String.prototype.trim, UTF-16 slice). JS kodunun davranışı JSON çıktısına yansıdığı için gerekli.
+//! Small helpers that mimic JavaScript semantics exactly (ToNumber, ToString, truthy, Math.round,
+//! Date.parse, String.prototype.trim, UTF-16 slice). Needed because the JS code's behaviour shows up in the JSON output.
 use chrono::{DateTime, Local, TimeZone};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-/// JS `\s` sınıfının içeriği (WhiteSpace + LineTerminator). Rust `\s`'den farkı: U+FEFF var, U+0085 yok.
+/// Contents of the JS `\s` class (WhiteSpace + LineTerminator). Differs from Rust `\s`: U+FEFF is included, U+0085 is not.
 pub(crate) const WS: &str = r"\t\n\x0B\x0C\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
-/// JS `.` (s bayrağı yok): satır sonlandırıcılar hariç her şey
+/// JS `.` (no s flag): everything except line terminators
 pub(crate) const DOT: &str = r"[^\n\r\x{2028}\x{2029}]";
 
 fn is_js_ws(c: char) -> bool {
@@ -28,7 +28,7 @@ pub(crate) fn split_lines(text: &str) -> impl Iterator<Item = &str> {
     text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l))
 }
 
-/// f64 -> JSON sayısı; JSON.stringify gibi: NaN/Infinity -> null, tam sayılar ondalıksız, -0 -> 0.
+/// f64 -> JSON number; like JSON.stringify: NaN/Infinity -> null, integers without decimals, -0 -> 0.
 pub(crate) fn num(x: f64) -> Value {
     if !x.is_finite() {
         Value::Null
@@ -119,7 +119,7 @@ pub(crate) fn num_to_string(x: f64) -> String {
     }
 }
 
-/// ToString (`String(v)`, şablon dizesi). Nesneler "[object Object]".
+/// ToString (`String(v)`, template string). Objects give "[object Object]".
 pub(crate) fn to_string(v: &Value) -> String {
     match v {
         Value::Null => "null".into(),
@@ -140,7 +140,7 @@ pub(crate) fn template(v: Option<&Value>) -> String {
     v.map(to_string).unwrap_or_else(|| "undefined".into())
 }
 
-/// Math.round (yarımda +sonsuza doğru)
+/// Math.round (halves round toward +infinity)
 pub(crate) fn round(x: f64) -> f64 {
     if !x.is_finite() {
         return x;
@@ -162,7 +162,7 @@ pub(crate) fn max(a: f64, b: f64) -> f64 {
     }
 }
 
-/// `str.slice(0, n)` (UTF-16 kod birimi sayar; yarım kalan vekil çift atılır)
+/// `str.slice(0, n)` (counts UTF-16 code units; a dangling half of a surrogate pair is dropped)
 pub(crate) fn slice_utf16(s: &str, n: usize) -> String {
     let mut used = 0;
     let mut out = String::new();
@@ -180,7 +180,7 @@ pub(crate) fn len_utf16(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
 }
 
-/// `{ k: v }` (v undefined ise JSON.stringify anahtarı yazmaz)
+/// `{ k: v }` (if v is undefined, JSON.stringify omits the key)
 pub(crate) fn put(m: &mut Map<String, Value>, k: &str, v: Option<&Value>) {
     match v {
         Some(v) => {
@@ -202,8 +202,8 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// `new Date(s).getTime()` (V8'in ISO biçimi; tarih-saat yerel saat, yalnız tarih UTC). Geçersizse NaN.
-/// V8'in ISO dışı "legacy" biçimleri desteklenmez (bu kodda hiç kullanılmıyor).
+/// `new Date(s).getTime()` (V8's ISO format; date-time is local time, date-only is UTC). NaN if invalid.
+/// V8's non-ISO "legacy" formats are not supported (never used in this code).
 pub(crate) fn date_parse(s: &str) -> f64 {
     static ISO: Lazy<Regex> = Lazy::new(|| {
         Regex::new(r"^([+-][0-9]{6}|[0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$").unwrap()
@@ -250,7 +250,7 @@ pub(crate) fn date_parse(s: &str) -> f64 {
             t = match Local.from_local_datetime(&naive).earliest() {
                 Some(d) => d.timestamp_millis(),
                 None => {
-                    // yaz saati boşluğu: geçişten önceki ofset kullanılır (ECMAScript)
+                    // DST gap: the offset from before the transition is used (ECMAScript)
                     let before = naive - chrono::Duration::days(1);
                     let off = Local.offset_from_utc_datetime(&before).local_minus_utc() as i64;
                     t - off * 1000

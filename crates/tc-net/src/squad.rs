@@ -1,10 +1,10 @@
-//! Ekip (squad): dış sunucu YOK. Ekipten biri "kurar" (bu uygulama küçük bir HTTP sunucusu açar),
-//! diğerleri koduyla katılır. Ev ağında ya da ücretsiz VPN'lerle (Radmin/ZeroTier/Tailscale) çalışır.
-//! Paylaşılan: takma ad, renk, harita, konum, yön, (isteğe bağlı) gereken eşyalar ve görev hedefleri.
-//! Oyuna dokunmaz. Kablo protokolü src/squad.js ile birebir aynıdır (eski Electron sürümüyle birlikte çalışır):
-//!   GET  /squad/<token32>/events  → text/event-stream, `data: {"members":[...]}\n\n`, 20 sn'de bir `: ping`
-//!   POST /squad/<token32>/update  → üye JSON'u, 204 (kabul) / 400 (geçersiz) / 404 (yanlış anahtar)
-//!   Kod: `TYS1-<host>-<port>-<token32>`
+//! Squad: NO external server. One squad member "hosts" (this app opens a small HTTP server),
+//! the others join with its code. Works on a home network or over free VPNs (Radmin/ZeroTier/Tailscale).
+//! Shared: nickname, color, map, position, heading, (optionally) needed items and quest objectives.
+//! Does not touch the game. The wire protocol is identical to src/squad.js (interoperates with the old Electron version):
+//!   GET  /squad/<token32>/events  → text/event-stream, `data: {"members":[...]}\n\n`, a `: ping` every 20 s
+//!   POST /squad/<token32>/update  → member JSON, 204 (accepted) / 400 (invalid) / 404 (wrong key)
+//!   Code: `TYS1-<host>-<port>-<token32>`
 use crate::net::{self, Body};
 use bytes::Bytes;
 use http_body_util::BodyExt;
@@ -28,7 +28,7 @@ const BEAT: Duration = Duration::from_secs(20);
 pub type GetSelf = Arc<dyn Fn() -> Value + Send + Sync>;
 pub type OnChange = Arc<dyn Fn(Value) + Send + Sync>;
 
-/// Ekip kodunda verilen adresler (squad.js `lanAddresses`): VPN ve ev ağı adresleri önce.
+/// Addresses given in the squad code (squad.js `lanAddresses`): VPN and home network addresses first.
 pub fn lan_addresses() -> Vec<Value> {
     static VPN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)radmin|zerotier|tailscale|hamachi|wireguard").unwrap());
     static VIRT: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)vethernet|virtualbox|vmware|hyper-v|wsl").unwrap());
@@ -41,11 +41,11 @@ pub fn lan_addresses() -> Vec<Value> {
             (score, json!({ "address": a.address, "name": a.name, "vpn": vpn, "score": score }))
         })
         .collect();
-    out.sort_by_key(|x| std::cmp::Reverse(x.0)); // kararlı sıralama, JS gibi
+    out.sort_by_key(|x| std::cmp::Reverse(x.0)); // stable sort, like JS
     out.into_iter().map(|(_, v)| v).collect()
 }
 
-// ---------- JS tür dönüşümleri (cleanMember'ın davranışı birebir korunur) ----------
+// ---------- JS type conversions (the behaviour of cleanMember is preserved exactly) ----------
 /// JS `+v`; None = undefined
 fn to_number(v: Option<&Value>) -> f64 {
     match v {
@@ -72,12 +72,12 @@ fn to_number(v: Option<&Value>) -> f64 {
         Some(_) => f64::NAN,
     }
 }
-/// JS `num(v)`: sonlu sayı ya da null
+/// JS `num(v)`: finite number or null
 fn num(v: Option<&Value>) -> Option<f64> {
     let n = to_number(v);
     n.is_finite().then_some(n)
 }
-/// Sayıyı JSON.stringify gibi yaz (10, 10.0 değil)
+/// Write a number like JSON.stringify (10, not 10.0)
 fn jnum(n: f64) -> Value {
     if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
         Value::from(n as i64)
@@ -111,14 +111,14 @@ fn js_string(v: &Value) -> String {
         Value::Object(_) => "[object Object]".into(),
     }
 }
-/// `regex.test(x || '')`: yalnızca dizgiler (ve sayılar) sınanır
+/// `regex.test(x || '')`: only strings (and numbers) are tested
 fn str_of(v: Option<&Value>) -> String {
     match v {
         Some(x) if truthy(Some(x)) => js_string(x),
         _ => String::new(),
     }
 }
-/// UTF-16 birimiyle `slice(0, n)`
+/// `slice(0, n)` by UTF-16 units
 fn slice16(s: &str, n: usize) -> String {
     let mut used = 0;
     let mut out = String::new();
@@ -138,7 +138,7 @@ static RE_MAP: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-z0-9-]{2,40}$").unwra
 static RE_HEX24: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[0-9a-f]{24}$").unwrap());
 static RE_ID: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[0-9a-zA-Z_-]{6,40}$").unwrap());
 
-/// Gelen üye verisini temizle (sunucu ve istemci ikisi de kullanır). squad.js `cleanMember`.
+/// Cleans incoming member data (used by both server and client). squad.js `cleanMember`.
 pub fn clean_member(m: &Value) -> Option<Value> {
     let o = m.as_object()?;
     let id = str_of(o.get("id"));
@@ -207,7 +207,7 @@ pub fn clean_member(m: &Value) -> Option<Value> {
     }))
 }
 
-/// Kodu çöz: `TYS1-<host>-<port>-<token32>`
+/// Decodes the code: `TYS1-<host>-<port>-<token32>`
 pub fn parse_code(code: &str) -> Option<(String, u16, String)> {
     static RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^TYS1-([0-9a-z.:-]+?)-(\d{2,5})-([0-9a-f]{32})$").unwrap());
     let c = RE.captures(code.trim())?;
@@ -233,7 +233,7 @@ struct St {
     token: Option<String>,
     port: Option<u16>,
     error: Option<String>,
-    /// id → üye (JSON nesnesi, `seen` dahil; JS'teki gibi telde de gönderilir)
+    /// id → member (JSON object, including `seen`; also sent over the wire, as in JS)
     members: Vec<Map<String, Value>>,
     sse: Vec<mpsc::UnboundedSender<Bytes>>,
     shutdown: Option<watch::Sender<bool>>,
@@ -251,7 +251,7 @@ struct Shared {
     st: Mutex<St>,
 }
 
-/// LAN ekibi. `create_squad` ile oluşturulur; bırakılınca (drop) ekipten çıkar.
+/// LAN squad. Created with `create_squad`; leaves the squad when dropped.
 pub struct Squad {
     sh: Arc<Shared>,
 }
@@ -392,8 +392,8 @@ impl Shared {
             for t in st.tasks.drain(..) {
                 t.abort();
             }
-            st.sse.clear(); // akışlar biter (res.end)
-            st.shutdown = None; // sunucu kapanır
+            st.sse.clear(); // streams end (res.end)
+            st.shutdown = None; // the server shuts down
             st.join = None;
             st.connected = false;
             st.role = "off";
@@ -417,7 +417,7 @@ impl Shared {
         });
     }
 
-    // ---------- kurucu (host) ----------
+    // ---------- host ----------
     async fn handle(self: Arc<Self>, req: Request<hyper::body::Incoming>) -> anyhow::Result<Response<Body>> {
         let resp = |code: u16, body: Body| -> Response<Body> {
             Response::builder()
@@ -453,7 +453,7 @@ impl Shared {
             return Ok(r);
         }
         if action == "update" && req.method() == Method::POST {
-            // 128 KB'tan büyükse bağlantı kesilir (JS: req.destroy())
+            // if larger than 128 KB the connection is dropped (JS: req.destroy())
             let body =
                 http_body_util::Limited::new(req.into_body(), 128 * 1024).collect().await.map_err(|e| anyhow::anyhow!("{e}"))?.to_bytes();
             let ok = match serde_json::from_slice::<Value>(&body) {
@@ -521,7 +521,7 @@ impl Shared {
         self.state()
     }
 
-    // ---------- katılan (member) ----------
+    // ---------- member (joiner) ----------
     fn join(self: &Arc<Self>, code: &str) -> Value {
         let Some((host, port, token)) = parse_code(code) else {
             let mut s = self.state();
@@ -567,7 +567,7 @@ impl Shared {
         self.state()
     }
 
-    /// Bir bağlantı denemesi + akış. true: 5 sn sonra yeniden dene.
+    /// One connection attempt + stream. true: retry after 5 s.
     async fn stream_once(self: &Arc<Self>, session: u64) -> bool {
         let info = {
             let st = self.st.lock();
@@ -614,7 +614,7 @@ impl Shared {
             if set(false, Some(msg)) {
                 self.emit();
             }
-            return false; // JS gibi: yeniden denemez
+            return false; // like JS: does not retry
         }
         if !set(true, None) {
             return false;
@@ -669,7 +669,7 @@ impl Shared {
     }
 }
 
-/// reqwest hatasının en içteki (en açıklayıcı) nedeni
+/// The innermost (most descriptive) cause of a reqwest error
 fn err_msg(e: &reqwest::Error) -> String {
     let mut s: &dyn std::error::Error = e;
     while let Some(n) = s.source() {
@@ -679,18 +679,18 @@ fn err_msg(e: &reqwest::Error) -> String {
 }
 
 impl Squad {
-    /// Kur: `base_port`'tan başlayarak boş port bulur (en çok 11 deneme), 0.0.0.0'da dinler.
+    /// Host: finds a free port starting at `base_port` (at most 11 attempts), listens on 0.0.0.0.
     pub fn host(&self, base_port: u16) -> Value {
         self.sh.host(base_port)
     }
-    /// Kodla katıl. Kod biçimi yanlışsa `error` dolu durum döner (iç durum değişmez).
+    /// Join with a code. If the code format is wrong, returns a state with `error` set (internal state unchanged).
     pub fn join(&self, code: &str) -> Value {
         self.sh.join(code)
     }
     pub fn leave(&self) {
         self.sh.leave()
     }
-    /// Kendi bilgilerin değişti: kurucuysa yayınla, katılansa gönder.
+    /// Your own info changed: if host, broadcast; if joiner, send.
     pub fn update(&self) {
         let role = self.sh.st.lock().role;
         if role == "host" {
@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(c["needs"].to_string(), r#"[{"id":"5449016a4bdc2d6f028b456f","n":2,"fir":false}]"#);
         let cq = clean_member(&json!({ "id": "0123456789abcdef", "quests": [{ "id": "5936d90786f7742b1420ba5b", "left": ["5967733e86f774602332fc84", "<x>"] }, { "id": "bad id!", "left": [] }, { "id": "59674cd986f7744ab26e32f2" }] })).unwrap();
         assert_eq!(cq["quests"], json!([{ "id": "5936d90786f7742b1420ba5b", "left": ["5967733e86f774602332fc84"] }]));
-        // JS sırası ve null davranışı (yaw: null → 0, eksik → null)
+        // JS order and null behaviour (yaw: null → 0, missing → null)
         let k = clean_member(&json!({ "id": "0123456789abcdef", "yaw": null })).unwrap();
         assert_eq!(
             k.to_string(),
@@ -752,7 +752,7 @@ mod tests {
     fn addresses() {
         let a = lan_addresses();
         println!("{}", Value::Array(a.clone()));
-        // Windows'ta arayüz adı kullanıcı dostu ad olmalı ("Wi-Fi", "Ethernet"), GUID değil
+        // On Windows the interface name should be a user-friendly name ("Wi-Fi", "Ethernet"), not a GUID
         assert!(a.iter().all(|x| !x["name"].as_str().unwrap_or("").starts_with('{')));
     }
 
@@ -790,8 +790,8 @@ mod tests {
         member.join(&code);
         let n = |s: &Arc<Mutex<Value>>| s.lock()["members"].as_array().map_or(0, |a| a.len());
         wait_until(|| n(&mem_st) == 2 && n(&host_st) == 2, 40).await;
-        assert_eq!(n(&host_st), 2, "kurucu katılanı görmeli");
-        assert_eq!(n(&mem_st), 2, "katılan kurucuyu görmeli");
+        assert_eq!(n(&host_st), 2, "host should see the joiner");
+        assert_eq!(n(&mem_st), 2, "joiner should see the host");
         let ms = mem_st.lock().clone();
         let k = ms["members"].as_array().unwrap().iter().find(|m| m["name"] == "Kurucu").unwrap().clone();
         assert_eq!(k["pos"], json!({ "x": 10, "y": 0, "z": 20 }));
@@ -799,20 +799,20 @@ mod tests {
         assert!(ms["connected"].as_bool().unwrap());
         let hs = host_st.lock().clone();
         let kat = hs["members"].as_array().unwrap().iter().find(|m| m["name"] == "Katılan").unwrap().clone();
-        assert_eq!(kat["quests"][0]["left"][0], "5967733e86f774602332fc84", "kurucu katılanın görevlerini görmeli");
+        assert_eq!(kat["quests"][0]["left"][0], "5967733e86f774602332fc84", "host should see the joiner's quests");
         assert_ne!(kat["color"], k["color"]);
 
-        // yanlış anahtar: 404 → "geçersiz"
+        // wrong key: 404 → "invalid"
         let bad_st = Arc::new(Mutex::new(Value::Null));
         let b1 = bad_st.clone();
         let bad2 = create_squad(|| json!({ "name": "X" }), move |s| *b1.lock() = s);
         bad2.join(&format!("TYS1-127.0.0.1-{port}-{}", "0".repeat(32)));
         wait_until(|| bad_st.lock()["error"].is_string(), 30).await;
         let e = bad_st.lock()["error"].as_str().unwrap_or("").to_lowercase();
-        assert!(e.contains("geçersiz") || e.contains("invalid"), "yanlış kodla bağlanmamalı: {e}");
+        assert!(e.contains("geçersiz") || e.contains("invalid"), "must not connect with a wrong code: {e}");
         bad2.leave();
 
-        // kurucu kapanınca katılan bağlantıyı kaybeder
+        // when the host shuts down, the joiner loses the connection
         host.leave();
         wait_until(|| !mem_st.lock()["connected"].as_bool().unwrap_or(true), 30).await;
         assert_eq!(mem_st.lock()["connected"], false);

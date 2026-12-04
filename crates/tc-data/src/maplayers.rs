@@ -1,4 +1,4 @@
-//! src/maplayers.js: json.tarkov.dev/<mod>/maps (+ çeviriler, eşya adları) -> harita başına sade katman listesi.
+//! src/maplayers.js: json.tarkov.dev/<mode>/maps (+ translations, item names) -> simple per-map layer list.
 use crate::js::{self, arr, at, num, or, to_num, to_str, truthy, values, Obj};
 use anyhow::{anyhow, Result};
 use once_cell::sync::Lazy;
@@ -8,7 +8,7 @@ use tc_core::T;
 
 pub const JSON_BASE: &str = "https://json.tarkov.dev";
 
-/// `getText(path)`: json.tarkov.dev/<path> metni
+/// `getText(path)`: text of json.tarkov.dev/<path>
 pub async fn get_text(path: &str) -> Result<String> {
     let res = tc_core::HTTP.get(format!("{JSON_BASE}/{path}")).send().await?;
     if !res.status().is_success() {
@@ -24,7 +24,7 @@ pub(crate) fn pt(p: Option<&Value>) -> Value {
     }
     json!({ "x": num(to_num(at(p, "x"))), "y": num(to_num(at(p, "y"))), "z": num(to_num(at(p, "z"))) })
 }
-/// `a || "metin"`
+/// `a || "text"`
 fn or3(a: Option<&Value>, f: impl FnOnce() -> String) -> Value {
     if truthy(a) {
         a.cloned().unwrap()
@@ -82,7 +82,7 @@ fn extract_req(e: &Value, name: &str, il: Option<&Value>) -> Value {
     Value::Array(res)
 }
 
-/// `buildLayers(raw, normalizedName)`; raw = `{ maps, mapsL, itemsL }` (çözümlenmiş JSON). Harita yoksa `Value::Null`.
+/// `buildLayers(raw, normalizedName)`; raw = `{ maps, mapsL, itemsL }` (parsed JSON). `Value::Null` if the map is missing.
 pub fn build_layers(raw: &Value, normalized_name: &str) -> Value {
     let ml = raw.get("mapsL").and_then(js::data);
     let il = raw.get("itemsL").and_then(js::data);

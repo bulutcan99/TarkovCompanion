@@ -1,7 +1,7 @@
 'use strict';
 /* global $, esc, state, page, idb, loadItemDb, itemOf, itemImg, needsOf, haveOf, moneyFmt, rub, modal, fold, openItem, showPage */
-// Tüccar envanteri: nakit satışlar + takaslar, sadakat seviyesine göre açık/kilitli.
-// "Bit pazarından ucuz" olanlar ve görev/hideout için gerekenler işaretlenir.
+// Trader inventory: cash sales + barters, open/locked by loyalty level.
+// Items "cheaper than the flea market" and those needed for quests/hideout are marked.
 
 const tinv = { trader: null, tab: 'cash', q: '', onlyOpen: false };
 

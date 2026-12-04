@@ -1,5 +1,5 @@
-//! Gerçek ekran görüntüsüyle uçtan uca testler (Windows OCR). Resim depoda yok: yolu `TC_VISION_STASH`
-//! ortam değişkeniyle verilir; yoksa test atlanır. Resim salt okunur açılır.
+//! End-to-end tests with a real screenshot (Windows OCR). The image is not in the repo: its path is given via the
+//! `TC_VISION_STASH` environment variable; if unset, the test is skipped. The image is opened read-only.
 use crate::kits::layout_image;
 use crate::text::Candidate;
 use std::collections::HashSet;
@@ -11,7 +11,7 @@ fn stash_image() -> Option<PathBuf> {
 }
 
 fn cands() -> (Vec<Candidate>, Vec<Candidate>) {
-    // (anahtar, kısa ad, yuvaya takılabilir mi)
+    // (key, short name, can it be placed in a slot)
     let rows: &[(&str, &str, bool)] = &[
         ("gssh", "GSSh-01", true),
         ("unheard", "Unheard", true),
@@ -42,7 +42,7 @@ fn cands() -> (Vec<Candidate>, Vec<Candidate>) {
 #[test]
 fn stash_layout_finds_gear() {
     let Some(p) = stash_image() else {
-        eprintln!("TC_VISION_STASH yok: atlandı");
+        eprintln!("TC_VISION_STASH not set: skipped");
         return;
     };
     let img = image::open(&p).unwrap().to_rgba8();
@@ -52,7 +52,7 @@ fn stash_layout_finds_gear() {
     eprintln!("layout {:?}", t0.elapsed());
     let v = serde_json::to_value(&lay).unwrap();
     for k in ["file", "W", "H", "S", "stashX", "quickY", "headers", "slotHits", "specialRect", "slotTexts", "lines"] {
-        assert!(v.get(k).is_some(), "{k} eksik");
+        assert!(v.get(k).is_some(), "{k} missing");
     }
     assert_eq!((lay.w, lay.h), (2560, 1440));
     let sx = lay.stash_x.expect("stashX");
@@ -76,20 +76,20 @@ fn stash_layout_finds_gear() {
         "backpack",
         "pouch",
     ] {
-        assert!(heads.iter().any(|x| x == h || x.starts_with(&format!("{h} "))), "başlık yok: {h} ({heads:?})");
+        assert!(heads.iter().any(|x| x == h || x.starts_with(&format!("{h} "))), "header missing: {h} ({heads:?})");
     }
     let sp = lay.special_rect.expect("specialRect");
     assert!((sp.x0 - 1259.6).abs() < 10.0 && (sp.y0 - 443.3).abs() < 10.0);
     let hits: HashSet<&str> = lay.slot_hits.iter().map(|h| h.id.as_str()).collect();
     for k in ["gssh", "unheard", "usec", "m1911", "kukri", "gamma1", "cms", "green", "camera"] {
-        assert!(hits.contains(k), "bulunamadı: {k}; {:?}", lay.slot_hits.iter().map(|h| (&h.id, &h.text, h.how)).collect::<Vec<_>>());
+        assert!(hits.contains(k), "not found: {k}; {:?}", lay.slot_hits.iter().map(|h| (&h.id, &h.text, h.how)).collect::<Vec<_>>());
     }
-    // aynı kısa adlı varyantlar birlikte
+    // variants with the same short name together
     let g = lay.slot_hits.iter().find(|h| h.id == "gamma1").unwrap();
     assert_eq!(g.ids, vec!["gamma1", "gamma2"]);
-    // depo ızgarasındaki ve yanlış eşyalar yok
+    // no items from the stash grid and no wrong items
     for k in ["bear", "alpha", "zarya", "m4", "map"] {
-        assert!(!hits.contains(k), "yanlış pozitif: {k}");
+        assert!(!hits.contains(k), "false positive: {k}");
     }
 }
 
@@ -102,12 +102,12 @@ fn name_scan_reads_label() {
         Candidate { key: "ana".into(), names: vec!["Analgin painkillers".into(), "Analgin".into()] },
         Candidate { key: "grz".into(), names: vec!["Grizzly medical kit".into(), "Grizzly".into()] },
     ];
-    let n = crate::scan::name_scan(&img, 1097.0, 1086.0, &c).unwrap().expect("ad okunamadı");
+    let n = crate::scan::name_scan(&img, 1097.0, 1086.0, &c).unwrap().expect("name could not be read");
     assert_eq!(n.key, "ibu");
     assert!(n.score >= 0.8 && n.score - n.second >= 0.04, "{n:?}");
 }
 
-/// Ekranı yakalar (sadece bellekte, hiçbir yere yazılmaz). `cargo test -- --ignored capture` ile elle çalıştır.
+/// Captures the screen (in memory only, never written anywhere). Run manually with `cargo test -- --ignored capture`.
 #[test]
 #[ignore]
 fn capture_smoke() {
@@ -116,7 +116,7 @@ fn capture_smoke() {
     assert!(c.cx >= 0.0 && c.cy >= 0.0 && c.cx <= c.img.width() as f64 && c.cy <= c.img.height() as f64);
     let p = crate::scan::crop_around(&c.img, c.cx, c.cy);
     eprintln!(
-        "ekran {}x{} imleç {},{} kesit {}x{} boş={}",
+        "screen {}x{} cursor {},{} crop {}x{} blank={}",
         c.img.width(),
         c.img.height(),
         c.cx,

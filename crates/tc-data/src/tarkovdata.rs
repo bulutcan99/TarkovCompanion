@@ -1,4 +1,4 @@
-//! src/tarkovdata.js: görevler + haritalar. Birincil: GraphQL (api.tarkov.dev). Yedek/ek: json.tarkov.dev dosyaları.
+//! src/tarkovdata.js: quests + maps. Primary: GraphQL (api.tarkov.dev). Fallback/extra: json.tarkov.dev files.
 use crate::js::{self, arr, at, entries, nullish, or, to_str, truthy, values, Obj};
 use crate::maplayers::get_text;
 use anyhow::{anyhow, Result};
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use tc_core::T;
 
 pub const API_URL: &str = "https://api.tarkov.dev/graphql";
-/// json.tarkov.dev modları (2026-12-03 doğrulandı)
+/// json.tarkov.dev modes (verified 2026-12-03)
 pub const JSON_MODES: [&str; 3] = ["regular", "pve", "pvp-season"];
 
 pub fn tasks_query(game_mode: &str, lang: &str) -> String {
@@ -42,7 +42,7 @@ pub async fn from_graphql(game_mode: &str, lang: &str) -> Result<Value> {
     graphql_response(status, &text)
 }
 
-/// fromGraphql'in yanıt işleme kısmı (HTTP durumu + gövde) — ağsız test edilebilir
+/// The response-handling part of fromGraphql (HTTP status + body) — testable without network
 pub fn graphql_response(status: u16, text: &str) -> Result<Value> {
     let mut j: Value = serde_json::from_str(text).map_err(|_| anyhow!(T!("GraphQL yanıtı okunamadı (HTTP {status})", status = status)))?;
     if !(200..300).contains(&status) || !truthy(at(j.get("data"), "tasks")) {
@@ -106,7 +106,7 @@ fn objective_places(o: &Value, map_nn: &HashMap<String, Value>) -> Option<Value>
     }
 }
 
-/// `fromJson(gameMode, lang)`: json.tarkov.dev dosyalarından aynı biçim
+/// `fromJson(gameMode, lang)`: the same format from the json.tarkov.dev files
 pub async fn from_json(game_mode: &str, lang: &str) -> Result<Value> {
     let mode = if JSON_MODES.contains(&game_mode) { game_mode } else { "regular" };
     let (tasks, tasks_l, maps, maps_l, traders, traders_l) = tokio::try_join!(
@@ -120,7 +120,7 @@ pub async fn from_json(game_mode: &str, lang: &str) -> Result<Value> {
     Ok(from_json_parts(mode, &tasks, &tasks_l, &maps, &maps_l, &traders, &traders_l))
 }
 
-/// fromJson'un dönüştürme kısmı (indirilmiş 6 dosyadan); `mode` JSON_MODES içinden olmalı
+/// The conversion part of fromJson (from the 6 downloaded files); `mode` must be one of JSON_MODES
 pub fn from_json_parts(
     mode: &str,
     tasks: &Value,
@@ -238,13 +238,13 @@ pub fn from_json_parts(
 
 /// `loadTasks(gameMode, lang)`: `{ maps, tasks, source, note? }`
 pub async fn load_tasks(game_mode: &str, lang: &str) -> Result<Value> {
-    // GraphQL'de sadece regular/pve modu var; Season verisi json.tarkov.dev'de
+    // GraphQL only has the regular/pve modes; Season data is on json.tarkov.dev
     if !["regular", "pve"].contains(&game_mode) {
         return from_json(game_mode, lang).await;
     }
     match from_graphql(game_mode, lang).await {
         Ok(mut g) => {
-            // Hedef konumları, sayıları, gecikmeler json.tarkov.dev'den; olmazsa işaretsiz devam
+            // Objective locations, counts and delays come from json.tarkov.dev; if unavailable, continue without them
             if let Ok(j) = from_json(game_mode, lang).await {
                 merge_json_extras(&mut g, &j);
             }
@@ -262,7 +262,7 @@ pub async fn load_tasks(game_mode: &str, lang: &str) -> Result<Value> {
     }
 }
 
-/// loadTasks: GraphQL sonucuna json.tarkov.dev'den hedef konumları, sayıları, gecikmeleri ekler
+/// loadTasks: adds objective locations, counts and delays from json.tarkov.dev to the GraphQL result
 pub fn merge_json_extras(g: &mut Value, j: &Value) {
     let mut places: HashMap<String, Value> = HashMap::new();
     let mut counts: HashMap<String, Value> = HashMap::new();
@@ -300,7 +300,7 @@ pub fn merge_json_extras(g: &mut Value, j: &Value) {
                 if let Some(dm) = x.get("delayMax") {
                     tm.insert("delayMax".into(), dm.clone());
                 } else {
-                    tm.shift_remove("delayMax"); // Object.assign ile undefined yazılır
+                    tm.shift_remove("delayMax"); // Object.assign writes undefined
                 }
             }
             if x.get("otherReq").is_some_and(|v| truthy(Some(v))) {

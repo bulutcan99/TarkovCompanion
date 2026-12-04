@@ -1,15 +1,15 @@
 'use strict';
 /* global L, tq */
-// Arayüz. Harita projeksiyonu tarkov.dev'in açık kaynak kodundaki getCRS/applyRotation/pos ile aynıdır
+// UI. The map projection is identical to getCRS/applyRotation/pos in tarkov.dev's open-source code
 // (github.com/the-hideout/tarkov-dev src/pages/map/index.jsx).
 
 const $ = (id) => document.getElementById(id);
-// Aynı sayfa üç pencerede açılır: ana pencere, minimap ve GPS (oyunun üstünde duran pencereler)
+// The same page opens in three windows: main window, minimap and GPS (the windows that sit on top of the game)
 const VIEW = window.__TQ_VIEW__ || new URLSearchParams(location.search).get('view') || 'main';
 const IS_MAIN = VIEW === 'main';
 document.body.classList.add('view-' + VIEW);
 const state = {
-  mapsJson: [], // tarkov.dev maps.json grupları
+  mapsJson: [], // tarkov.dev maps.json groups
   apiMaps: [], // API: { id name normalizedName nameId }
   tasks: [],
   taskById: new Map(),
@@ -24,9 +24,9 @@ const state = {
 
 // Projeksiyon (getCRS, pos, getBounds, floorAt, screenHeading, findInteractiveMap): mapcore.js
 
-// ---------- yardımcılar ----------
-// toast(mesaj, ms) ya da toast(mesaj, { ms, type: 'ok'|'err'|'info'|'quest'|'pos', action: { label, fn } })
-// Üst üste en fazla 4 kart; üzerine gelince süre durur; aynı mesaj tekrar gelirse yenisi açılmaz.
+// ---------- helpers ----------
+// toast(message, ms) or toast(message, { ms, type: 'ok'|'err'|'info'|'quest'|'pos', action: { label, fn } })
+// At most 4 cards stacked; hovering pauses the timer; a repeated identical message does not open a new card.
 const TOAST_ICON = { ok: '✓', err: '!', info: 'i', quest: '★', pos: '⌖' };
 function toast(msg, opts = {}) {
   if (typeof opts === 'number') opts = { ms: opts };
@@ -64,7 +64,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const interactiveMapData = (normalizedName) => findInteractiveMap(state.mapsJson, normalizedName);
 
-// ---------- harita ----------
+// ---------- map ----------
 let map = null;
 let mapData = null;
 let svgRoot = null;
@@ -92,7 +92,7 @@ async function setMap(normalizedName, source) {
   $('mapSelect').value = normalizedName;
   $('mapSource').textContent = source;
   mapData = md;
-  if (IS_MAIN) tq.selectMap(normalizedName); // overlay pencereleri de bu haritaya geçsin
+  if (IS_MAIN) tq.selectMap(normalizedName); // so the overlay windows switch to this map too
 
   if (map) map.remove();
   svgRoot = null;
@@ -106,19 +106,19 @@ async function setMap(normalizedName, source) {
     maxZoom: Math.max(7, md.maxZoom ?? 6),
     attributionControl: VIEW !== 'gps',
     zoomControl: false,
-    dragging: VIEW !== 'gps', // GPS haritası döndüğü için sürükleme kapalı
+    dragging: VIEW !== 'gps', // dragging is disabled because the GPS map rotates
     scrollWheelZoom: VIEW !== 'gps',
     doubleClickZoom: VIEW !== 'gps',
   });
   if (IS_MAIN) L.control.zoom({ position: 'bottomright', zoomInTitle: T('Yakınlaş'), zoomOutTitle: T('Uzaklaş') }).addTo(map);
-  map.createPane('player').style.zIndex = 700; // ok, yazıların (tooltip 650) üstünde kalsın
+  map.createPane('player').style.zIndex = 700; // keep the arrow above the labels (tooltip is 650)
   if (map.attributionControl) {
     map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution(IS_MAIN ? T('Harita: {author} · veri: tarkov.dev', { author: esc(md.author || 'tarkov.dev') }) : 'tarkov.dev');
   }
   const bounds = getBounds(md.bounds);
   map.fitBounds(bounds);
-  // Haritaya özel: ana pencerede son bakılan yer ve yakınlaştırma hatırlanır
+  // Per-map: the main window remembers the last viewed spot and zoom
   if (IS_MAIN) {
     try {
       const v = JSON.parse(localStorage.getItem(`view:${normalizedName}`) || 'null');
@@ -134,7 +134,7 @@ async function setMap(normalizedName, source) {
     overlay.addTo(map);
     try {
       const text = await tq.getAsset(md.svgPath);
-      if (mapData !== md) return; // bu sırada harita değişti
+      if (mapData !== md) return; // the map changed in the meantime
       svg.innerHTML = text;
       const inner = svg.children[0];
       svg.setAttribute('viewBox', inner.getAttribute('viewBox'));
@@ -182,7 +182,7 @@ function setFloor(name) {
   refreshLevels();
 }
 
-// Oyuncunun yüksekliği ve konumuna göre kat seç
+// Pick the floor based on the player's height and position
 const floorFor = (p) => floorAt(mapData, p);
 
 function arrowIcon(deg) {
@@ -222,7 +222,7 @@ function renderPlayer() {
   renderGpsTarget();
 }
 
-// ---------- oyuncu izi: aynı raid'deki (son 60 dk, harita içinde) ekran görüntüleri ----------
+// ---------- player trail: screenshots from the same raid (last 60 min, within this map) ----------
 let trailLayer = null;
 function drawTrail(s, inside) {
   trailLayer?.remove();
@@ -243,7 +243,7 @@ function drawTrail(s, inside) {
   ]).addTo(map);
 }
 
-// ---------- en yakın çıkışlar (konuma göre, düz mesafe) ----------
+// ---------- nearest exits (by position, straight-line distance) ----------
 function nearestExtracts(p, n = 3) {
   const ex = (typeof layerState !== 'undefined' && layerState.data?.extracts) || [];
   const fac = localStorage.getItem('extractFaction') || 'pmc';
@@ -275,12 +275,12 @@ function nearestExtractsHtml(p) {
       .join('')}</ul>`;
 }
 
-// ---------- overlay görünümleri (minimap / GPS) ----------
+// ---------- overlay views (minimap / GPS) ----------
 let overlayZoomed = false;
 let gpsLine = null;
-const OVERLAY_RANGE = { minimap: [150, 200], gps: [75, 120] }; // [kaç metre, kaç piksel yarıçapa sığsın]
+const OVERLAY_RANGE = { minimap: [150, 200], gps: [75, 120] }; // [how many metres, how many pixels of radius they should fit in]
 
-// CRS ölçeği: 1 oyun metresi = |transform[0]| · 2^zoom piksel
+// CRS scale: 1 game metre = |transform[0]| · 2^zoom pixels
 function zoomForMeters(meters, pxRadius) {
   const sx = Math.abs(mapData.transform?.[0] || 1);
   const z = Math.log2(pxRadius / (meters * sx));
@@ -291,10 +291,10 @@ function followPlayer(p, deg) {
   const [m, px] = OVERLAY_RANGE[VIEW];
   if (VIEW === 'gps') {
     map.setView(pos(p), zoomForMeters(m, px), { animate: false });
-    // Baktığın yön hep yukarıyı göstersin: harita, ok -90° olacak şekilde döner
+    // The facing direction always points up: the map rotates so the arrow ends up at -90°
     $('map').style.transform = `rotate(${-(deg + 90)}deg)`;
   } else if (overviewMode) {
-    // F8 tüm harita açıkken takip etme
+    // don't follow while F8 full-map view is open
   } else if (!overlayZoomed) {
     map.setView(pos(p), zoomForMeters(m, px), { animate: false });
     overlayZoomed = true;
@@ -303,7 +303,7 @@ function followPlayer(p, deg) {
   }
 }
 
-// F7: oyuncuya yakınlaş (her basışta yakın/orta arası değişir), F8: tüm harita (tekrar basınca geri döner)
+// F7: zoom in on the player (each press toggles between close/medium), F8: full map (press again to go back)
 let overviewMode = false;
 let closeZoom = false;
 function overlayCommand(cmd) {
@@ -312,7 +312,7 @@ function overlayCommand(cmd) {
   const half = Math.min(map.getSize().x, map.getSize().y) / 2;
   if (cmd === 'overview' && !overviewMode) {
     overviewMode = true;
-    // animate:false — pencere oyunun arkasındayken Windows animasyonu durdurur, yakınlaştırma yarım kalır
+    // animate:false — when the window is behind the game, Windows pauses the animation and the zoom is left half-done
     map.fitBounds(getBounds(mapData.bounds), { animate: false });
     return;
   }
@@ -324,7 +324,7 @@ function overlayCommand(cmd) {
   overlayZoomed = true;
 }
 
-// En yakın bitmemiş aktif görev hedefi; yoksa en yakın kendi işaretin
+// Nearest unfinished active quest objective; if none, the nearest of your own markers
 function gpsTarget(p) {
   let best = null;
   const consider = (position, name, detail) => {
@@ -373,7 +373,7 @@ function renderGpsTarget() {
     return;
   }
   const t = gpsTarget(p);
-  // En yakın çıkış (PMC/Scav seçimi ana penceredeki gibi)
+  // Nearest exit (PMC/Scav choice is the same as in the main window)
   const ex = nearestExtracts(p, 1)[0];
   const exLine = ex ? `<div class="gx">⇱ ${esc(ex.e.name)} <b>${Math.round(ex.d)} m</b></div>` : '';
   if (ex) gpsExtractMark(ex.e.position);
@@ -419,7 +419,7 @@ function renderOverlayState(s) {
   }
 }
 
-// ---------- görevler ----------
+// ---------- quests ----------
 const MODE_TR = { regular: 'PvP', pve: 'PvE', 'pvp-season': 'PvP Season' };
 const isManualOnlyTrader = (t) => /lightkeeper|btr/i.test(`${t.trader?.normalizedName || ''} ${t.trader?.name || ''}`);
 
@@ -473,10 +473,10 @@ function renderQuests() {
   renderQuestMarkers();
   renderGpsTarget();
   if (typeof renderPlanner === 'function') renderPlanner();
-  if (typeof onQuestsChanged === 'function') onQuestsChanged(); // pages.js: görev ağacı / tüccarlar
+  if (typeof onQuestsChanged === 'function') onQuestsChanged(); // pages.js: quest tree / traders
 }
 
-// Görevleri tüccara göre grupla; "Alınabilir" sekmesinde en üstte önerilenler
+// Group quests by trader; recommended ones go on top in the "Available" tab
 const collapsedTraders = new Set(JSON.parse(localStorage.getItem('collapsedTraders') || '[]'));
 function traderImg(name) {
   const tr = typeof page !== 'undefined' && page.traders?.list?.find((x) => x.name === name || x.normalizedName === String(name || '').toLowerCase());
@@ -523,7 +523,7 @@ function questHtml(t, st, why) {
   const open = state.expanded.has(t.id);
   const objList = t.objectives || [];
   const doneN = objList.filter((o) => state.progress.objectives[o.id]).length;
-  // Ağırlıklı ilerleme: isteğe bağlı hedefler sayılmaz, sayaçlı hedefler (2/5 kill) kısmen sayılır
+  // Weighted progress: optional objectives don't count, counted objectives (2/5 kills) count partially
   const req = objList.filter((o) => !o.optional);
   const pct = req.length
     ? Math.round(
@@ -578,9 +578,9 @@ function questHtml(t, st, why) {
     </div>${st === 'started' && req.length ? `<div class="qbar" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))} · ${pctTxt}"><i style="width:${pct}%"></i></div>` : ''}${open ? note : ''}${objs}</li>`;
 }
 
-// ---------- yeni açılan görevler ----------
-// Bir görev bitince (ya da alınınca) ona bağlı görevlerden hangilerinin açıldığını bulur.
-// Sadece tarkov.dev'deki görev ön koşullarına bakar; sunucu değişkenine bağlı açılışlar tahmin edilemez.
+// ---------- newly unlocked quests ----------
+// When a quest is finished (or taken), finds which dependent quests have been unlocked.
+// Only looks at quest prerequisites in tarkov.dev; unlocks tied to server variables can't be predicted.
 const NEW_TTL = 24 * 3600e3;
 const newTasks = new Map(Object.entries(JSON.parse(localStorage.getItem('newTasks') || '{}')).filter(([, v]) => Date.now() - v.at < NEW_TTL));
 function saveNewTasks() {
@@ -630,8 +630,8 @@ function newTag(t) {
   return `<span class="newtag" title="${esc(from ? T('“{name}” bitince açıldı', { name: from }) + d : T('Yeni açıldı'))}">${T('yeni')}</span>`;
 }
 
-// ---------- zincir: bir görevi aktif/tamamlandı yapınca öncekileri bul ----------
-// "complete" istenen ön koşullar tamamlandı sayılır; sadece "active" istenenler en az aktif olmalı.
+// ---------- chain: when marking a quest active/completed, find its predecessors ----------
+// Prerequisites requested as "complete" are marked completed; those requested only as "active" must be at least active.
 function prerequisiteChanges(taskId) {
   const want = new Map(); // id -> 'completed' | 'started'
   const visit = (id) => {
@@ -641,7 +641,7 @@ function prerequisiteChanges(taskId) {
       const rid = r.task?.id;
       if (!rid || !state.taskById.has(rid)) continue;
       const need = r.status || ['complete'];
-      if (need.includes('failed') && !need.includes('complete')) continue; // başarısızlık dalı: dokunma
+      if (need.includes('failed') && !need.includes('complete')) continue; // failure branch: leave it alone
       const target = need.includes('complete') ? 'completed' : 'started';
       if (want.get(rid) === 'completed') continue;
       want.set(rid, target);
@@ -690,7 +690,7 @@ async function setQuestWithChain(id, status) {
   renderAll();
 }
 
-// ---------- pencere (modal) ----------
+// ---------- window (modal) ----------
 function modal(title, bodyHtml, buttons) {
   return new Promise((resolve) => {
     $('modalTitle').innerHTML = title;
@@ -710,7 +710,7 @@ function modal(title, bodyHtml, buttons) {
   });
 }
 
-// ---------- kısayol yakalama ----------
+// ---------- hotkey capture ----------
 const showAccel = (a) => String(a || '').replace('CommandOrControl', 'Ctrl');
 const FREE_KEYS = ['Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Pause', 'Scrolllock'];
 function accelFromEvent(e) {
@@ -725,14 +725,14 @@ function accelFromEvent(e) {
   else if (/^Digit\d$/.test(c)) k = c.slice(5);
   else if (/^Numpad\d$/.test(c)) k = 'num' + c.slice(6);
   else k = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause', ScrollLock: 'Scrolllock' }[c] || null;
-  if (!k) return null; // sadece Ctrl/Alt/Shift basıldı, devamını bekle
+  if (!k) return null; // only Ctrl/Alt/Shift pressed, wait for the rest
   if (!mods.length && !/^F\d+$|^num\d$/.test(k) && !FREE_KEYS.includes(k)) return { error: T('Harf, rakam ve ok tuşlarını oyun kullanıyor: Ctrl, Alt veya Shift ile birlikte bas.') };
   return { accel: [...mods, k].join('+') };
 }
 function wireHotkeyInputs() {
   for (const el of document.querySelectorAll('.hk')) {
     el.onfocus = () => {
-      tq.pauseHotkeys(true); // yakalarken F10 gibi tuşları Windows yutmasın
+      tq.pauseHotkeys(true); // while capturing, keep Windows from swallowing keys like F10
       el.dataset.prev = el.value;
       el.value = '';
       el.placeholder = T('Tuşa bas…');
@@ -743,7 +743,7 @@ function wireHotkeyInputs() {
     };
     el.onkeydown = (e) => {
       e.preventDefault();
-      e.stopPropagation(); // Escape pencereyi kapatmasın
+      e.stopPropagation(); // Escape must not close the window
       if (e.key === 'Escape') return el.blur();
       if (e.key === 'Backspace' || e.key === 'Delete') {
         el.dataset.accel = '';
@@ -760,7 +760,7 @@ function wireHotkeyInputs() {
   }
 }
 
-// ---------- telefon ----------
+// ---------- phone ----------
 function renderPhoneBtn(s) {
   $('ovPhone').classList.toggle('on', !!s?.running);
   $('ovPhone').title = s?.running ? T('Telefon haritası açık (port {port}, bağlı: {n})', { port: s.port, n: s.clients }) : T('Telefon haritası kapalı');
@@ -802,7 +802,7 @@ async function openPhone() {
   }
 }
 
-// Yeni wipe / prestige: önce yedek, sonra sadece etkin modun ilerlemesi sıfırlanır
+// New wipe / prestige: back up first, then only the active mode's progress is reset
 async function confirmProgressReset() {
   const mode = MODE_TR[state.progress.mode] || state.progress.mode;
   const nQ = Object.values(state.progress.quests || {}).filter((q) => q.status === 'completed').length;
@@ -949,7 +949,7 @@ async function openSettings() {
   }
 }
 
-// ---------- mod ve kurulum ----------
+// ---------- mode and setup ----------
 function renderModeAndSetup() {
   const p = state.progress;
   $('modeBadge').textContent = MODE_TR[p.mode] || p.mode || '';
@@ -996,7 +996,7 @@ async function loadTasks(force) {
   renderQuests();
 }
 
-// ---------- olaylar ----------
+// ---------- events ----------
 function mapFromRaid(ev) {
   const api =
     state.apiMaps.find((m) => m.scenePath && m.scenePath === ev.scene) ||
@@ -1006,8 +1006,8 @@ function mapFromRaid(ev) {
 
 function handleRaidMap(ev) {
   state.lastRaid = ev;
-  if (!state.ready) return; // init() bitince son raid'i kendisi uygular
-  if (!IS_MAIN) return; // overlay'ler haritayı ana pencereden alır (map-select)
+  if (!state.ready) return; // init() applies the last raid itself when it finishes
+  if (!IS_MAIN) return; // overlays take the map from the main window (map-select)
   applyRaidMap(ev);
 }
 function applyRaidMap(ev) {
@@ -1128,7 +1128,7 @@ function wire() {
     tq.getOverlayState().then(renderOverlayState);
   } else {
     tq.getOverlayState().then((s) => document.body.classList.toggle('locked', !!s.locked));
-    if (VIEW === 'gps') setInterval(renderGpsTarget, 30000); // "x dk önce" güncel kalsın
+    if (VIEW === 'gps') setInterval(renderGpsTarget, 30000); // keep the "x min ago" text up to date
   }
   tq.onScreens((list) => {
     state.screens = list;
@@ -1166,7 +1166,7 @@ function wire() {
       type: ev.status === 'failed' ? 'err' : 'quest',
       action: t && typeof revealQuest === 'function' ? { label: T('Göster'), fn: () => revealQuest(t.id) } : null,
     });
-    // Bu görev hangi görevlerin kilidini açtı? (güncel ilerlemeyle hesapla)
+    // Which quests did this quest unlock? (computed with the current progress)
     state.progress = await tq.getProgress();
     announceUnlocks(ev.questId);
     renderQuests();
@@ -1174,7 +1174,7 @@ function wire() {
 }
 
 async function init() {
-  // i18n.js sabit HTML'i DOMContentLoaded'da çevirir; JS'in yazdığı (zaten çevrilmiş) metinler ondan sonra gelsin
+  // i18n.js translates static HTML on DOMContentLoaded; text written by JS (already translated) should come after that
   if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   wire();
   const p = await tq.getProgress();
@@ -1188,15 +1188,15 @@ async function init() {
     toast(T('Harita verisi (maps.json) indirilemedi: {err}', { err: e.message }), 8000);
   }
   await loadTasks(false);
-  // Sonraki betikler (items, finder, squadui…) henüz yüklenmemiş olabilir: önbellek hızlıysa yarış olur
+  // Later scripts (items, finder, squadui…) might not be loaded yet: if the cache is fast, a race occurs
   if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   if (VIEW === 'finder') {
     state.ready = true;
-    return initFinder(); // finder.js: harita yok, sadece eşya arama
+    return initFinder(); // finder.js: no map, item search only
   }
   if (VIEW === 'tip') {
     state.ready = true;
-    return initTip(); // tip.js: imlecin yanındaki bilgi kutusu
+    return initTip(); // tip.js: the tooltip next to the cursor
   }
   const st = await tq.getState();
   if (st.lastScreens?.length) {
@@ -1205,17 +1205,17 @@ async function init() {
   }
   state.ready = true;
   const raid = state.lastRaid || st.lastRaid;
-  // Son ekran görüntüsü son raid'den sonra çekildiyse (yani bu raid'e aitse) hemen göster
+  // If the last screenshot was taken after the last raid (i.e. it belongs to this raid), show it right away
   const latest = state.screens[0];
   if (latest && !state.lastPos && raid && latest.mtime >= Date.parse(raid.time.replace(' ', 'T'))) state.lastPos = latest;
-  if (!IS_MAIN && !state.lastPos && latest) state.lastPos = latest; // overlay: en son konumu göster (GPS "x dk önce" yazar)
+  if (!IS_MAIN && !state.lastPos && latest) state.lastPos = latest; // overlay: show the latest position (GPS writes "x min ago")
   const fromMain = !IS_MAIN && (state.pendingMap || st.selectedMap);
   if (fromMain) setMap(fromMain, T('Ana pencereden'));
   else if (raid) applyRaidMap(raid);
   else if (!state.currentMap) setMap('customs', T('Varsayılan — loglarda raid bulunamadı, elle seçebilirsin.'));
-  if (typeof initSession === 'function') initSession(); // session.js: raid süresi, sesli uyarılar
+  if (typeof initSession === 'function') initSession(); // session.js: raid timer, audio alerts
   if (IS_MAIN && typeof initIntel === 'function') initIntel(); // intel.js
-  if (IS_MAIN && typeof initKitsUi === 'function') initKitsUi(); // kitsui.js: kit kontrolü
+  if (IS_MAIN && typeof initKitsUi === 'function') initKitsUi(); // kitsui.js: kit check
   if (IS_MAIN && typeof initUpdateUi === 'function') tq.getSettings().then(initUpdateUi); // updateui.js
   if (IS_MAIN && !st.selftest) maybeRunWizard(); // wizard.js
 }

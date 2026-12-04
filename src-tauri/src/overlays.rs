@@ -1,7 +1,7 @@
-//! Oyunun üstünde duran pencereler: minimap, GPS, eşya bul, imleç yanı bilgi kutusu (overlays.js).
-//! Sadece Windows penceresi; oyuna hiçbir şekilde dokunmaz. Kısayollar Windows'a kaydedilir:
-//! oyuna tuş GÖNDERMEZ, sadece basıldığını dinler. Tarkov "Fullscreen" modunda hiçbir pencere üstte
-//! görünemez; "Borderless" gerekir.
+//! Windows that sit on top of the game: minimap, GPS, item finder, cursor-side info box (overlays.js).
+//! Windows only; never touches the game. Hotkeys are registered with Windows:
+//! it does NOT SEND keys to the game, it only listens for presses. In Tarkov's "Fullscreen" mode no window can appear
+//! on top; "Borderless" is required.
 use crate::{app, emit, emit_to, state::ST, win32, window_builder};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -23,9 +23,9 @@ struct Kind {
 const KINDS: [(&str, Kind); 4] = [
     ("minimap", Kind { w: 420.0, h: 420.0, transparent: false, title: "Minimap", interactive: false, tip: false }),
     ("gps", Kind { w: 260.0, h: 370.0, transparent: true, title: "GPS", interactive: false, tip: false }),
-    // Eşya bul: yazı yazılan pencere, kilitten etkilenmez; açılınca odak alır, Esc ile kapanır
+    // Item finder: the window you type in, unaffected by the lock; takes focus when opened, closes with Esc
     ("finder", Kind { w: 420.0, h: 600.0, transparent: false, title: "Eşya bul", interactive: true, tip: false }),
-    // Tanıma sonucu imlecin yanında: tıklamalar içinden geçer, odak almaz, kendiliğinden kaybolur
+    // Recognition result next to the cursor: clicks pass through, takes no focus, hides itself
     ("tip", Kind { w: 320.0, h: 150.0, transparent: true, title: "Eşya bilgisi", interactive: false, tip: true }),
 ];
 fn kind(k: &str) -> Option<&'static Kind> {
@@ -63,7 +63,7 @@ fn label_of(action: &str) -> String {
 struct Ov {
     locked: bool,
     loaded: HashMap<String, bool>,
-    /// pencere yüklenince gönderilecek komut
+    /// command to send when the window finishes loading
     pending: HashMap<String, Value>,
     key_errors: Vec<String>,
     tip_anchor: Option<(f64, f64)>,
@@ -86,7 +86,7 @@ fn win(k: &str) -> Option<WebviewWindow> {
     app().get_webview_window(k)
 }
 
-// ---------- ayarlar: settings.overlays[kind] = {visible, bounds, seeThrough, opacity} ----------
+// ---------- settings: settings.overlays[kind] = {visible, bounds, seeThrough, opacity} ----------
 fn cfg_get(kind: &str) -> Map<String, Value> {
     let mut st = ST.lock();
     let ov = st.settings.entry("overlays").or_insert_with(|| json!({}));
@@ -129,7 +129,7 @@ fn apply_lock(k: &str) {
         return emit_to(k, "overlay-lock", false);
     }
     if k == "tip" {
-        let _ = w.set_ignore_cursor_events(true); // bilgi kutusu her zaman tıklanamaz
+        let _ = w.set_ignore_cursor_events(true); // the info box is always click-through
         win32::set_no_activate(&w, true);
         return;
     }
@@ -230,7 +230,7 @@ pub fn open(k: &str, inactive: bool) -> Option<WebviewWindow> {
         w.on_window_event(move |e| match e {
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => remember(&kk),
             tauri::WindowEvent::Focused(true) if kk == "finder" => {
-                OV.lock().hide_gen += 1; // kullanıcı pencereyle uğraşıyor: kendiliğinden gizlenmesin
+                OV.lock().hide_gen += 1; // the user is interacting with the window: don't auto-hide it
                 emit_to("finder", "overlay-cmd", json!({ "cmd": "stopAutoHide" }));
             }
             tauri::WindowEvent::Destroyed => {
@@ -250,10 +250,10 @@ fn on_loaded(k: &str, inactive: bool) {
     OV.lock().loaded.insert(k.to_string(), true);
     if !kd.tip {
         if kd.interactive && !inactive {
-            let _ = w.show(); // yazmak için odak gerekli
+            let _ = w.show(); // focus is needed to type
             let _ = w.set_focus();
         } else {
-            win32::show_inactive(&w); // oyundan odağı çalma
+            win32::show_inactive(&w); // don't steal focus from the game
         }
         apply_see_through(k);
     }
@@ -269,7 +269,7 @@ fn on_loaded(k: &str, inactive: bool) {
 fn loaded(k: &str) -> bool {
     OV.lock().loaded.get(k).copied().unwrap_or(false)
 }
-/// Komutu pencereye gönder; pencere henüz yükleniyorsa yüklenince gönderilir
+/// Send the command to the window; if the window is still loading, it is sent once loaded
 fn send_cmd(k: &str, cmd: Value) {
     if loaded(k) {
         emit_to(k, "overlay-cmd", cmd);
@@ -296,7 +296,7 @@ pub fn toggle(k: &str) {
         open(k, false);
         return;
     };
-    // Eşya bul: açık ama arkadaysa (ya da gizlendiyse) öne getir, öndeyse kapat
+    // Item finder: if open but behind (or hidden), bring to front; if in front, close
     if kind(k).is_some_and(|x| x.interactive) && (!w.is_focused().unwrap_or(false) || !w.is_visible().unwrap_or(false)) {
         OV.lock().hide_gen += 1;
         let _ = w.show();
@@ -346,7 +346,7 @@ pub fn state() -> Value {
     })
 }
 
-// ---------- kısayollar ----------
+// ---------- hotkeys ----------
 fn run_action(action: &str) {
     match action {
         "toggleMinimap" => toggle("minimap"),
@@ -378,7 +378,7 @@ pub fn register_keys() {
         let ok = gs
             .on_shortcut(accel.as_str(), move |_app, _sc, ev| {
                 if ev.state() == ShortcutState::Pressed {
-                    // kısayol işleyicisinde pencere oluşturmak kilitlenebilir: ana iş parçacığına bırak
+                    // creating a window in the hotkey handler can deadlock: leave it to the main thread
                     let a = a.clone();
                     let _ = app().run_on_main_thread(move || run_action(&a));
                 }
@@ -391,7 +391,7 @@ pub fn register_keys() {
     OV.lock().key_errors = errors;
     emit("overlay-state", state(), None);
 }
-/// Ayarlarda yeni tuş yakalanırken kısayollar geçici olarak bırakılır (yoksa Windows tuşu yutar)
+/// While a new key is being captured in settings, hotkeys are temporarily released (otherwise Windows swallows the key)
 pub fn pause_keys(pause: bool) -> Value {
     if pause {
         let _ = app().global_shortcut().unregister_all();
@@ -401,7 +401,7 @@ pub fn pause_keys(pause: bool) -> Value {
     state()
 }
 
-// ---------- imlecin yanındaki bilgi kutusu ----------
+// ---------- info box next to the cursor ----------
 const TIP_MS: u64 = 7000;
 fn place_and_show_tip(height: Option<f64>) {
     let Some(w) = win("tip") else { return };
@@ -411,7 +411,7 @@ fn place_and_show_tip(height: Option<f64>) {
     let width = kind("tip").unwrap().w;
     let cur_h = w.outer_size().map(|s| s.height as f64).unwrap_or(150.0);
     let height = height.unwrap_or(cur_h).round().clamp(60.0, 480.0);
-    // imlecin sağ altı; sığmazsa sola / yukarı
+    // below and to the right of the cursor; to the left / above if it doesn't fit
     let mut x = ax + 28.0;
     let mut y = ay + 18.0;
     if x + width > wa.0 + wa.2 {
@@ -454,14 +454,14 @@ pub fn show_tip(payload: Value) {
         }
     });
 }
-/// Bilgi kutusu içeriğine göre yükseklik bildirir (yalnızca tip penceresinden)
+/// Reports height based on the info box content (only from the tip window)
 pub fn tip_size(sender: &str, h: f64) {
     if sender == "tip" {
         place_and_show_tip(Some(h));
     }
 }
 
-// ---------- tanınan eşyayı Eşya bul penceresinde göster (odak çalmadan, kendiliğinden gizlenir) ----------
+// ---------- show the recognized item in the Item finder window (without stealing focus, hides itself) ----------
 const AUTO_HIDE_MS: u64 = 9000;
 fn cursor_over(w: &WebviewWindow) -> bool {
     let (Ok(p), Ok(pos), Ok(size)) = (app().cursor_position(), w.outer_position(), w.outer_size()) else { return false };
@@ -511,7 +511,7 @@ pub fn show_item(payload: Value) {
         OV.lock().hide_gen += 1;
     }
 }
-/// Eşya bul penceresi görünürse içeriğini de güncelle
+/// If the Item finder window is visible, update its content too
 pub fn finder_visible() -> bool {
     win("finder").is_some_and(|w| w.is_visible().unwrap_or(false))
 }

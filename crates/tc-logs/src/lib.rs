@@ -1,6 +1,6 @@
-//! Log ayrıştırıcıları, oyun oturumu, raid izleyici (parsers.js, gamesession.js, raids.js karşılığı).
-//! Oyunun log dosyaları yalnızca okunur; bu crate dosya okumaz bile, metin alır (tek yazdığı: `Session` dosyası).
-//! Tüm olaylar / kayıtlar JS ile aynı biçimde (camelCase, aynı null/eksik alan davranışı) `serde_json::Value`'dur.
+//! Log parsers, game session, raid tracker (equivalents of parsers.js, gamesession.js, raids.js).
+//! The game's log files are only read; this crate does not even read files, it takes text (the only thing it writes: the `Session` file).
+//! All events / records are `serde_json::Value` in the same format as JS (camelCase, same null/missing field behaviour).
 //!
 //! # Genel API
 //! ```text
@@ -15,12 +15,12 @@
 //!
 //! // gamesession  (createSession)
 //! pub type RaidMinutes = Box<dyn Fn(&str) -> Option<f64> + Send + Sync>;
-//! #[derive(Clone)] pub struct Session;                    // Send + Sync, iç durum Arc<Mutex<..>>
+//! #[derive(Clone)] pub struct Session;                    // Send + Sync, internal state is Arc<Mutex<..>>
 //! impl Session {
 //!     pub fn new(file: impl Into<PathBuf>, send: tc_core::Emit, raid_minutes: RaidMinutes) -> Session;
 //!     pub fn ingest(&self, ev: &Value, live: bool, mode: Option<&str>); // emits 'game-event' / 'session' when live
 //!     pub fn summary(&self) -> Value;                     // 'session:get'
-//!     pub fn flush(&self);                                // bekleyen (800 ms gecikmeli) kaydı hemen yazar
+//!     pub fn flush(&self);                                // writes the pending (800 ms delayed) save immediately
 //! }
 //!
 //! // raids  (createRaidTracker, mergeRaids, raidDuration, raidKey)
@@ -28,11 +28,11 @@
 //! pub struct RaidTracker;
 //! impl RaidTracker {
 //!     pub fn new(mode_at: Option<ModeAt>) -> RaidTracker;
-//!     pub fn feed(&mut self, ev: &Value) -> Option<Value>; // biten raid kaydı
+//!     pub fn feed(&mut self, ev: &Value) -> Option<Value>; // finished raid record
 //!     pub fn close(&mut self) -> Option<Value>;            // endReason 'closed', end null
 //!     pub fn current(&self) -> Option<Value>;              // JS `tracker.current`
 //! }
-//! pub fn merge_raids(existing: &[Value], fresh: &[Value], max: usize) -> Vec<Value>; // JS varsayılanı: MAX_RAIDS (3000)
+//! pub fn merge_raids(existing: &[Value], fresh: &[Value], max: usize) -> Vec<Value>; // JS default: MAX_RAIDS (3000)
 //! pub const MAX_RAIDS: usize = 3000;
 //! pub fn raid_duration(r: &Value) -> Option<f64>;          // ms
 //! pub fn raid_key(r: &Value) -> String;

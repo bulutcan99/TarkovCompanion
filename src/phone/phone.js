@@ -1,8 +1,8 @@
 'use strict';
 /* global L, getCRS, pos, getBounds, floorAt, screenHeading */
-// Telefon sayfası: bilgisayardaki uygulamadan SALT OKUNUR veri alır, hiçbir şeyi değiştirmez.
+// Phone page: gets READ-ONLY data from the desktop app and changes nothing.
 const $ = (id) => document.getElementById(id);
-// Arayüz dili: sunucu sözlüğü sayfaya JSON olarak gömer ({ lang, dict }); kaynak metinler Türkçe anahtardır.
+// UI language: the server embeds the dictionary in the page as JSON ({ lang, dict }); source strings are Turkish keys.
 const I18N = (() => {
   try {
     return JSON.parse(document.getElementById('i18n')?.textContent || '{}');
@@ -18,7 +18,7 @@ function T(s, vars) {
   return vars ? out.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m)) : out;
 }
 const fmtNum = (n) => Number(n).toLocaleString(LOCALE);
-// index.html'deki sabit metinler ve title öznitelikleri (tam eşleşme)
+// static text and title attributes in index.html (exact match)
 function translateStatic(root = document.body) {
   if (LANG === 'tr') return;
   document.title = T(document.title);
@@ -39,7 +39,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const MODE_TR = { regular: 'PvP', pve: 'PvE', 'pvp-season': 'PvP Season' };
 const FACTION_COLOR = { pmc: '#6fbf73', scav: '#6aa7d6', both: '#e4e2dc', shared: '#c08ae0' };
 
-let st = null; // sunucudan gelen durum
+let st = null; // state coming from the server
 let map = null;
 let md = null;
 let curMap = null;
@@ -126,7 +126,7 @@ function draw() {
     return;
   }
   group.clearLayers();
-  // çıkışlar (aynı ad + yakın olanları birleştir) ve geçişler
+    // exits (merge those with the same name + nearby) and transits
   const merged = [];
   for (const e of st.extracts) {
     const same = merged.find((m) => m.name === e.name && Math.hypot(m.position.x - e.position.x, m.position.z - e.position.z) < 25);
@@ -173,7 +173,7 @@ function draw() {
   }
   $('age').textContent = !s ? T('Ekran görüntüsü bekleniyor — oyunda ekran görüntüsü tuşuna bas.') : inside ? T('Konum: {ago}', { ago: ago(s.mtime) }) : T('Son konum bu haritada değil.');
 
-  // hedef listesi (yakından uzağa)
+    // target list (nearest to farthest)
   const list = st.targets
     .map((t) => ({ ...t, d: s && inside ? Math.hypot(t.position.x - s.position.x, t.position.z - s.position.z) : null }))
     .sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
@@ -234,5 +234,5 @@ es.onopen = () => {
 };
 es.onerror = () => ($('conn').hidden = false);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
-setInterval(() => st && map && draw(), 30000); // "x dk önce" güncel kalsın
+setInterval(() => st && map && draw(), 30000); // keep the "x min ago" text up to date
 refresh();

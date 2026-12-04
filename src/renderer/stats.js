@@ -1,11 +1,11 @@
 'use strict';
 /* global tq, $, esc, IS_MAIN, toast, T, LANG, LOCALE, fmtNum */
-// Wipe istatistikleri (İSTEĞE BAĞLI): tarkov.dev'in herkese açık oyuncu profili.
-// Hesap kimliği sadece kullanıcı izin kutusunu işaretleyip "Getir" derse gönderilir.
+// Wipe statistics (OPTIONAL): tarkov.dev's public player profile.
+// The account ID is sent only if the user ticks the consent box and clicks "Fetch".
 
 const pst = { cfg: null, data: null, busy: false };
 
-// BSG sayaçları: [{Key:[...], Value}] — anahtar dizisine göre bul
+// BSG counters: [{Key:[...], Value}] — look up by the key array
 function pstCounter(items, ...key) {
   const k = key.join('|').toLowerCase();
   const it = (items || []).find((x) => (x.Key || x.key || []).join('|').toLowerCase() === k);

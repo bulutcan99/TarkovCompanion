@@ -1,5 +1,5 @@
-//! Ayarlar ve ilerleme (main.js "ayarlar", "ilerleme", "yedekler" bölümleri).
-//! İlerleme biçimi: { version: 2, modes: { [mode]: { quests: {id:{status,source,time}}, objectives: {id:true}, level, setupDone, ... } } }
+//! Settings and progress (the "settings", "progress" and "backups" sections of main.js).
+//! Progress format: { version: 2, modes: { [mode]: { quests: {id:{status,source,time}}, objectives: {id:true}, level, setupDone, ... } } }
 use crate::emit;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -20,7 +20,7 @@ pub fn backup_dir() -> PathBuf {
 pub struct State {
     pub settings: Map<String, Value>,
     pub progress: Value,
-    /// Loglardan okunan mod zaman çizelgesi [(time, mode)], zamana göre sıralı
+    /// Mode timeline read from the logs [(time, mode)], sorted by time
     pub mode_timeline: Vec<(String, String)>,
     pub log_mode: Option<String>,
 }
@@ -29,7 +29,7 @@ pub static ST: Lazy<Mutex<State>> = Lazy::new(|| {
     Mutex::new(State { settings: Map::new(), progress: json!({ "version": 2, "modes": {} }), mode_timeline: vec![], log_mode: None })
 });
 
-// ---------- klasörleri otomatik bul ----------
+// ---------- auto-detect folders ----------
 pub fn log_candidates() -> Vec<PathBuf> {
     let mut out = vec![];
     for d in "CDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
@@ -113,7 +113,7 @@ pub fn data_lang() -> String {
     }
 }
 
-// ---------- mod ----------
+// ---------- mode ----------
 impl State {
     pub fn active_mode(&self) -> String {
         let gm = self.settings.get("gameMode").and_then(Value::as_str).unwrap_or("auto");
@@ -132,7 +132,7 @@ impl State {
         }
         m
     }
-    /// Modun verisi; yoksa boş olarak oluşturulur
+    /// The mode's data; created empty if missing
     pub fn mode_data(&mut self, mode: &str) -> &mut Map<String, Value> {
         let modes = self.progress.as_object_mut().unwrap().entry("modes").or_insert_with(|| json!({}));
         let m = modes.as_object_mut().unwrap().entry(mode.to_string()).or_insert_with(empty_mode);
@@ -165,7 +165,7 @@ pub fn empty_mode() -> Value {
 fn load_progress() -> Value {
     let p = read_json(&progress_file()).unwrap_or_else(|| json!({}));
     if p.get("version").and_then(Value::as_i64) != Some(2) {
-        // eski biçim (tek mod): PvP'ye taşı
+        // old format (single mode): migrate to PvP
         let mut out = json!({ "version": 2, "modes": {} });
         if let Some(q) = p.get("quests") {
             let mut m = empty_mode();
@@ -184,7 +184,7 @@ fn load_progress() -> Value {
 pub fn save_progress(st: &State) {
     let _ = write_json(&progress_file(), &st.progress);
 }
-/// İlerleme değişti: kaydet ve pencerelere bildir (except: değişikliği yapan pencere)
+/// Progress changed: save and notify windows (except: the window that made the change)
 pub fn progress_changed(st: &mut State, except: Option<&str>) -> Value {
     save_progress(st);
     let p = st.progress_payload();
@@ -197,7 +197,7 @@ pub fn valid_progress(p: &Value) -> bool {
         && p.get("modes").and_then(Value::as_object).is_some_and(|m| m.iter().all(|(k, v)| MODES.contains(&k.as_str()) && v.is_object()))
 }
 
-// ---------- yedekler ----------
+// ---------- backups ----------
 pub fn local_stamp() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string()
 }
@@ -212,7 +212,7 @@ pub fn backup_progress(tag: &str) -> Option<PathBuf> {
     std::fs::copy(&src, &file).ok()?;
     Some(file)
 }
-/// Her gün ilk açılışta otomatik yedek; son 10 gün tutulur
+/// Automatic backup on the first launch each day; the last 10 days are kept
 pub fn daily_backup() {
     let today = &local_stamp()[..10];
     let _ = std::fs::create_dir_all(backup_dir());

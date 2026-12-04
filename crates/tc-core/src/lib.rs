@@ -1,5 +1,5 @@
-//! Ortak yardımcılar (Tauri'ye bağımlı değil): JSON dosyaları, zaman, HTTP, önbellekli indirme, i18n.
-//! KURAL: oyun işlemine, belleğe, ağ trafiğine, BattlEye'a dokunulmaz. Oyunun dosyaları sadece okunur.
+//! Shared helpers (not dependent on Tauri): JSON files, time, HTTP, cached downloads, i18n.
+//! RULE: never touch the game process, memory, network traffic or BattlEye. The game's files are only read.
 pub mod i18n;
 
 use anyhow::{anyhow, Result};
@@ -14,19 +14,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use serde_json::json;
 
 pub const MODES: [&str; 3] = ["regular", "pve", "pvp-season"];
-/// Telefon haritasının dinlediği olay kanalları
+/// Event channels the phone map listens to
 pub const PHONE_CHANNELS: [&str; 5] = ["position", "map-select", "progress", "mode", "markers"];
 pub const HOUR: i64 = 3_600_000;
 pub const DAY: i64 = 24 * HOUR;
 
-/// Arayüze olay gönderme (Electron'daki `send(channel, payload)`); uygulama crate'i doldurur.
+/// Sending events to the UI (`send(channel, payload)` in Electron); filled in by the app crate.
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 pub fn noop_emit() -> Emit {
     Arc::new(|_, _| {})
 }
 
 static USER_DIR: OnceCell<PathBuf> = OnceCell::new();
-/// Uygulama başlarken bir kez: %APPDATA%\tarkov-yardimci (ya da TQ_USERDATA)
+/// Once at app startup: %APPDATA%\tarkov-yardimci (or TQ_USERDATA)
 pub fn set_user_dir(p: PathBuf) {
     let _ = USER_DIR.set(p);
 }
@@ -58,7 +58,7 @@ pub fn read_json(p: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(p).ok()?;
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
-/// Önce geçici dosyaya yazar, sonra yer değiştirir: yarım JSON kalmaz.
+/// Writes to a temporary file first, then replaces: no half-written JSON is left.
 pub fn write_json(p: &Path, v: &impl Serialize) -> Result<()> {
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d)?;
@@ -75,7 +75,7 @@ pub static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
         .user_agent(concat!("TarkovCompanion/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(90))
         .build()
-        .expect("http istemcisi")
+        .expect("http client")
 });
 pub async fn get_text(url: &str) -> Result<String> {
     let res = HTTP.get(url).send().await?;
@@ -103,8 +103,8 @@ pub struct Cached {
     pub error: Option<String>,
 }
 
-/// main.js `cachedFetch(key, fetcher, maxAgeMs)`: önbellek tazeyse onu döner, değilse indirir;
-/// indirme başarısızsa eski önbelleği `stale: true` ile döner, hiç yoksa hata.
+/// main.js `cachedFetch(key, fetcher, maxAgeMs)`: returns the cache if fresh, otherwise downloads;
+/// if the download fails it returns the old cache with `stale: true`, or an error if there is none.
 pub async fn cached_fetch<F, Fut>(key: &str, max_age_ms: i64, fetcher: F) -> Result<Cached>
 where
     F: FnOnce() -> Fut,
@@ -131,7 +131,7 @@ where
         },
     }
 }
-/// cached_fetch + JSON çözümleme
+/// cached_fetch + JSON parsing
 pub async fn cached_json<F, Fut>(key: &str, max_age_ms: i64, fetcher: F) -> Result<Value>
 where
     F: FnOnce() -> Fut,
@@ -141,7 +141,7 @@ where
     Ok(serde_json::from_str(&c.data)?)
 }
 
-/// JSON kısayolları
+/// JSON shortcuts
 pub trait J {
     fn s(&self, k: &str) -> Option<&str>;
     fn n(&self, k: &str) -> Option<f64>;

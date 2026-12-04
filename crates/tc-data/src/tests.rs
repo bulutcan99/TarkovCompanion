@@ -1,6 +1,6 @@
-//! JS ↔ Rust eşdeğerlik testleri. %APPDATA%\tarkov-yardimci\cache içindeki dosyalar SALT OKUNUR kopyalanır
-//! (geçici klasöre, değiştirme zamanı "şimdi" yapılarak; böylece ağ isteği olmaz), tc_core::set_user_dir geçici klasörü gösterir.
-//! Node bulunursa ORİJİNAL JS işlevleri aynı girdilerle çalıştırılır (testdata/js_dump.js) ve çıktılar yapısal olarak karşılaştırılır.
+//! JS ↔ Rust equivalence tests. Files in %APPDATA%\tarkov-yardimci\cache are copied READ-ONLY
+//! (to a temp folder, with the modification time set to "now", so no network request happens); tc_core::set_user_dir points to the temp folder.
+//! If Node is found, the ORIGINAL JS functions are run with the same inputs (testdata/js_dump.js) and the outputs are compared structurally.
 use super::*;
 use once_cell::sync::Lazy;
 use serde_json::{json, Value};
@@ -45,7 +45,7 @@ fn crate_dir() -> PathBuf {
 
 static FIX: Lazy<Option<Fixture>> = Lazy::new(|| {
     let src = src_cache()?;
-    // önceki çalıştırmalardan kalan geçici kopyaları sil (her biri ~40 MB)
+    // delete temp copies left over from earlier runs (each ~40 MB)
     if let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
@@ -60,7 +60,7 @@ static FIX: Lazy<Option<Fixture>> = Lazy::new(|| {
     for f in FILES {
         copy_fresh(&src.join(f), &cache.join(f));
     }
-    // intel aynı maps dosyasını kendi adıyla okur
+    // intel reads the same maps file under its own name
     copy_fresh(&src.join("hideout-pve-maps.json"), &cache.join("intel-pve-maps.json"));
     if src.join("maps.json").is_file() {
         copy_fresh(&src.join("maps.json"), &cache.join("maps.json"));
@@ -76,7 +76,7 @@ static FIX: Lazy<Option<Fixture>> = Lazy::new(|| {
         .map(|s| s.success())
         .unwrap_or(false);
     if !ok {
-        eprintln!("node bulunamadı ya da js_dump.js başarısız: JS karşılaştırması atlanıyor");
+        eprintln!("node not found or js_dump.js failed: skipping the JS comparison");
     }
     Some(Fixture { cache, js_out: ok.then_some(js_out) })
 });
@@ -85,7 +85,7 @@ fn read(p: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
-/// Yapısal karşılaştırma: sayılar f64 olarak, nesne anahtarları SIRASIYLA. Farkları (en çok 15) döner.
+/// Structural comparison: numbers as f64, object keys IN ORDER. Returns the differences (at most 15).
 fn diff(a: &Value, b: &Value, path: &str, out: &mut Vec<String>) {
     if out.len() >= 15 {
         return;
@@ -98,7 +98,7 @@ fn diff(a: &Value, b: &Value, path: &str, out: &mut Vec<String>) {
         }
         (Value::Array(x), Value::Array(y)) => {
             if x.len() != y.len() {
-                out.push(format!("{path}: dizi uzunluğu {} != {}", x.len(), y.len()));
+                out.push(format!("{path}: array length {} != {}", x.len(), y.len()));
             }
             for (i, (p, q)) in x.iter().zip(y).enumerate() {
                 diff(p, q, &format!("{path}[{i}]"), out);
@@ -143,19 +143,19 @@ fn strip(v: &Value, keys: &[&str]) -> Value {
 fn assert_same(name: &str, rust: &Value, js: &Value) {
     let mut d = Vec::new();
     diff(rust, js, name, &mut d);
-    assert!(d.is_empty(), "{name}: Rust ve JS çıktıları farklı (Rust != JS):\n{}", d.join("\n"));
-    eprintln!("{name}: JS ile aynı ({} bayt)", js.to_string().len());
+    assert!(d.is_empty(), "{name}: Rust and JS outputs differ (Rust != JS):\n{}", d.join("\n"));
+    eprintln!("{name}: same as JS ({} bytes)", js.to_string().len());
 }
 
 fn rt() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap()
 }
 
-/// Gerçek boru hattı (önbellekli service:: işlevleri) + JS karşılaştırması. Önbellek yoksa atlanır.
+/// Real pipeline (cached service:: functions) + comparison with JS. Skipped if there is no cache.
 #[test]
 fn pipeline_matches_js() {
     let Some(fx) = FIX.as_ref() else {
-        eprintln!("önbellek dosyaları yok (%APPDATA%\\tarkov-yardimci\\cache): atlanıyor");
+        eprintln!("no cache files (%APPDATA%\\tarkov-yardimci\\cache): skipping");
         return;
     };
     let before: Vec<_> = FILES.iter().map(|f| std::fs::metadata(fx.cache.join(f)).unwrap().modified().unwrap()).collect();
@@ -166,7 +166,7 @@ fn pipeline_matches_js() {
     let raw = rt.block_on(service::layer_raw("pve", "en")).unwrap();
     let customs = rt.block_on(service::map_layers("pve", "en", "customs")).unwrap();
 
-    // biçim denetimleri (JS olmadan da)
+    // format checks (also without JS)
     assert_eq!(db["mode"], "pve");
     assert!(db["fetchedAt"].is_i64());
     assert!(db["items"].as_object().unwrap().len() > 1000);
@@ -188,7 +188,7 @@ fn pipeline_matches_js() {
     let all = rt.block_on(service::slot_candidates("pve", "en", true)).unwrap();
     assert!(slots.as_array().unwrap().len() < all.as_array().unwrap().len());
 
-    // önbellek dosyaları yeniden indirilmedi (taze kopyalar kullanıldı)
+    // cache files were not downloaded again (fresh copies were used)
     let after: Vec<_> = FILES.iter().map(|f| std::fs::metadata(fx.cache.join(f)).unwrap().modified().unwrap()).collect();
     assert_eq!(before, after);
 
@@ -214,8 +214,8 @@ fn pipeline_matches_js() {
     }
 }
 
-/// loadTasks ağsız: GraphQL yanıtı + json.tarkov.dev dosyaları taklit edilir (JS'te fetch değiştirilir), birleştirme ve
-/// GraphQL hata yolları dahil karşılaştırılır.
+/// loadTasks without network: the GraphQL response + json.tarkov.dev files are mocked (fetch is replaced in JS); the comparison includes merging and
+/// the GraphQL error paths.
 #[test]
 fn load_tasks_offline_matches_js() {
     let Some(fx) = FIX.as_ref() else { return };
@@ -231,7 +231,7 @@ fn load_tasks_offline_matches_js() {
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
-    assert!(ok, "js_dump.js tasks-mock başarısız");
+    assert!(ok, "js_dump.js tasks-mock failed");
     let h = |n: &str| read(&fx.cache.join(format!("hideout-pve-{n}.json")));
     let j = tarkovdata::from_json_parts("pve", &h("tasks"), &h("tasks_en"), &h("maps"), &h("maps_en"), &h("traders"), &h("traders_en"));
     let text = std::fs::read_to_string(out.join("graphql.json")).unwrap();
@@ -252,13 +252,13 @@ fn load_tasks_offline_matches_js() {
     }
 }
 
-/// loadTasks: ağdan (tarkov.dev, ücretsiz). Ağ ya da node yoksa atlanır.
+/// loadTasks: over the network (tarkov.dev, free). Skipped if there is no network or node.
 #[test]
 fn load_tasks_matches_js() {
     let out = std::env::temp_dir().join(format!("tc-data-tasks-{}", std::process::id()));
     let ok = Command::new("node")
         .arg(crate_dir().join("testdata").join("js_dump.js"))
-        .arg(&out) // önbellek klasörü kullanılmıyor
+        .arg(&out) // cache folder is not used
         .arg(&out)
         .arg("tasks")
         .status()
@@ -269,14 +269,14 @@ fn load_tasks_matches_js() {
         let r = rt.block_on(load_tasks(mode, "en"));
         let jp = out.join(format!("tasks-{mode}.json"));
         match r {
-            Err(e) => eprintln!("loadTasks({mode}) ağ hatası, atlanıyor: {e}"),
+            Err(e) => eprintln!("loadTasks({mode}) network error, skipping: {e}"),
             Ok(v) => {
                 assert!(v["tasks"].as_array().unwrap().len() > 100);
                 assert!(v["maps"].as_array().unwrap().len() > 5);
                 if ok && jp.is_file() {
                     let js = read(&jp);
                     if js["source"] != v["source"] {
-                        eprintln!("loadTasks({mode}): kaynaklar farklı ({} / {}), karşılaştırma atlanıyor", js["source"], v["source"]);
+                        eprintln!("loadTasks({mode}): sources differ ({} / {}), skipping the comparison", js["source"], v["source"]);
                         continue;
                     }
                     assert_same(&format!("loadTasks({mode})"), &v, &js);
@@ -316,7 +316,7 @@ fn small_cases() {
     assert_eq!(flea_fee(0.0, 100.0, 1.0, 0.05, 0.05), 0.0);
     assert!(flea_fee(10000.0, 20000.0, 1.0, 0.05, 0.05) > 0.0);
     assert_eq!(pen_tier(45.0, 4.0), 2);
-    // buildLayers: çıkış gereksinimleri
+    // buildLayers: extract requirements
     let raw = json!({
         "maps": { "data": { "maps": [{ "id": "m1", "normalizedName": "customs", "name": "Customs",
             "extracts": [{ "name": "Car Extract", "position": { "x": 1, "y": "2", "z": 3.5 },

@@ -1,14 +1,14 @@
 'use strict';
 /* global scEnsureIndex, scClassify, scIdx */
-// Envanter ekran görüntüsündeki tüm eşyaları bul ve tanı (kit kontrolü için).
-// 1) Tüm resimde ince gri-mavi ızgara çizgilerini bir kez işaretle (dikey/yatay), önek toplamlarıyla hızlı say.
-// 2) Hücre aralığıyla (S) dağıtılmış tohum noktalarından eşya kutularını bul (scanner.js'in tek nokta yöntemiyle aynı mantık).
-// 3) Boş hücreleri ve ekipman yuvası çerçevelerini at, kalan her kutuyu tarkov.dev resimleriyle karşılaştır (scClassify).
-// Resim sadece bellekte işlenir.
+// Find and recognise all items in an inventory screenshot (for the kit check).
+// 1) Mark the thin grey-blue grid lines once over the whole image (vertical/horizontal) and count quickly with prefix sums.
+// 2) Find item boxes from seed points spread at the cell spacing (S) (same logic as scanner.js's single-point method).
+// 3) Discard empty cells and equipment slot frames, then compare each remaining box with the tarkov.dev images (scClassify).
+// The image is only processed in memory.
 
 function ksLineMaps(rgba, w, h) {
   const L = new Uint8Array(w * h);
-  const G = new Uint8Array(w * h); // gri mi (renk farkı küçük)
+  const G = new Uint8Array(w * h); // is it grey (small colour difference)
   for (let i = 0, j = 0; j < L.length; i += 4, j++) {
     const r = rgba[i];
     const g = rgba[i + 1];
@@ -16,7 +16,7 @@ function ksLineMaps(rgba, w, h) {
     L[j] = (r * 77 + g * 150 + b * 29) >> 8;
     G[j] = Math.max(r, g, b) - Math.min(r, g, b) <= 26 ? 1 : 0;
   }
-  // vp: sütun boyunca önek (x, y) → dikey çizgi pikseli sayısı; hp: satır boyunca
+  // vp: prefix along the column (x, y) → number of vertical line pixels; hp: along the row
   const vp = new Uint32Array(w * (h + 1));
   const hp = new Uint32Array(h * (w + 1));
   for (let y = 0; y < h; y++)
@@ -34,7 +34,7 @@ function ksLineMaps(rgba, w, h) {
     }
   return { w, h, L, vp, hp };
 }
-// x sütununda [y0,y1] aralığının çizgi oranı
+// line ratio of the [y0,y1] range in column x
 function ksV(m, x, y0, y1) {
   y0 = Math.max(0, Math.round(y0));
   y1 = Math.min(m.h - 1, Math.round(y1));
@@ -97,7 +97,7 @@ function ksBounds(m, px, py, S) {
   for (const b of boxes) if (ksVerify(m, b.L, b.R, b.U, b.D)) return b;
   return null;
 }
-// Kutunun içi boş hücre mi? (düz koyu zemin, simge yok)
+// Is the inside of the box an empty cell? (plain dark background, no icon)
 function ksEmpty(m, b) {
   const k = Math.max(4, Math.round((b.R - b.L) * 0.12));
   let n = 0;
@@ -121,7 +121,7 @@ const ksOverlap = (a, b) => {
   return (x * y) / Math.min((a.R - a.L) * (a.D - a.U), (b.R - b.L) * (b.D - b.U));
 };
 
-// png: Uint8Array/ArrayBuffer. lay: kits:layout sonucu (S, stashX, quickY, headers, slotHits).
+// png: Uint8Array/ArrayBuffer. lay: result of kits:layout (S, stashX, quickY, headers, slotHits).
 // → { items: [{id, score, L,U,R,D,w,h}], slots: [{id,...}], counts: {id: n}, ms }
 async function kitAnalyzeImage(png, lay, onProgress) {
   const t0 = performance.now();
@@ -138,7 +138,7 @@ async function kitAnalyzeImage(png, lay, onProgress) {
   const xMax = lay?.stashX ?? W;
   const yMax = lay?.quickY ?? H;
   const headers = (lay?.headers || []).filter((h) => h.text !== 'pockets' && !h.text.startsWith('special'));
-  // 1) kutular
+  // 1) boxes
   const found = new Map();
   const step = Math.max(8, Math.round(S / 2));
   for (let y = Math.round(S * 0.5); y < yMax; y += step)
@@ -148,41 +148,41 @@ async function kitAnalyzeImage(png, lay, onProgress) {
       const key = `${Math.round(b.L / 3)}|${Math.round(b.U / 3)}|${Math.round(b.R / 3)}|${Math.round(b.D / 3)}`;
       if (!found.has(key)) found.set(key, b);
     }
-  // 2) boş hücreler ve yuva çerçeveleri (başlığın hemen altı) dışarı
+  // 2) exclude empty cells and slot frames (just below the header)
   const boxes = [];
   for (const b of found.values()) {
     const e = ksEmpty(m, b);
     if (e.empty) continue;
     const slot = headers.some((h) => h.y1 <= b.U + 4 && b.U - h.y1 < S * 0.6 && h.x0 < b.R && h.x1 > b.L);
     if (slot) continue;
-    const sp = lay?.specialRect; // özel yuvalar: simge küçültülmüş, yazıdan okunur
+    const sp = lay?.specialRect; // special slots: icon is shrunk, read from the text
     if (sp && b.L >= sp.x0 && b.R <= sp.x1 && b.U >= sp.y0 && b.D <= sp.y1) continue;
     boxes.push(b);
   }
-  // 3) tanı
+  // 3) recognise
   const items = [];
   let i = 0;
   for (const b of boxes) {
     onProgress?.(++i, boxes.length);
     const r = await scClassify(cv, b, S, false);
-    // emin olunmasa da en iyi tahmin ve alternatifler saklanır: kit karşılaştırması kitteki eşyayı tercih edebilir
+    // even when not sure, the best guess and alternatives are kept: the kit comparison may prefer the item in the kit
     if (r.id) items.push({ id: r.id, ok: !!r.ok, score: r.score, margin: r.margin, alts: (r.alts || []).slice(0, 4), L: b.L, U: b.U, R: b.R, D: b.D, w: b.w, h: b.h });
   }
-  // Üst üste binen kutular: puanı yüksek olan kalır (eşya resmindeki çizgiler sahte kutu yaratabilir)
+  // Overlapping boxes: the higher-scoring one stays (lines in an item image can create fake boxes)
   items.sort((a, b) => b.score - a.score);
   const kept = [];
   for (const it of items) if (!kept.some((k) => ksOverlap(k, it) > 0.3)) kept.push(it);
-  // Yuvalardaki eşyalar (kısa ad yazısıyla): bir ızgara kutusunun içinde kalan yazılar sayılmaz
+  // Items in slots (with short-name text): text lying inside a grid box is not counted
   const slots = (lay?.slotHits || []).filter((s) => !kept.some((k) => s.x0 >= k.L - 2 && s.x1 <= k.R + 2 && s.y0 >= k.U - 2 && s.y1 <= k.D + 2));
-  // Aynı kısa ad iki kez okunduysa (satır parçalanması) yakın olanları birleştir
+  // If the same short name was read twice (line splitting), merge the nearby ones
   const slotsU = [];
   const same = (a, b) => (a.ids || [a.id]).some((x) => (b.ids || [b.id]).includes(x));
   for (const s of slots) if (!slotsU.some((u) => same(u, s) && Math.abs(u.y0 - s.y0) < S * 0.6 && Math.abs(u.x0 - s.x0) < S * 3)) slotsU.push(s);
   return { W, H, S, boxes: boxes.length, items: kept, slots: slotsU, ms: Math.round(performance.now() - t0) };
 }
 
-// Bir görüntünün eşya sayıları. want: kitteki eşya kimlikleri (Set). Bir kutunun en iyi tahmini kitte değilse
-// ama kitteki bir eşya puanca çok yakınsa (≤0.06) kutu o eşya sayılır; kitte olmayan emin olunmayan tahminler sayılmaz.
+// Item counts of one image. want: item ids in the kit (Set). If a box's best guess is not in the kit
+// but an item in the kit is very close in score (≤0.06), the box counts as that item; uncertain guesses not in the kit are not counted.
 function kitCounts(res, want) {
   const counts = {};
   for (const it of res.items) {
@@ -200,7 +200,7 @@ function kitCounts(res, want) {
   return counts;
 }
 
-// Kit ile karşılaştır. found: {id: n} (birden çok görüntü: eşya başına en yüksek sayı)
+// Compare with the kit. found: {id: n} (multiple images: highest count per item)
 function kitCompare(kit, found) {
   const missing = [];
   const ok = [];

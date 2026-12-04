@@ -1,6 +1,6 @@
-//! Saf ayrıştırıcılar (src/parsers.js): dosya sistemine dokunmaz, sadece metin alır.
-//! Formatlar 2026-12-03 tarihinde gerçek dosyalardan doğrulandı (Tarkov 1.3.5.1).
-//! Çıktı, JS sürümüyle aynı biçimde `serde_json::Value` olaylarıdır.
+//! Pure parsers (src/parsers.js): they do not touch the file system, they only take text.
+//! Formats verified against real files on 2026-12-03 (Tarkov 1.3.5.1).
+//! Output is `serde_json::Value` events in the same format as the JS version.
 use crate::js::{self, num, DOT, WS};
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -9,21 +9,21 @@ use serde_json::{json, Map, Value};
 fn re(s: &str) -> Regex {
     Regex::new(s).expect("regex")
 }
-/// JS `/…/i` (Unicode olmayan) için: ASCII harfleri [aA] sınıfına çevirir.
+/// For JS `/…/i` (non-Unicode): converts ASCII letters to an [aA] class.
 fn ci(lit: &str) -> String {
     lit.chars()
         .map(|c| if c.is_ascii_alphabetic() { format!("[{}{}]", c.to_ascii_lowercase(), c.to_ascii_uppercase()) } else { c.to_string() })
         .collect()
 }
 
-// Örnek: "2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png"
-//         tarih[SS-DD]_x, y, z_qx, qy, qz, qw_<bilinmeyen> (n).png
+// Example: "2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png"
+//         date[HH-MM]_x, y, z_qx, qy, qz, qw_<unknown> (n).png
 const NUM: &str = r"(-?[0-9]+(?:\.[0-9]+)?)";
 static SCREENSHOT_RE: Lazy<Regex> = Lazy::new(|| {
     re(&format!(r"^([0-9]{{4}})-([0-9]{{2}})-([0-9]{{2}})\[([0-9]{{2}})-([0-9]{{2}})\]_{NUM}, {NUM}, {NUM}_{NUM}, {NUM}, {NUM}, {NUM}_"))
 });
 
-/// V8 Math.hypot (ölçekleme + Kahan toplamı), son basamağa kadar aynı sonuç için
+/// V8 Math.hypot (scaling + Kahan summation), for an identical result down to the last digit
 fn hypot(a: f64, b: f64) -> f64 {
     let (a, b) = (a.abs(), b.abs());
     if a.is_infinite() || b.is_infinite() {
@@ -55,7 +55,7 @@ pub fn parse_screenshot_name(file_name: &str) -> Option<Value> {
         return None;
     }
     let (x, y, z, qx, qy, qz, qw) = (n[0], n[1], n[2], n[3], n[4], n[5], n[6]);
-    // Unity: Y yukarı. İleri vektör = q * (0,0,1)
+    // Unity: Y is up. Forward vector = q * (0,0,1)
     let fx = 2.0 * (qx * qz + qw * qy);
     let fz = 1.0 - 2.0 * (qx * qx + qy * qy);
     let h = hypot(fx, fz);
@@ -66,12 +66,12 @@ pub fn parse_screenshot_name(file_name: &str) -> Option<Value> {
         "position": { "x": num(x), "y": num(y), "z": num(z) },
         "quaternion": { "x": num(qx), "y": num(qy), "z": num(qz), "w": num(qw) },
         "forward": { "x": num(fx / len), "z": num(fz / len) },
-        // Oyun dünyasında +Z'den +X'e doğru derece (0..360)
+        // Degrees from +Z toward +X in the game world (0..360)
         "yaw": num(((fx.atan2(fz) * 180.0) / std::f64::consts::PI + 360.0) % 360.0),
     }))
 }
 
-// Log satırı: "2026-12-03 18:35:52.140|1.3.5.1.48982|Info|application|mesaj"
+// Log line: "2026-12-03 18:35:52.140|1.3.5.1.48982|Info|application|message"
 static LINE_RE: Lazy<Regex> = Lazy::new(|| {
     re(&format!(
         r"^\x{{FEFF}}?([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}} [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}\.[0-9]{{3}})\|[^|]*\|[^|]*\|[^|]*\|({DOT}*)$"
@@ -84,7 +84,7 @@ fn line(l: &str) -> Option<(&str, &str)> {
 
 // application log: "scene preset path:maps/customs_preset.bundle rcid:bigmap.scenespreset.asset"
 static SCENE_RE: Lazy<Regex> = Lazy::new(|| re(&format!(r"scene preset path:(maps/([^{WS}]+?)\.bundle) rcid:([^{WS}.]+)")));
-// Raid başı/sonu: "GameStarted:…", "[Transit] Flag:None, RaidId:…, Count:0" / "[Transit] `<id>` Count:0", "GC mode switched to Enabled"
+// Raid start/end: "GameStarted:…", "[Transit] Flag:None, RaidId:…, Count:0" / "[Transit] `<id>` Count:0", "GC mode switched to Enabled"
 static GAME_STARTED_RE: Lazy<Regex> = Lazy::new(|| re(r"^GameStarted:"));
 static TRANSIT_RE: Lazy<Regex> = Lazy::new(|| {
     re(&format!(
@@ -105,7 +105,7 @@ static KV_SPLIT: Lazy<Regex> = Lazy::new(|| re(&format!(r",[{WS}]*")));
 static DC_RE: Lazy<Regex> = Lazy::new(|| re(r"^([a-zA-Z]{2})-([a-zA-Z]{3})"));
 static IP_RE: Lazy<Regex> = Lazy::new(|| re(r"^[0-9]{1,3}(\.[0-9]{1,3}){3}$"));
 
-/// "a: 1, b: 2" -> {a: "1", b: "2"} (sonraki aynı anahtar kazanır)
+/// "a: 1, b: 2" -> {a: "1", b: "2"} (the later identical key wins)
 fn kv(s: &str) -> Vec<(String, String)> {
     let mut o: Vec<(String, String)> = Vec::new();
     for part in KV_SPLIT.split(s) {
@@ -138,7 +138,7 @@ fn or_zero(x: f64) -> Value {
     }
 }
 
-/// parseApplicationLog(text): raid-map, raid-start, raid-end, matched, loaded, server, raid-transit olayları
+/// parseApplicationLog(text): raid-map, raid-start, raid-end, matched, loaded, server, raid-transit events
 pub fn parse_application_log(text: &str) -> Vec<Value> {
     let mut events = Vec::new();
     for l in js::split_lines(text) {
@@ -190,13 +190,13 @@ pub fn parse_application_log(text: &str) -> Vec<Value> {
     events
 }
 
-// network-connection log: "Connect (address: 212.102.48.246:17006)" ve
+// network-connection log: "Connect (address: 212.102.48.246:17006)" and
 // "Statistics (address: 212.102.48.246:17006, rtt: 81.125, lose: 0, sent: 257347, received: 130887)"
 static NET_CONNECT_RE: Lazy<Regex> = Lazy::new(|| re(r"^Connect \(address: ([0-9.]+):([0-9]+)\)"));
 static NET_STATS_RE: Lazy<Regex> =
     Lazy::new(|| re(r"^Statistics \(address: ([0-9.]+):([0-9]+), rtt: ([0-9.]+), lose: ([0-9]+), sent: ([0-9]+), received: ([0-9]+)\)"));
 
-/// parseNetworkLog(text): net-connect, net-stats olayları
+/// parseNetworkLog(text): net-connect, net-stats events
 pub fn parse_network_log(text: &str) -> Vec<Value> {
     let mut events = Vec::new();
     for l in js::split_lines(text) {
@@ -216,8 +216,8 @@ pub fn parse_network_log(text: &str) -> Vec<Value> {
     events
 }
 
-// push-notifications: başlık satırı + çok satırlı JSON gövdesi.
-// type 10 = görev başladı, 11 = başarısız, 12 = tamamlandı.
+// push-notifications: header line + multi-line JSON body.
+// type 10 = quest started, 11 = failed, 12 = completed.
 const FLEA_SOLD: &str = "5bdabfb886f7743e152e867e";
 const FLEA_EXPIRED: &str = "5bdabfe486f7743e1665df6e";
 fn currency(tpl: &str) -> Option<&'static str> {
@@ -234,7 +234,7 @@ fn is_num(v: Option<&Value>, n: f64) -> bool {
     v.and_then(Value::as_f64) == Some(n)
 }
 
-/// Bir bildirim gövdesi. Err = JS'te istisna (blok atlanır).
+/// A notification body. Err = exception in JS (the block is skipped).
 fn push_block(time: &str, json: &Value, events: &mut Vec<Value>) -> Result<(), ()> {
     let empty = Value::Object(Map::new());
     let msg = json.get("message").filter(|m| js::truthy(Some(m))).unwrap_or(&empty);
@@ -248,7 +248,7 @@ fn push_block(time: &str, json: &Value, events: &mut Vec<Value>) -> Result<(), (
         let items: &[Value] = match data {
             None => &[],
             Some(Value::Array(a)) => a,
-            Some(Value::String(_)) => &[], // karakterler üzerinde döner; hiçbiri para değil
+            Some(Value::String(_)) => &[], // iterates over characters; none of them is money
             Some(_) => return Err(()),     // TypeError: not iterable
         };
         for it in items {
@@ -277,7 +277,7 @@ fn push_block(time: &str, json: &Value, events: &mut Vec<Value>) -> Result<(), (
             "pay": pay.into_iter().map(|(k, v)| (k.to_string(), num(v))).collect::<Map<_, _>>(),
         }));
     } else if is_num(mtype, 8.0) {
-        // Sigorta dönüşü (eşyalar ekli)
+        // Insurance return (items attached)
         let mut ev = Map::new();
         ev.insert("kind".into(), "insurance".into());
         ev.insert("time".into(), time.into());
@@ -320,7 +320,7 @@ fn push_block(time: &str, json: &Value, events: &mut Vec<Value>) -> Result<(), (
     Ok(())
 }
 
-/// parsePushLog(text): quest, flea-sold, flea-expired, insurance olayları
+/// parsePushLog(text): quest, flea-sold, flea-expired, insurance events
 pub fn parse_push_log(text: &str) -> Vec<Value> {
     struct Cur<'a> {
         time: &'a str,
@@ -354,11 +354,11 @@ pub fn parse_push_log(text: &str) -> Vec<Value> {
 }
 
 // backend log: "…|backend|---> Request HTTPS, id [2]: URL: https://gw-pvp-season.escapefromtarkov.com/client/game/start."
-// game/start isteğinin sunucusu oyun modunu verir (oturum içinde mod değişebilir).
+// The server of the game/start request gives the game mode (the mode can change within a session).
 static GAME_START_RE: Lazy<Regex> =
     Lazy::new(|| re(&format!(r"Request HTTPS{DOT}*URL: https://(gw-[a-z0-9-]+)\.escapefromtarkov\.com/client/game/start")));
 
-/// parseBackendLog(text): {kind:'mode', time, mode, host} olayları
+/// parseBackendLog(text): {kind:'mode', time, mode, host} events
 pub fn parse_backend_log(text: &str) -> Vec<Value> {
     let mut events = Vec::new();
     for l in js::split_lines(text) {
@@ -378,7 +378,7 @@ pub fn parse_backend_log(text: &str) -> Vec<Value> {
     events
 }
 
-/// Log nameId -> tarkov.dev normalizedName (API'den nameId gelmezse yedek tablo)
+/// Log nameId -> tarkov.dev normalizedName (fallback table when the API does not provide nameId)
 pub const NAMEID_FALLBACK: [(&str, &str); 19] = [
     ("bigmap", "customs"),
     ("factory4_day", "factory"),
@@ -400,7 +400,7 @@ pub const NAMEID_FALLBACK: [(&str, &str); 19] = [
     ("laboratory_event", "infected-lab"),
     ("factory_event", "infected-factory"),
 ];
-/// `NAMEID_FALLBACK[key]` (anahtar zaten küçük harf olmalı)
+/// `NAMEID_FALLBACK[key]` (the key must already be lowercase)
 pub fn nameid_fallback(key: &str) -> Option<&'static str> {
     NAMEID_FALLBACK.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
 }

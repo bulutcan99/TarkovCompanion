@@ -1,5 +1,5 @@
-//! Geliştirme aracı: ocr:questShots mantığını resimler üzerinde çalıştırır.
-//! cargo run -p tc-vision --example questdump -- <cands.json: {tasks:[{key,names}]}> <resim>...
+//! Dev tool: runs the ocr:questShots logic on images.
+//! cargo run -p tc-vision --example questdump -- <cands.json: {tasks:[{key,names}]}> <image>...
 use std::path::PathBuf;
 use tc_vision::{quest_shots, Candidate};
 

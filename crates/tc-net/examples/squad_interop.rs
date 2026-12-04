@@ -1,4 +1,4 @@
-//! Eski Electron sürümüyle birlikte çalışma denemesi:
+//! Interoperability test with the old Electron version:
 //!   cargo run -p tc-net --example squad_interop -- host 18800
 //!   cargo run -p tc-net --example squad_interop -- join TYS1-127.0.0.1-18800-<token>
 use serde_json::json;

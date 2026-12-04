@@ -1,9 +1,9 @@
 'use strict';
 /* global tq, state, $, esc, toast, modal, MODE_TR, prerequisiteChanges, renderAll, openSettings, IS_MAIN, fold, T, LOCALE */
-// İlk açılış sihirbazı: 1) klasörler ve mod, 2) seviye, 3) devam eden görevler (önceki zincir otomatik tamamlanır).
+// First-run wizard: 1) folders and mode, 2) level, 3) quests in progress (earlier chain is completed automatically).
 
 async function runWizard() {
-  // 1. adım: klasörler
+  // Step 1: folders
   for (;;) {
     const s = await tq.getSettings();
     const ok = (i) => `<span class="${i.ok ? 'ok' : 'bad'}">${i.ok ? '✓' : '✗'}</span> ${esc(i.text)}`;
@@ -32,7 +32,7 @@ async function runWizard() {
     break;
   }
 
-  // 2. adım: seviye
+  // Step 2: level
   const c2 = await modal(
     T('Kurulum 2/3: seviyen'),
     `<div class="wz-steps"><i class="on"></i><i class="on"></i><i></i></div>
@@ -47,7 +47,7 @@ async function runWizard() {
   if (Number.isInteger(lv) && lv >= 1 && lv <= 100) state.progress = await tq.setMeta({ level: lv });
   if (c2 !== 'next') return renderAll();
 
-  // 3. adım: devam eden görevler
+  // Step 3: quests in progress
   const picked = new Set(Object.entries(state.progress.quests).filter(([, v]) => v.status === 'started').map(([k]) => k));
   const p3 = modal(
     T('Kurulum 3/3: devam eden görevlerin'),
@@ -89,7 +89,7 @@ async function runWizard() {
       if ($('wzOcrMsg') && p.done < p.total) $('wzOcrMsg').textContent = T('Okunuyor… {i}/{n}', { i: p.done + 1, n: p.total });
     });
     try {
-      // son 30 dakikada alınan görüntüler (ya da seçilenler)
+      // screenshots taken in the last 30 minutes (or the selected ones)
       const r = await tq.questShots({ since: Date.now() - 30 * 60e3, pick });
       if (!$('wzOcrMsg')) return;
       if (!r.files) {

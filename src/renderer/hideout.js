@@ -1,6 +1,6 @@
 'use strict';
 /* global tq, state, $, esc, toast, page, IS_MAIN */
-// Hideout sayfası: İnşa (istasyon seviyen, sonraki seviye gereksinimleri, alışveriş listesi) ve Üretim (kâr, saatlik kâr, zamanlayıcı).
+// Hideout page: Build (your station levels, next-level requirements, shopping list) and Production (profit, hourly profit, timers).
 
 const hs = {
   data: null,
@@ -11,7 +11,7 @@ const hs = {
   sort: localStorage.getItem('craftSort') || 'hour',
 };
 
-// tarkov.dev bit pazarı ücreti formülü (Intelligence Center / Hideout Management indirimleri hariç, yaklaşık)
+// tarkov.dev flea market fee formula (approximate; excludes Intelligence Center / Hideout Management discounts)
 function fleaFeeUnit(basePrice, price, f) {
   if (!basePrice || !price) return 0;
   let p0 = Math.log10(basePrice / price);
@@ -48,7 +48,7 @@ const myLevels = () => state.progress.hideout || {};
 const lvlOf = (id) => myLevels()[id] ?? 0;
 const fleaUsable = () => hs.flea && !(state.progress.level && hs.data && state.progress.level < hs.data.flea.minPlayerLevel);
 
-// Satın alma maliyeti (en ucuz: bit pazarı veya tüccar)
+// Purchase cost (cheapest: flea market or trader)
 function itemCost(id) {
   const it = hs.data.items[id];
   if (!it) return null;
@@ -58,7 +58,7 @@ function itemCost(id) {
   if (it.buy) opts.push(it.buy.price);
   return opts.length ? Math.min(...opts) : null;
 }
-// Satış değeri (en iyi: bit pazarı ücret düşülmüş, veya tüccar)
+// Sell value (best: flea market with fees deducted, or trader)
 function itemValue(id) {
   const it = hs.data.items[id];
   if (!it) return { value: null, how: '' };
@@ -101,7 +101,7 @@ function renderHideout() {
   else renderCrafts();
 }
 
-// ---------- İnşa ----------
+// ---------- Build ----------
 function renderBuild() {
   const d = hs.data;
   const tl = state.progress.traderLevels || {};
@@ -148,7 +148,7 @@ function renderBuild() {
         ${body}</div>`;
     });
   const shop = [...shopping].sort((a, b) => !!CASH[b[0]] - !!CASH[a[0]] || b[1].fir - a[1].fir || b[1].count - a[1].count);
-  const roubles = 0; // nakit artık listenin başında
+  const roubles = 0; // cash is now at the top of the list
   const noLevels = !Object.keys(myLevels()).length;
   $('hideoutBody').innerHTML =
     (noLevels ? `<div class="card setup">${T('Önce her istasyonun yanındaki listeden <b>şu anki seviyeni</b> seç (bir kerelik). Sonra sadece bir sonraki seviyenin gereksinimleri görünür.')}</div>` : '') +
@@ -158,8 +158,8 @@ function renderBuild() {
     <div class="station-grid">${cards.join('')}</div>`;
 }
 
-// ---------- Bitcoin farm hesaplayıcı ----------
-// tarkov.dev'in kullandığı yaklaşım: süre = temel süre / (1 + (GPU - 1) × 0.041225). Hideout Management ve elektrik kesintisi hariç.
+// ---------- Bitcoin farm calculator ----------
+// Approach used by tarkov.dev: time = base time / (1 + (GPU - 1) × 0.041225). Excludes Hideout Management and power outages.
 const BTC = '59faff1d86f7746c51718c9c';
 const GPU = '57347ca924597744596b4e71';
 const GPU_BOOST = 0.041225;
@@ -169,7 +169,7 @@ function btcCard() {
   const craft = d.crafts.find((c) => c.product.item === BTC);
   if (!farm || !craft) return '';
   const cur = lvlOf(farm.id);
-  // GPU yuvası: seviyelerdeki "ek yuva" bonuslarının toplamı (Sv1 10, Sv2 25, Sv3 50)
+  // GPU slots: sum of the "extra slot" bonuses across levels (Lv1 10, Lv2 25, Lv3 50)
   const slotsAt = (lv) => farm.levels.filter((l) => l.level <= lv).reduce((s, l) => s + (l.bonuses || []).filter((b) => b.type === 'AdditionalSlots').reduce((a, b) => a + (parseInt(b.text.split('+').pop(), 10) || 0), 0), 0);
   const maxSlots = slotsAt(cur || 3) || 50;
   const n = Math.max(1, Math.min(maxSlots, parseInt(localStorage.getItem('btcGpus') || '1', 10) || 1));
@@ -192,12 +192,12 @@ function btcCard() {
     <p class="muted small">${T('Yaklaşık: Hideout Management becerisi ve elektrik (jeneratör yakıtı) süreyi değiştirir. Bitcoin farm en fazla 3 BTC biriktirir; dolunca toplamazsan üretim durur.')}</p></details>`;
 }
 
-// ---------- Üretim ----------
+// ---------- Production ----------
 function craftCalc(c) {
   let cost = 0;
   let missing = false;
   for (const r of c.inputs) {
-    if (r.tool) continue; // alet: geri gelir
+    if (r.tool) continue; // tool: it comes back
     const p = itemCost(r.item);
     if (p == null) missing = true;
     else cost += p * r.count;
@@ -242,7 +242,7 @@ function renderCrafts() {
       .join('')}</tbody></table>`;
 }
 
-// ---------- zamanlayıcılar ----------
+// ---------- timers ----------
 function renderTimers() {
   const list = (state.progress.timers || []).slice().sort((a, b) => a.endsAt - b.endsAt);
   $('timerBar').innerHTML =
@@ -315,7 +315,7 @@ function wireHideout() {
 }
 wireHideout();
 
-// Elle zamanlayıcı: Scav Case gibi süresi oyunda görünen ama verisi olmayan işler için
+// Manual timer: for jobs like Scav Case whose duration is visible in-game but which have no data
 async function addCustomTimer() {
   const body = `<div class="field"><label>${T('Ne için?')}</label>
       <select id="ctName"><option>Scav Case</option><option>${T('Su toplayıcı')}</option><option>Bitcoin farm</option><option>${T('Kültür / diğer')}</option></select></div>

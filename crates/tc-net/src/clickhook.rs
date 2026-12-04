@@ -1,12 +1,12 @@
-//! Shift+Click ile eşya tanıma — RatScanner (açık kaynak) ile aynı yöntem: Windows'un düşük seviye fare kancası
-//! (WH_MOUSE_LL). Eskiden ayrı bir C# programıydı (src/native/TarkovYardimciFare.cs); artık bu süreç içinde,
-//! kendi iş parçacığında çalışır.
+//! Shift+Click item recognition — same method as RatScanner (open source): a Windows low-level mouse hook
+//! (WH_MOUSE_LL). It used to be a separate C# program (src/native/TarkovYardimciFare.cs); it now runs inside this process,
+//! on its own thread.
 //!
-//! SADECE DİNLER: tıklamayı engellemez ya da değiştirmez (her olay CallNextHookEx ile aynen iletilir),
-//! hiçbir girdi göndermez, oyun işlemini AÇMAZ, belleğini okumaz. Oyunu öndeki pencerenin işlem kimliğini
-//! işlem listesindeki (Toolhelp anlık görüntüsü, tutamaç açılmaz) "EscapeFromTarkov.exe" ile karşılaştırarak,
-//! ya da pencere sınıfı/başlığından (UnityWndClass + "EscapeFromTarkov") tanır.
-//! Başka programların gönderdiği sahte (enjekte) tıklamaları yok sayar.
+//! LISTEN ONLY: it never blocks or alters a click (every event is passed on unchanged via CallNextHookEx),
+//! sends no input, does NOT open the game process, and does not read its memory. It recognises the game by comparing the process id
+//! of the foreground window against "EscapeFromTarkov.exe" in the process list (Toolhelp snapshot, no handle is opened),
+//! or by window class/title (UnityWndClass + "EscapeFromTarkov").
+//! Fake (injected) clicks sent by other programs are ignored.
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,8 +50,8 @@ pub struct ClickHook {
     sh: Arc<Shared>,
 }
 
-/// clickhook.js `createClickHook({ isEnabled, onShiftClick })`. `on_shift_click` kancanın değil,
-/// ayrı bir iş parçacığında çağrılır; 700 ms içinde tekrarlanan tıklamalar yok sayılır.
+/// clickhook.js `createClickHook({ isEnabled, onShiftClick })`. `on_shift_click` is not called on the hook's thread but on
+/// a separate thread; repeated clicks within 700 ms are ignored.
 pub fn create_click_hook(
     is_enabled: impl Fn() -> bool + Send + Sync + 'static,
     on_shift_click: impl Fn() + Send + Sync + 'static,
@@ -68,11 +68,11 @@ pub fn create_click_hook(
 }
 
 impl ClickHook {
-    /// Deneme için: oyun önde olmasa da her Shift+Click'i bildir (C#'taki `--any`).
+    /// For testing: report every Shift+Click even when the game is not in front (`--any` in the C# version).
     pub fn set_any_window(&self, any: bool) {
         self.sh.any_window.store(any, Ordering::Relaxed);
     }
-    /// Kancayı kurar (kurulana ya da hata olana kadar en çok ~3 sn bekler). Çalışıyorsa sadece durumu döner.
+    /// Installs the hook (waits at most ~3 s for it to be installed or to fail). If already running, only returns the state.
     pub fn start(&self) -> Value {
         {
             let mut st = self.sh.st.lock();
@@ -113,7 +113,7 @@ impl ClickHook {
         }
         self.state()
     }
-    /// Kancayı kaldırır ve iş parçacığını bitirir.
+    /// Removes the hook and ends the thread.
     pub fn stop(&self) {
         let (tid, th) = {
             let mut st = self.sh.st.lock();
@@ -128,7 +128,7 @@ impl ClickHook {
             let _ = h.join();
         }
     }
-    /// `{running, starting, error, method}` (method: "native" ya da null)
+    /// `{running, starting, error, method}` (method: "native" or null)
     pub fn state(&self) -> Value {
         let st = self.sh.st.lock();
         json!({ "running": st.running, "starting": st.starting, "error": st.error, "method": if st.running { Value::from("native") } else { Value::Null } })
@@ -162,7 +162,7 @@ mod imp {
     };
 
     thread_local! {
-        // Kanca yordamı kuran iş parçacığında çalışır; olayı denetçi iş parçacığına iletir.
+        // The hook procedure runs on the thread that installed it; it forwards the event to the supervisor thread.
         static EVENTS: RefCell<Option<SyncSender<()>>> = const { RefCell::new(None) };
     }
 
@@ -171,7 +171,7 @@ mod imp {
     }
 
     unsafe extern "system" fn hook_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-        // Shift basılı, Ctrl/Alt değil; enjekte edilmiş tıklama değil. Sadece bilgi alınır.
+        // Shift held, not Ctrl/Alt; not an injected click. Only reads information.
         if code >= 0 && w.0 as u32 == WM_LBUTTONDOWN && down(VK_SHIFT.0) && !down(VK_CONTROL.0) && !down(VK_MENU.0) {
             let ms = &*(l.0 as *const MSLLHOOKSTRUCT);
             if ms.flags & LLMHF_INJECTED == 0 {
@@ -182,7 +182,7 @@ mod imp {
                 });
             }
         }
-        // Olay her zaman aynen iletilir (asla yutulmaz)
+        // The event is always passed on unchanged (never swallowed)
         CallNextHookEx(None, code, w, l)
     }
 
@@ -190,7 +190,7 @@ mod imp {
         String::from_utf16_lossy(&b[..n.max(0) as usize])
     }
 
-    /// Öndeki pencere Tarkov'un mu? (RatScanner'daki IsTarkovForeground mantığı; oyun işlemi açılmaz)
+    /// Is the foreground window Tarkov's? (IsTarkovForeground logic from RatScanner; the game process is not opened)
     pub(super) fn tarkov_foreground() -> bool {
         unsafe {
             let fg: HWND = GetForegroundWindow();
@@ -212,7 +212,7 @@ mod imp {
         }
     }
 
-    /// İşlem listesinde (anlık görüntü) pid'in exe adı. İşleme tutamaç açılmaz.
+    /// Exe name of the pid in the process list (snapshot). No handle is opened on the process.
     fn process_name_is(pid: u32, exe_lower: &str) -> bool {
         unsafe {
             let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false };
@@ -233,7 +233,7 @@ mod imp {
     }
 
     pub(super) fn run(sh: Arc<Shared>, ready: Sender<Result<u32, String>>) {
-        // Denetçi: pencere kontrolü kancayı bekletmesin diye ayrı iş parçacığında
+        // Supervisor: a separate thread so the window check does not hold up the hook
         let (tx, rx) = std::sync::mpsc::sync_channel::<()>(16);
         let sh2 = sh.clone();
         let checker = std::thread::Builder::new().name("tc-clickhook-check".into()).spawn(move || {
@@ -251,7 +251,7 @@ mod imp {
         unsafe {
             let tid = GetCurrentThreadId();
             let mut msg = MSG::default();
-            // PostThreadMessage'ın çalışması için ileti kuyruğunu oluştur
+            // Create the message queue so that PostThreadMessage works
             let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
             let hmod = GetModuleHandleW(PCWSTR::null()).ok();
             let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(hook_proc), hmod.map(|h| h.into()), 0);
@@ -269,7 +269,7 @@ mod imp {
             while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
             let _ = UnhookWindowsHookEx(hook);
         }
-        EVENTS.with(|e| *e.borrow_mut() = None); // denetçi biter
+        EVENTS.with(|e| *e.borrow_mut() = None); // the supervisor ends
         let mut st = sh.st.lock();
         st.running = false;
     }
@@ -310,7 +310,7 @@ mod tests {
         h.sh.handle();
         h.sh.handle();
         assert_eq!(n.load(Ordering::SeqCst), 1);
-        let off = create_click_hook(|| false, || panic!("kapalıyken çağrılmamalı"));
+        let off = create_click_hook(|| false, || panic!("must not be called while disabled"));
         off.sh.handle();
     }
 
@@ -320,13 +320,13 @@ mod tests {
         let h = create_click_hook(|| true, || {});
         let st = h.start();
         assert_eq!(st["running"], true, "{st}");
-        assert_eq!(h.start()["running"], true); // ikinci başlatma: aynı kanca
-        let _ = imp::tarkov_foreground(); // çökmeden çalışmalı
+        assert_eq!(h.start()["running"], true); // second start: same hook
+        let _ = imp::tarkov_foreground(); // must run without crashing
         h.stop();
         let st = h.state();
         assert_eq!(st["running"], false);
         assert_eq!(st["starting"], false);
-        // yeniden kurulabilir
+        // can be reinstalled
         assert_eq!(h.start()["running"], true);
         h.stop();
     }

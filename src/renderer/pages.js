@@ -1,6 +1,6 @@
 'use strict';
 /* global tq, state, $, esc, toast, map, questStatus, STATUS_TR, renderQuests, IS_MAIN */
-// Ana penceredeki sayfalar: Görev ağacı (önerilen görevlerle) ve Tüccarlar.
+// Pages in the main window: Quest tree (with recommended quests) and Traders.
 
 const page = { current: 'map', treeTrader: localStorage.getItem('treeTrader') || 'prapor', traders: null, tradersLoading: null };
 
@@ -18,7 +18,7 @@ function showPage(name) {
   if (name === 'kits') renderKits(); // kitsui.js
 }
 
-// Görev listesi/ilerleme değişince açık sayfayı tazele (app.js renderQuests çağırır)
+// Refresh the open page when the quest list/progress changes (app.js renderQuests calls this)
 function onQuestsChanged() {
   if (page.current === 'tree') renderTree();
   else if (page.current === 'traders') renderTraders();
@@ -27,7 +27,7 @@ function onQuestsChanged() {
   else if (page.current === 'items') renderItems();
 }
 
-// ---------- görev grafiği ----------
+// ---------- quest graph ----------
 const graph = { tasks: null, depth: new Map(), children: new Map(), unlocks: new Map() };
 function buildGraph() {
   if (graph.tasks === state.tasks) return graph;
@@ -43,7 +43,7 @@ function buildGraph() {
       graph.children.get(pid).push(t.id);
     }
   }
-  // derinlik = en uzun ön koşul zinciri (döngüye karşı korumalı)
+  // depth = longest prerequisite chain (guarded against cycles)
   const visiting = new Set();
   const depth = (id) => {
     if (graph.depth.has(id)) return graph.depth.get(id);
@@ -55,7 +55,7 @@ function buildGraph() {
     graph.depth.set(id, d);
     return d;
   };
-  // bu görev bitince dolaylı olarak açılacak görev sayısı
+  // number of quests indirectly unlocked when this quest is finished
   const unlocks = (id) => {
     if (graph.unlocks.has(id)) return graph.unlocks.get(id);
     const seen = new Set();
@@ -76,8 +76,8 @@ function buildGraph() {
   return graph;
 }
 
-// ---------- önerilen görevler ----------
-// Puan: açtığı görev sayısı + Kappa için gerekliyse +5 + aktif görevlerinle aynı haritadaysa +3
+// ---------- recommended quests ----------
+// Score: number of quests it unlocks + 5 if needed for Kappa + 3 if on the same map as your active quests
 function suggestions(limit = 6) {
   buildGraph();
   const activeMaps = new Set();
@@ -109,7 +109,7 @@ function questMaps(t) {
   return [...s];
 }
 
-// Görevi soldaki listede aç (orada Aktif yap / Tamamlandı düğmeleri var)
+// Open the quest in the left list (the Active / Completed buttons are there)
 function revealQuest(id) {
   const t = state.taskById.get(id);
   if (!t) return;
@@ -122,7 +122,7 @@ function revealQuest(id) {
   document.querySelector(`#questList .quest[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
-// ---------- görev ağacı ----------
+// ---------- quest tree ----------
 const CARD_W = 210, CARD_H = 52, GAP_X = 56, GAP_Y = 10, PAD = 16;
 
 function renderTree() {
@@ -131,7 +131,7 @@ function renderTree() {
     return;
   }
   buildGraph();
-  // tüccar seçimi
+  // trader selection
   const traders = new Map();
   for (const t of state.tasks) {
     const k = t.trader?.normalizedName || '?';
@@ -146,7 +146,7 @@ function renderTree() {
     .map(([k, c]) => `<button data-trader="${esc(k)}" class="${k === page.treeTrader ? 'active' : ''}">${esc(c.name)} <span class="n">${c.done}/${c.total}</span></button>`)
     .join('');
 
-  // önerilenler
+  // recommended
   const sug = suggestions();
   $('suggest').innerHTML = sug.length
     ? `<b>${T('Sıradaki önerilen görevler')}</b> <span class="muted">${T('(alınabilir olanlar; en çok görev açan, Kappa için gereken, aktif görevlerinle aynı haritada olan önce)')}</span>
@@ -155,7 +155,7 @@ function renderTree() {
          .join('')}</div>`
     : `<span class="muted">${T('Şu an alınabilir görev yok (veya seviyeni girmedin).')}</span>`;
 
-  // düğümler
+  // nodes
   const kappa = $('treeKappa').checked;
   const q = lc($('treeSearch').value.trim());
   const nodes = state.tasks.filter((t) => (t.trader?.normalizedName || '?') === page.treeTrader && (!kappa || t.kappaRequired));
@@ -164,7 +164,7 @@ function renderTree() {
   const colOf = new Map(depths.map((d, i) => [d, i]));
   const cols = depths.map(() => []);
   for (const t of nodes) cols[colOf.get(graph.depth.get(t.id))].push(t);
-  // sıralama: ilk sütun seviyeye göre, sonrakiler ebeveynlerin ortalama satırına göre (çizgiler az kesişsin)
+  // ordering: first column by level, the rest by the average row of their parents (so lines cross less)
   const row = new Map();
   cols.forEach((col, ci) => {
     const key = (t) => {
@@ -172,7 +172,7 @@ function renderTree() {
       return ci === 0 || !ps.length ? 1e6 + (t.minPlayerLevel || 0) : ps.reduce((s, id) => s + row.get(id), 0) / ps.length;
     };
     col.sort((a, b) => key(a) - key(b) || (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0));
-    // satırları sırayla ver ama ebeveyninin satırından yukarı çıkma
+    // assign rows in order but don't go above the parent's row
     let next = 0;
     for (const t of col) {
       const k = key(t);
@@ -185,7 +185,7 @@ function renderTree() {
   const width = PAD * 2 + cols.length * (CARD_W + GAP_X);
   const height = PAD * 2 + (Math.max(0, ...row.values()) + 1) * (CARD_H + GAP_Y);
 
-  // çizgiler
+  // lines
   let paths = '';
   for (const t of nodes) {
     const b = posOf(t.id);
@@ -218,7 +218,7 @@ function renderTree() {
   if (q) document.querySelector('#treeCanvas .node.hit')?.scrollIntoView({ block: 'center', inline: 'center' });
 }
 
-// ---------- tüccarlar ----------
+// ---------- traders ----------
 async function loadTraders(force) {
   if (page.tradersLoading) return page.tradersLoading;
   page.tradersLoading = tq
@@ -271,10 +271,10 @@ async function renderTraders() {
     .filter((t) => t.levels.length || questCount(t.normalizedName).total)
     .map((t) => {
       const ll = mine[t.normalizedName] ?? null;
-      const base = ll ?? t.levels[0]?.level ?? 1; // Fence 0'dan başlar
+      const base = ll ?? t.levels[0]?.level ?? 1; // Fence starts from 0
       const next = t.levels.find((l) => l.level > base);
       const qc = questCount(t.normalizedName);
-      const multi = t.levels.length > 1; // Lightkeeper, BTR gibi tek seviyeli tüccarlar
+      const multi = t.levels.length > 1; // single-level traders like Lightkeeper, BTR
       const req = !multi
         ? ''
         : next
@@ -301,7 +301,7 @@ async function renderTraders() {
     .join('');
 }
 
-// Saniyede bir geri sayım; sıfırlanınca bildirim ve veri tazeleme
+// Countdown every second; notification and data refresh when it hits zero
 const notified = new Set();
 setInterval(() => {
   if (!IS_MAIN || !page.traders) return;
@@ -322,7 +322,7 @@ setInterval(() => {
     }
   }
   if (page.current === 'traders') for (const el of document.querySelectorAll('[data-reset]')) el.textContent = fmtLeft(+el.dataset.reset - now);
-  // süresi geçen varsa yeni zamanı al (en fazla 5 dakikada bir; tarkov.dev de geç güncelleyebiliyor)
+  // if any has expired, fetch the new time (at most once per 5 minutes; tarkov.dev can also update late)
   if (refetch && now - (page.lastTraderFetch || 0) > 300000) loadTraders(true).then(() => page.current === 'traders' && renderTraders());
 }, 1000);
 
@@ -366,6 +366,6 @@ function wirePages() {
     localStorage.setItem('treeTrader', k);
     showPage('tree');
   };
-  loadTraders(false).then(() => typeof renderQuests === 'function' && state.tasks.length && renderQuests()); // bildirimler + görev listesinde tüccar resimleri
+  loadTraders(false).then(() => typeof renderQuests === 'function' && state.tasks.length && renderQuests()); // notifications + trader images in the quest list
 }
 wirePages();

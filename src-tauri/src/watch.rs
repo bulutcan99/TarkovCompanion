@@ -1,5 +1,5 @@
-//! Ekran görüntüsü ve log izleyicileri (main.js "ekran görüntüsü izleyici", "log izleyici", "raid geçmişi").
-//! Oyunun dosyaları yalnızca SALT OKUNUR açılır; kaldığı yerden okunur.
+//! Screenshot and log watchers (the "screenshot watcher", "log watcher" and "raid history" sections of main.js).
+//! The game's files are opened READ-ONLY only; reading resumes where it left off.
 use crate::emit;
 use crate::state::{self, ST};
 use once_cell::sync::Lazy;
@@ -18,11 +18,11 @@ use tc_logs::{
 
 #[derive(Default)]
 struct W {
-    // ekran görüntüleri
-    last_screens: Vec<Value>, // en yeni başta, en çok 50
+    // screenshots
+    last_screens: Vec<Value>, // newest first, at most 50
     shots_ok: bool,
     seen: HashSet<String>,
-    // loglar
+    // logs
     offsets: HashMap<PathBuf, u64>,
     last_raid: Option<Value>,
     log_status: (Option<String>, bool),
@@ -47,7 +47,7 @@ pub fn is_position_shot(name: &str) -> bool {
     parse_screenshot_name(name).is_some()
 }
 
-/// İlk log taraması bitmeden mod bilinmez: moda bağlı istekler bunu bekler
+/// The mode is unknown until the first log scan finishes: mode-dependent requests wait for it
 pub async fn initial_scan_done() {
     let mut rx = INITIAL.subscribe();
     let _ = tokio::time::timeout(Duration::from_secs(60), rx.wait_for(|done| *done)).await;
@@ -81,7 +81,7 @@ pub fn restart() {
         scan_screenshots(true);
         scan_logs(true).await;
         let _ = INITIAL.send(true);
-        // raid zamanlayıcısı harita sürelerini bilsin (arka planda, önbellekten)
+        // so the raid timer knows map durations (in the background, from cache)
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(Duration::from_secs(3)).await;
             crate::services::prefetch_intel().await;
@@ -93,7 +93,7 @@ pub fn restart() {
             if GEN.load(Ordering::SeqCst) != gen {
                 break;
             }
-            // ekran görüntüleri: saniyede bir (fs olayı yerine hafif yoklama), loglar: 2 sn'de bir
+            // screenshots: once per second (light polling instead of fs events), logs: every 2 s
             scan_screenshots(false);
             if tick.is_multiple_of(2) {
                 scan_logs(false).await;
@@ -102,7 +102,7 @@ pub fn restart() {
     });
 }
 
-// ---------- ekran görüntüleri (yalnızca ADLARI; menü görüntüleri kit kontrolüne) ----------
+// ---------- screenshots (NAMES only; menu screenshots go to the kit check) ----------
 fn scan_screenshots(initial: bool) {
     let dir = state::shots_dir();
     let names: Vec<String> = match std::fs::read_dir(&dir) {
@@ -128,7 +128,7 @@ fn scan_screenshots(initial: bool) {
                 }
                 None => {
                     if !initial && crate::services::is_menu_shot(&name) {
-                        menu.push(name); // menüde alındı: kit kontrolü
+                        menu.push(name); // taken in the menu: kit check
                     }
                 }
             }
@@ -157,12 +157,12 @@ fn scan_screenshots(initial: bool) {
         for f in fresh {
             emit("position", f, None);
         }
-        crate::services::squad_update(); // ekip açıksa yeni konumu paylaş
+        crate::services::squad_update(); // if squad is on, share the new position
     }
 }
 
-// ---------- loglar ----------
-/// Dosyanın yeni kısmını oku (tam satırlar); salt okunur
+// ---------- logs ----------
+/// Read the new part of the file (whole lines); read-only
 fn read_new(file: &Path) -> String {
     let start = WS.lock().offsets.get(file).copied().unwrap_or(0);
     let Ok(mut fh) = std::fs::OpenOptions::new().read(true).open(file) else { return String::new() };
@@ -175,7 +175,7 @@ fn read_new(file: &Path) -> String {
     if fh.seek(SeekFrom::Start(start)).is_err() || fh.take(size - start).read_to_end(&mut buf).is_err() {
         return String::new();
     }
-    // son satır yarım olabilir
+    // the last line may be incomplete
     let Some(last_nl) = buf.iter().rposition(|&b| b == b'\n') else { return String::new() };
     WS.lock().offsets.insert(file.to_path_buf(), start + last_nl as u64 + 1);
     String::from_utf8_lossy(&buf[..=last_nl]).into_owned()
@@ -185,7 +185,7 @@ fn mode_at(time: &str) -> Option<String> {
     ST.lock().mode_at(time)
 }
 
-/// Görev olayı ilerlemeye işlenir (elle yapılan daha yeni değişiklik ezilmez)
+/// Quest event is applied to progress (a newer manual change is not overwritten)
 fn apply_quest_event(ev: &Value, live: bool) -> bool {
     let time = ev.s("time").unwrap_or("");
     let quest = ev.s("questId").unwrap_or("").to_string();
@@ -200,7 +200,7 @@ fn apply_quest_event(ev: &Value, live: bool) -> bool {
     let m = st.mode_data(&mode);
     if let Some(r) = m.get("resetAt").and_then(Value::as_str) {
         if ev_time.as_str() < r {
-            return false; // yeni wipe / prestige: eski log olayları sayılmaz
+            return false; // new wipe / prestige: old log events don't count
         }
     }
     if let Some(cur) = m["quests"].get(&quest) {
@@ -217,11 +217,11 @@ fn apply_quest_event(ev: &Value, live: bool) -> bool {
     true
 }
 
-/// Oyun hâlâ açık mı? Backend logu raid'de bile ~2,5 dakikada bir keepalive yazar.
+/// Is the game still open? The backend log writes a keepalive about every 2.5 minutes even during a raid.
 fn game_running_in(dir: &Path, files: &[String]) -> bool {
     files.iter().find(|f| is_log(f, "backend")).and_then(|b| mtime_ms(&dir.join(b))).is_some_and(|m| now_ms() - m < 5 * 60 * 1000)
 }
-/// "<ön ek> <tür>_<sayı>.log"
+/// "<prefix> <kind>_<number>.log"
 fn is_log(f: &str, kind: &str) -> bool {
     let Some(rest) = f.strip_suffix(".log") else { return false };
     let Some(i) = rest.rfind(&format!(" {kind}_")) else { return false };
@@ -246,7 +246,7 @@ async fn scan_logs(initial: bool) {
     folders.sort();
     let last = folders.last().cloned();
     WS.lock().log_status = (last.clone(), true);
-    // ilk tarama: tüm geçmiş. Canlıda son iki klasör: oyun yeniden açılınca eskisinin sonu da okunsun
+    // first scan: the whole history. When live, the last two folders: so the end of the old one is read too after the game restarts
     let targets: Vec<String> = if initial { folders.clone() } else { folders.iter().rev().take(2).rev().cloned().collect() };
     let prev_active = ST.lock().active_mode();
     let raids_before = current_raid().map(|v| v.to_string());
@@ -260,7 +260,7 @@ async fn scan_logs(initial: bool) {
         };
         files.sort();
         let pick = |kind: &str| -> Vec<PathBuf> { files.iter().filter(|f| is_log(f, kind)).map(|f| dir.join(f)).collect() };
-        // Sıra önemli: önce mod (backend), sonra harita (application), sonra görev olayları (push)
+        // Order matters: first mode (backend), then map (application), then quest events (push)
         for full in pick("backend") {
             for ev in parse_backend_log(&read_new(&full)) {
                 let mut st = ST.lock();
@@ -291,7 +291,7 @@ async fn scan_logs(initial: bool) {
                 }
             }
         }
-        // Eski oturum ya da kapanmış oyun: süren raid bitişi bilinmeden kaydedilir
+        // old session or closed game: an ongoing raid is saved without knowing its end
         let is_last = Some(&folder) == last.as_ref();
         let running = is_last && game_running_in(&dir, &files);
         if is_last {
@@ -302,7 +302,7 @@ async fn scan_logs(initial: bool) {
                 finished.push(d);
             }
         }
-        // bazı sürümler dosyayı "notifications_" diye adlandırıyor
+        // some versions name the file "notifications_"
         let mut push = pick("push-notifications");
         push.extend(pick("notifications"));
         for full in push {
@@ -315,7 +315,7 @@ async fn scan_logs(initial: bool) {
                 }
             }
         }
-        // ping / paket kaybı: sadece son klasör
+        // ping / packet loss: only the last folder
         if is_last {
             for full in pick("network-connection") {
                 for ev in parse_network_log(&read_new(&full)) {
@@ -343,7 +343,7 @@ async fn scan_logs(initial: bool) {
     }
 }
 
-// ---------- raid geçmişi (raids.json; loglar silinse de kalır) ----------
+// ---------- raid history (raids.json; kept even if logs are deleted) ----------
 fn add_raids(list: &[Value]) {
     if list.is_empty() {
         return;
@@ -373,7 +373,7 @@ pub fn session_summary() -> Value {
     SESSION.summary()
 }
 
-// ---------- durum ----------
+// ---------- state ----------
 pub fn set_selected_map(m: Option<String>) {
     WS.lock().selected_map = m;
 }
@@ -383,7 +383,7 @@ pub fn last_screens() -> Vec<Value> {
 pub fn last_raid() -> Option<Value> {
     WS.lock().last_raid.clone()
 }
-/// Şu anki harita: elle seçilen, yoksa son raid'in haritası
+/// Current map: the manually selected one, otherwise the last raid's map
 pub fn current_map_name() -> String {
     let w = WS.lock();
     w.selected_map.clone().or_else(|| w.last_raid.as_ref().and_then(|r| r.s("guess")).map(String::from)).unwrap_or_else(|| "customs".into())

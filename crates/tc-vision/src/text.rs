@@ -1,9 +1,9 @@
-//! Bulanık ad eşleştirme (ocr.js: norm, lev, sim, bestMatch, findNames; kits.js: matchShort).
-//! OCR çalıştırmaz; sadece metin karşılaştırır.
+//! Fuzzy name matching (ocr.js: norm, lev, sim, bestMatch, findNames; kits.js: matchShort).
+//! Does not run OCR; only compares text.
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Aday: `{key, names:[...]}` (eşya kimliği / görev kimliği ve adları)
+/// Candidate: `{key, names:[...]}` (item id / quest id and its names)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Candidate {
     pub key: String,
@@ -16,7 +16,7 @@ impl Candidate {
     }
 }
 
-/// Küçük harf, tırnaklar silinir, a-z0-9 dışı her dizi tek boşluk, kırpılır.
+/// Lowercased, quotes removed, every run of non-a-z0-9 characters becomes a single space, trimmed.
 pub fn norm(s: &str) -> String {
     let low = s.to_lowercase();
     let mut out = String::with_capacity(low.len());
@@ -38,7 +38,7 @@ pub fn norm(s: &str) -> String {
     out
 }
 
-/// Levenshtein uzaklığı (norm'dan geçmiş ASCII metinler için bayt bazlı)
+/// Levenshtein distance (byte-based, for ASCII text that went through norm)
 pub fn lev(a: &str, b: &str) -> usize {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a == b {
@@ -69,7 +69,7 @@ fn sim_normed(x: &str, y: &str) -> f64 {
     1.0 - lev(x, y) as f64 / x.len().max(y.len()) as f64
 }
 
-/// 0..1 benzerlik (iki metin de norm'dan geçirilir)
+/// 0..1 similarity (both texts are passed through norm)
 pub fn sim(a: &str, b: &str) -> f64 {
     sim_normed(&norm(a), &norm(b))
 }
@@ -81,7 +81,7 @@ pub struct BestMatch {
     pub second: f64,
 }
 
-/// Tek satırlık OCR metnini adaylarda ara → en iyi `{key, score, second}`
+/// Search a single-line OCR text among the candidates → best `{key, score, second}`
 pub fn best_match(text: &str, candidates: &[Candidate]) -> Option<BestMatch> {
     let t = norm(text);
     if t.len() < 3 {
@@ -96,7 +96,7 @@ pub fn best_match(text: &str, candidates: &[Candidate]) -> Option<BestMatch> {
             if nn.is_empty() {
                 continue;
             }
-            // uzunluk çok farklıysa atla (hız)
+            // skip if the lengths differ a lot (speed)
             if (nn.len() as f64 - t.len() as f64).abs() > 6f64.max(t.len() as f64 * 0.5) {
                 continue;
             }
@@ -126,8 +126,8 @@ pub struct NameHit {
     pub text: String,
 }
 
-/// Satırların içinde geçen adları bul (satırda başka sütunlar da olabilir: tüccar, konum, durum…).
-/// Aday başına en iyi `{key, score, text}`, puana göre azalan. `min` JS'teki varsayılanıyla 0.86.
+/// Find names occurring inside the lines (a line may hold other columns too: trader, location, status…).
+/// Best `{key, score, text}` per candidate, descending by score. `min` defaults to 0.86 as in JS.
 pub fn find_names<S: AsRef<str>>(lines: &[S], candidates: &[Candidate], min: f64) -> Vec<NameHit> {
     struct Prep<'a> {
         key: &'a str,
@@ -163,7 +163,7 @@ pub fn find_names<S: AsRef<str>>(lines: &[S], candidates: &[Candidate], min: f64
         }
         let mut hits: Vec<Hit> = Vec::new();
         for p in &prepared {
-            // tek kelimelik kısa adlar (ör. "Debut") yanlış eşleşmeye açık: tam eşleşme iste
+            // short single-word names (e.g. "Debut") are prone to false matches: require an exact match
             let need = if p.words == 1 && p.nn.len() < 8 { 1.0 } else { min };
             let mut h: Option<Hit> = None;
             for k in p.words.saturating_sub(1).max(1)..=p.words + 1 {
@@ -185,7 +185,7 @@ pub fn find_names<S: AsRef<str>>(lines: &[S], candidates: &[Candidate], min: f64
                 hits.push(h);
             }
         }
-        // Aynı kelimelere iki ad oturduysa (ör. "Part 1" / "Part 10") en iyi skoru, eşitse uzun adı tut
+        // If two names fit the same words (e.g. "Part 1" / "Part 10"), keep the best score, or the longer name on a tie
         hits.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal).then(b.len.cmp(&a.len)));
         let mut used = vec![false; words.len()];
         for h in hits {
@@ -220,8 +220,8 @@ pub struct ShortMatch {
     pub score: f64,
 }
 
-/// OCR yazısını kısa adlarla eşleştir. Kısa (≤7 harf) yazılarda tam eşleşme şart; uzunlarda ≥0.86 benzerlik.
-/// Eşit puanlı tüm eşyalar döner (aynı kısa adı taşıyan varyantlar), en fazla 12.
+/// Match OCR text against short names. Short (≤7 letters) text needs an exact match; longer text needs ≥0.86 similarity.
+/// All items with an equal score are returned (variants sharing the same short name), at most 12.
 pub fn match_short(text: &str, list: &[Candidate]) -> Option<ShortMatch> {
     let t = norm(text);
     if t.len() < 2 {
@@ -286,15 +286,19 @@ mod tests {
     // test/ocr.test.js
     #[test]
     fn find_names_table_rows() {
-        assert_eq!(f(&["Gunsmith - Part 10      Mechanic     Any location     Active"]), ["gs10"], "Part 10 satırı Part 1 ile karışmamalı");
+        assert_eq!(
+            f(&["Gunsmith - Part 10      Mechanic     Any location     Active"]),
+            ["gs10"],
+            "the Part 10 row must not be confused with Part 1"
+        );
         assert_eq!(f(&["Gunsmith - Part 1   Mechanic   Active"]), ["gs1"]);
-        // OCR hatası (l yerine 1, eksik harf) tolere edilir
+        // OCR errors (1 instead of l, a missing letter) are tolerated
         assert_eq!(f(&["Nothing Fishy Ab0ut This  Ragman  Shoreline"]), ["fishy"]);
         assert_eq!(f(&["‘The Key to Succes"]), ["key"]);
-        // kısa tek kelimelik adlar sadece tam eşleşmede
+        // short single-word names match only exactly
         assert!(f(&["Debit card"]).is_empty());
         assert_eq!(f(&["Debut  Prapor  Customs"]), ["debut"]);
-        // alakasız yazı eşleşmez
+        // unrelated text does not match
         assert!(f(&["TASKS", "NAME TRADER LOCATION STATUS", "Any location"]).is_empty());
     }
 
@@ -327,20 +331,20 @@ mod tests {
         let fz = "f".repeat(24);
         let list = vec![
             Candidate::new(&a, &["Gamma"]),
-            Candidate::new(&b, &["Gamma"]), // aynı kısa adlı varyant
+            Candidate::new(&b, &["Gamma"]), // variant with the same short name
             Candidate::new(&c, &["M48 Kukri"]),
             Candidate::new(&d, &["CMS"]),
             Candidate::new("e".repeat(24), &["Salewa"]),
             Candidate::new(&fz, &["6B13 M assault armor"]),
         ];
         assert_eq!(match_short("Gamma", &list).unwrap().ids, vec![a.clone(), b.clone()]);
-        // kısa yazılarda yazım hatası kabul edilmez
+        // typos are not accepted in short text
         assert_eq!(match_short("Gama", &list), None);
         assert_eq!(match_short("Salewe", &list), None);
-        // büyük/küçük harf ve noktalama önemsiz
+        // case and punctuation don't matter
         assert_eq!(match_short("cms", &list).unwrap().ids, vec![d]);
         assert_eq!(match_short("M48 Kukri", &list).unwrap().ids, vec![c]);
-        // uzun adlarda küçük OCR hatası kabul
+        // small OCR errors are accepted in long names
         assert_eq!(match_short("6B13 M assau1t armor", &list).unwrap().ids, vec![fz]);
         assert_eq!(match_short("x", &list), None);
     }

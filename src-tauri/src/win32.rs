@@ -1,5 +1,5 @@
-//! Tauri'nin vermediği birkaç pencere işlemi (yalnızca KENDİ pencerelerimiz için):
-//! odak çalmadan gösterme, saydamlık, odak almama, pencerenin ekran görüntüsü (self-test).
+//! A few window operations Tauri doesn't provide (only for OUR OWN windows):
+//! showing without stealing focus, transparency, not taking focus, window screenshot (self-test).
 use tauri::WebviewWindow;
 
 #[cfg(windows)]
@@ -15,7 +15,7 @@ fn hwnd(w: &WebviewWindow) -> Option<HWND> {
     w.hwnd().ok().map(|h| HWND(h.0 as _))
 }
 
-/// Göster ama odağı alma (oyundan odağı çalmasın)
+/// Show but don't take focus (don't steal focus from the game)
 pub fn show_inactive(w: &WebviewWindow) {
     #[cfg(windows)]
     if let Some(h) = hwnd(w) {
@@ -28,14 +28,14 @@ pub fn show_inactive(w: &WebviewWindow) {
     let _ = w.show();
 }
 
-/// Pencerenin genel saydamlığı (0..1); Electron'daki setOpacity
+/// Overall window opacity (0..1); Electron's setOpacity
 pub fn set_opacity(w: &WebviewWindow, opacity: f64) {
     #[cfg(windows)]
     if let Some(h) = hwnd(w) {
         unsafe {
             let ex = GetWindowLongW(h, GWL_EXSTYLE);
             if opacity >= 0.999 {
-                // katmanlı stili kaldırma: saydam pencerelerde (GPS, bilgi kutusu) arka plan bozulmasın
+                // don't remove the layered style: so the background doesn't break on transparent windows (GPS, info box)
                 let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
             } else {
                 SetWindowLongW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as i32);
@@ -45,7 +45,7 @@ pub fn set_opacity(w: &WebviewWindow, opacity: f64) {
     }
 }
 
-/// Tıklanınca odak almasın (kilitli overlay, bilgi kutusu)
+/// Don't take focus when clicked (locked overlay, info box)
 pub fn set_no_activate(w: &WebviewWindow, on: bool) {
     #[cfg(windows)]
     if let Some(h) = hwnd(w) {
@@ -57,7 +57,7 @@ pub fn set_no_activate(w: &WebviewWindow, on: bool) {
     }
 }
 
-/// Kendi penceremizin içeriğini PNG olarak al (yalnızca self-test için)
+/// Capture our own window's content as PNG (for self-test only)
 pub fn capture_png(w: &WebviewWindow) -> Option<Vec<u8>> {
     #[cfg(windows)]
     unsafe {
@@ -72,7 +72,7 @@ pub fn capture_png(w: &WebviewWindow) -> Option<Vec<u8>> {
         let mem = CreateCompatibleDC(Some(hdc));
         let bmp = CreateCompatibleBitmap(hdc, width, height);
         let old = SelectObject(mem, bmp.into());
-        // PW_CLIENTONLY | PW_RENDERFULLCONTENT: WebView2 içeriğini de çizer
+        // PW_CLIENTONLY | PW_RENDERFULLCONTENT: also draws WebView2 content
         let ok = PrintWindow(h, mem, PRINT_WINDOW_FLAGS(1 | 2)).as_bool();
         let mut info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {

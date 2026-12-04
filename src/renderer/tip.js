@@ -1,7 +1,7 @@
 'use strict';
 /* global tq, state, $, esc, idb, loadItemDb, itemOf, needsOf, haveOf, bestSell, rub, sqNeedLine, questStatus, showAccel */
-// İmlecin yanındaki küçük bilgi kutusu (view=tip). Tıklamalar içinden geçer; birkaç saniyede kaybolur.
-// Gösterilen: ad, en iyi satış ve hücre başı, gereken sayı (görev/hideout, FiR), ekipte gereken, emin değilse adaylar.
+// Small info box next to the cursor (view=tip). Clicks pass through it; it disappears after a few seconds.
+// Shows: name, best sell price and per-cell price, needed count (quest/hideout, FiR), what the squad needs, candidates if unsure.
 
 const tipSt = { keys: {} };
 
@@ -17,7 +17,7 @@ function tipHtml(r) {
   const left = Math.max(0, n.total - have);
   const s = bestSell(r.id);
   const per = s && it.slots ? Math.round(s.price / it.slots) : null;
-  // görev / hideout ayrımı
+  // quest / hideout split
   const u = idb.data.uses[r.id] || {};
   const qOpen = (u.quests || []).filter((q) => {
     const t = state.taskById.get(q.task);

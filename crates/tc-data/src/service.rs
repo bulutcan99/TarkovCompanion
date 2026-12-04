@@ -1,6 +1,6 @@
-//! main.js'teki tarkov.dev işleyicilerinin karşılıkları (data:tasks, data:mapsJson, data:mapLayers, data:traders,
+//! Equivalents of main.js's tarkov.dev handlers (data:tasks, data:mapsJson, data:mapLayers, data:traders,
 //! data:hideout, data:items, data:intel, itemNameCandidates, slotCandidates, taskNameCandidates).
-//! Önbellek dosya adları ve azami yaşları main.js ile aynıdır; böylece önbellek klasörü iki sürümde de geçerli kalır.
+//! Cache file names and max ages are the same as main.js, so the cache folder stays valid in both versions.
 use crate::js::{self, arr, entries, nullish, to_str, truthy, values};
 use crate::maplayers::get_text;
 use crate::{extradata, hideout, itemdb, maplayers, tarkovdata};
@@ -16,14 +16,14 @@ use tc_core::{cached_fetch, now_ms, Cached, HOUR};
 pub const MAPS_JSON_URL: &str = "https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json";
 const MIN30: i64 = 30 * 60_000;
 
-// ---------- bellek önbelleği (JS'teki Map<key, { at, promise }>) ----------
+// ---------- in-memory cache (JS's Map<key, { at, promise }>) ----------
 type Cell = Arc<tokio::sync::OnceCell<Arc<Value>>>;
 struct Memo(Lazy<Mutex<HashMap<String, (i64, Cell)>>>);
 impl Memo {
     const fn new() -> Self {
         Memo(Lazy::new(|| Mutex::new(HashMap::new())))
     }
-    /// ttl = None: süresiz. Aynı anda gelen çağrılar aynı işi paylaşır; hata olursa kayıt silinir.
+    /// ttl = None: indefinite. Concurrent calls share the same work; on error the entry is deleted.
     async fn get<F, Fut>(&self, key: &str, force: bool, ttl: Option<i64>, build: F) -> Result<Arc<Value>>
     where
         F: FnOnce() -> Fut,
@@ -63,14 +63,14 @@ static NAME_CANDS: Memo = Memo::new();
 static SLOT_CANDS: Memo = Memo::new();
 static RAID_MIN: Lazy<Mutex<HashMap<String, Value>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
-/// Dil değişince (main.js: layerRaw.clear(), nameCands = null) — burada tüm bellek önbellekleri temizlenir.
+/// On language change (main.js: layerRaw.clear(), nameCands = null) — all in-memory caches are cleared here.
 pub fn clear_memory() {
     for m in [&LAYER_RAW, &HIDEOUT_MEM, &ITEMS_MEM, &INTEL_MEM, &NAME_CANDS, &SLOT_CANDS] {
         m.clear();
     }
 }
 
-/// `cachedFetch(file, () => getText(path), maxAge)` + JSON çözümleme (büyük dosyalar için ayrı iş parçacığında)
+/// `cachedFetch(file, () => getText(path), maxAge)` + JSON parsing (on a separate thread for large files)
 async fn raw_json(file: String, path: String, max_age: i64) -> Result<Value> {
     let c = cached_fetch(&file, max_age, move || async move { get_text(&path).await }).await?;
     parse_blocking(c.data).await
@@ -86,7 +86,7 @@ fn age(force: bool, max: i64) -> i64 {
         max
     }
 }
-/// `{ ...r, <extra> , data }`: Cached alanları + ek alanlar, `data` ayrıştırılmış JSON
+/// `{ ...r, <extra> , data }`: the Cached fields + extra fields, `data` is the parsed JSON
 fn cached_with(r: Cached, data: Value, extra: &[(&str, Value)]) -> Value {
     let mut o = Map::new();
     o.insert("data".into(), data);
@@ -103,7 +103,7 @@ fn cached_with(r: Cached, data: Value, extra: &[(&str, Value)]) -> Value {
     Value::Object(o)
 }
 
-/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; önbellek `tasks-v5-<mode>-<lang>.json`, 6 saat
+/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; cache `tasks-v5-<mode>-<lang>.json`, 6 hours
 pub async fn tasks(mode: &str, lang: &str, force: bool) -> Result<Value> {
     let key = format!("tasks-v5-{mode}-{lang}.json");
     let (m, l) = (mode.to_string(), lang.to_string());
@@ -114,7 +114,7 @@ pub async fn tasks(mode: &str, lang: &str, force: bool) -> Result<Value> {
     Ok(cached_with(r, data, &[("mode", json!(mode))]))
 }
 
-/// data:mapsJson — `{ data, fromCache, stale?, error? }`; önbellek `maps.json`, 24 saat
+/// data:mapsJson — `{ data, fromCache, stale?, error? }`; cache `maps.json`, 24 hours
 pub async fn maps_json() -> Result<Value> {
     let r = cached_fetch("maps.json", 24 * HOUR, || async {
         let res = tc_core::HTTP.get(MAPS_JSON_URL).send().await?;
@@ -128,8 +128,8 @@ pub async fn maps_json() -> Result<Value> {
     Ok(cached_with(r, data, &[]))
 }
 
-/// `loadLayerRaw(mode)`: `{ maps, mapsL, itemsL }`; önbellek `raw-<mode>-{maps,maps_<lang>,items_<lang>}.json`, 24 saat.
-/// Bellekte süresiz tutulur (mode|lang başına); `clear_memory` ile temizlenir.
+/// `loadLayerRaw(mode)`: `{ maps, mapsL, itemsL }`; cache `raw-<mode>-{maps,maps_<lang>,items_<lang>}.json`, 24 hours.
+/// Kept in memory indefinitely (per mode|lang); cleared by `clear_memory`.
 pub async fn layer_raw(mode: &str, lang: &str) -> Result<Arc<Value>> {
     LAYER_RAW
         .get(&format!("{mode}|{lang}"), false, None, || async {
@@ -140,13 +140,13 @@ pub async fn layer_raw(mode: &str, lang: &str) -> Result<Arc<Value>> {
         .await
 }
 
-/// data:mapLayers — `buildLayers` sonucu ya da `null`
+/// data:mapLayers — result of `buildLayers`, or `null`
 pub async fn map_layers(mode: &str, lang: &str, normalized_name: &str) -> Result<Value> {
     let raw = layer_raw(mode, lang).await?;
     Ok(maplayers::build_layers(&raw, normalized_name))
 }
 
-/// data:traders — `{ mode, list, fromCache, stale, fetchedAt }`; önbellek `traders-<mode>.json` (10 dk) + `traders-<mode>-<lang>.json` (24 saat)
+/// data:traders — `{ mode, list, fromCache, stale, fetchedAt }`; cache `traders-<mode>.json` (10 min) + `traders-<mode>-<lang>.json` (24 hours)
 pub async fn traders(mode: &str, lang: &str, force: bool) -> Result<Value> {
     let p = format!("{mode}/traders");
     let raw = cached_fetch(&format!("traders-{mode}.json"), age(force, 10 * 60_000), move || async move { get_text(&p).await }).await?;
@@ -199,8 +199,8 @@ fn wrap(mode: &str, built: Value, pre: &[(&str, Value)]) -> Value {
     Value::Object(o)
 }
 
-/// data:hideout — `{ mode, stations, crafts, items, flea, fetchedAt }`; önbellek `hideout-<mode>-<ad>.json`
-/// (items 3 saat, diğerleri 24 saat); sonuç bellekte 30 dk (mode|lang başına).
+/// data:hideout — `{ mode, stations, crafts, items, flea, fetchedAt }`; cache `hideout-<mode>-<name>.json`
+/// (items 3 hours, others 24 hours); the result is kept in memory for 30 min (per mode|lang).
 pub async fn hideout(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
     HIDEOUT_MEM
         .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
@@ -231,8 +231,8 @@ pub async fn hideout(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> 
         .await
 }
 
-/// data:items — `{ mode, items, uses, barters, offers, crafts, flea, fetchedAt }`; hideout ile aynı önbellek dosyaları
-/// (items 3 saat, tasks 6 saat, diğerleri 24 saat); sonuç bellekte 30 dk (mode|lang başına).
+/// data:items — `{ mode, items, uses, barters, offers, crafts, flea, fetchedAt }`; same cache files as hideout
+/// (items 3 hours, tasks 6 hours, others 24 hours); the result is kept in memory for 30 min (per mode|lang).
 pub async fn item_db(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
     ITEMS_MEM
         .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
@@ -285,13 +285,13 @@ fn note_raid_minutes(maps_raw: &Value) {
         }
     }
 }
-/// Raid süresi (dakika), son `intel` yüklemesinden (main.js raidMinByMap)
+/// Raid duration (minutes), from the last `intel` load (main.js raidMinByMap)
 pub fn raid_minutes(map: &str) -> Option<Value> {
     RAID_MIN.lock().get(map).cloned()
 }
 
-/// data:intel — `{ mode, bosses, ammo, fetchedAt }`; önbellek `intel-<mode>-maps.json` (3 saat), `raw-<mode>-maps_<lang>.json` (24 saat),
-/// `hideout-<mode>-items.json` (3 saat), `hideout-<mode>-items_<lang>.json` (24 saat); bellekte 30 dk (mode|lang).
+/// data:intel — `{ mode, bosses, ammo, fetchedAt }`; cache `intel-<mode>-maps.json` (3 hours), `raw-<mode>-maps_<lang>.json` (24 hours),
+/// `hideout-<mode>-items.json` (3 hours), `hideout-<mode>-items_<lang>.json` (24 hours); 30 min in memory (mode|lang).
 pub async fn intel(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
     INTEL_MEM
         .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
@@ -312,7 +312,7 @@ pub async fn intel(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
         .await
 }
 
-/// itemNameCandidates — `[{ key, names: [name, short] }]` (eşya veritabanından)
+/// itemNameCandidates — `[{ key, names: [name, short] }]` (from the item database)
 pub async fn item_name_candidates(mode: &str, lang: &str) -> Result<Arc<Value>> {
     NAME_CANDS
         .get(&format!("{mode}|{lang}"), false, None, || async {
@@ -330,7 +330,7 @@ pub async fn item_name_candidates(mode: &str, lang: &str) -> Result<Arc<Value>> 
         .await
 }
 
-/// slotCandidates(all) — kit kontrolü için kısa adlar (dil İngilizce değilse İngilizce kısa adlar da)
+/// slotCandidates(all) — short names for the kit check (plus English short names if the language is not English)
 pub async fn slot_candidates(mode: &str, lang: &str, all: bool) -> Result<Value> {
     let v = SLOT_CANDS
         .get(&format!("{mode}|{lang}"), false, None, || async {
@@ -373,7 +373,7 @@ pub async fn slot_candidates(mode: &str, lang: &str, all: bool) -> Result<Value>
     Ok(v.get(if all { "all" } else { "list" }).cloned().unwrap_or(json!([])))
 }
 
-/// taskNameCandidates — `[{ key, names }]` (görev adları; dil İngilizce değilse İngilizce adlar da)
+/// taskNameCandidates — `[{ key, names }]` (quest names; plus English names if the language is not English)
 pub async fn task_name_candidates(mode: &str, lang: &str) -> Result<Value> {
     let t = tasks(mode, lang, false).await?;
     let mut by_id: Vec<(Value, Vec<Value>)> = Vec::new();
@@ -381,7 +381,7 @@ pub async fn task_name_candidates(mode: &str, lang: &str) -> Result<Value> {
         let id = x.get("id").cloned().unwrap_or(Value::Null);
         let name = x.get("name").cloned().unwrap_or(Value::Null);
         match by_id.iter_mut().find(|(k, _)| *k == id) {
-            Some((_, v)) => *v = vec![name], // new Map(): son kayıt kazanır
+            Some((_, v)) => *v = vec![name], // new Map(): the last record wins
             None => by_id.push((id, vec![name])),
         }
     }

@@ -1,5 +1,5 @@
-//! Görevler ekranının ekran görüntülerinden görev adlarını okuma (main.js 'ocr:questShots').
-//! Görüntüler salt okunur açılır ve sadece bellekte işlenir.
+//! Reading quest names from screenshots of the Tasks screen (main.js 'ocr:questShots').
+//! Images are opened read-only and processed in memory only.
 use crate::kits::is_image_name;
 use crate::ocr::{self, PrepareOpts, Psm, RecognizeOpts};
 use crate::text::{find_names, Candidate};
@@ -7,7 +7,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Ekran görüntüsü klasöründeki son resimler (`since` ms'den yeni, en yeni 8) ya da seçilenler (en fazla 12).
+/// The latest images in the screenshots folder (newer than `since` ms, newest 8) or the picked ones (at most 12).
 pub fn quest_shot_files(shots_dir: Option<&Path>, since: f64, picked: Option<Vec<PathBuf>>) -> Vec<PathBuf> {
     if let Some(p) = picked {
         return p.into_iter().take(12).collect();
@@ -44,18 +44,18 @@ pub struct QuestFound {
     pub file: String,
 }
 
-/// 'ocr:questShots' sonucu: `{files, found:[{key, score, text, file}]}`
+/// 'ocr:questShots' result: `{files, found:[{key, score, text, file}]}`
 #[derive(Debug, Clone, Serialize)]
 pub struct QuestShots {
     pub files: usize,
     pub found: Vec<QuestFound>,
 }
 
-/// Görüntüdeki satırlar (psm 11 + psm 6 karşılığı: tek OCR geçişinden iki satır kümesi)
+/// Lines in the image (psm 11 + psm 6 equivalent: two sets of lines from a single OCR pass)
 pub fn quest_lines(img: &image::RgbaImage) -> anyhow::Result<Vec<String>> {
     let h = img.height() as f64;
     let g = ocr::prepare(img, PrepareOpts { scale: (2160.0 / h).clamp(1.0, 2.5), threshold: None });
-    // psm 6 (blok): Windows satırları bölünmeden (görev adı + tüccar + konum aynı satırda)
+    // psm 6 (block): Windows lines without splitting (quest name + trader + location on the same line)
     let r = ocr::recognize_gray_multi(
         &g,
         &[RecognizeOpts { psm: Psm::Sparse, words: false }, RecognizeOpts { psm: Psm::Block, words: false }],
@@ -63,8 +63,8 @@ pub fn quest_lines(img: &image::RgbaImage) -> anyhow::Result<Vec<String>> {
     Ok(r.into_iter().flat_map(|x| x.lines).map(|l| l.text).collect())
 }
 
-/// Engelleyici (OCR): uygulama `spawn_blocking` içinde çağırır. `progress(done, total)` her dosyadan önce
-/// ve sonda çağrılır (uygulama 'ocr-progress' olarak gönderir). Açılamayan dosyalar atlanır.
+/// Blocking (OCR): the app calls it inside `spawn_blocking`. `progress(done, total)` is called before each file
+/// and at the end (the app emits it as 'ocr-progress'). Files that cannot be opened are skipped.
 pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usize, usize)) -> QuestShots {
     if files.is_empty() {
         return QuestShots { files: 0, found: vec![] };

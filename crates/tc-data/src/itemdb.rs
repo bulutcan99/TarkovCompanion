@@ -1,10 +1,10 @@
-//! src/itemdb.js: tüm eşyalar (ad/simge/fiyat) + nerede kullanıldıkları (görev, hideout, takas, üretim) ve görev anahtarları.
+//! src/itemdb.js: all items (name/icon/price) + where they are used (quest, hideout, barter, craft) and quest keys.
 use crate::hideout::{buy_sell, flea_info, ti_or, trader_info};
 use crate::js::{self, arr, at, entries, nullish, num, or, to_num, to_str, truthy, values, Obj};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
-/// Girdiler: buildItemDb({ items, itemsL, traders, tradersL, tasks, tasksL, hideout, hideoutL, crafts, barters, maps, mapsL })
+/// Inputs: buildItemDb({ items, itemsL, traders, tradersL, tasks, tasksL, hideout, hideoutL, crafts, barters, maps, mapsL })
 pub struct ItemDbInput<'a> {
     pub items: &'a Value,
     pub items_l: &'a Value,
@@ -45,7 +45,7 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
     let il = js::data(i.items_l);
     let tl = js::data(i.tasks_l);
     let hl = js::data(i.hideout_l);
-    let _ = i.maps_l; // mapInfo.name JS'te de kullanılmıyor
+    let _ = i.maps_l; // mapInfo.name is not used in JS either
     let ti = trader_info(i.traders, i.traders_l);
     // mapInfo: id -> normalizedName
     let mut map_nn: Map<String, Value> = Map::new();
@@ -56,7 +56,7 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
 
     let mut uses = Uses(Map::new());
 
-    // Görevler
+    // Quests
     let td = i.tasks.get("data");
     let tasks_src = {
         let t = at(td, "tasks");
@@ -146,7 +146,7 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
         }
     }
 
-    // Takaslar
+    // Barters
     let mut out_barters = Vec::new();
     for b in values(js::data(i.barters)) {
         for r in arr(b.get("requiredItems")) {
@@ -173,7 +173,7 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
                 .build(),
         );
     }
-    // Üretimler
+    // Crafts
     let mut station_name: Map<String, Value> = Map::new();
     for s in values(hdata) {
         let n = nullish(js::get(hl, &to_str(s.get("name"))), s.get("normalizedName"));
@@ -210,7 +210,7 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
         );
     }
 
-    // Eşyalar (hazır silah setleri hariç)
+    // Items (except preset weapon builds)
     let mut out_items = Map::new();
     let mut out_offers = Vec::new();
     let all = at(i.items.get("data"), "items");

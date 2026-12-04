@@ -1,6 +1,6 @@
-//! Tarkov Companion — ana uygulama (Electron main.js karşılığı).
-//! KURAL: oyun işlemine, belleğe, ağ trafiğine, BattlEye'a dokunmaz. Oyunun diske yazdığı
-//! ekran görüntüsü ADLARINI ve log dosyalarını salt okunur okur.
+//! Tarkov Companion — main application (counterpart of Electron's main.js).
+//! RULE: never touches the game process, memory, network traffic or BattlEye. It only reads the
+//! NAMES of the screenshots the game writes to disk, and its log files, read-only.
 pub mod handlers;
 pub mod overlays;
 pub mod selftest;
@@ -20,11 +20,11 @@ pub const APP_NAME: &str = "Tarkov Companion";
 pub static APP: OnceCell<AppHandle> = OnceCell::new();
 
 pub fn app() -> &'static AppHandle {
-    APP.get().expect("uygulama başlamadı")
+    APP.get().expect("app has not started")
 }
 
-// ---------- olaylar ----------
-/// Tüm pencerelere yayınla (Electron'daki send). `except`: gönderen pencerenin etiketi.
+// ---------- events ----------
+/// Broadcast to all windows (Electron's send). `except`: label of the sending window.
 pub fn emit<S: Serialize + Clone>(channel: &str, payload: S, except: Option<&str>) {
     if let Some(app) = APP.get() {
         let r = match except {
@@ -56,10 +56,10 @@ pub fn core_emit() -> tc_core::Emit {
     std::sync::Arc::new(|ch: &str, v: Value| emit(ch, v, None))
 }
 
-// ---------- pencereler ----------
-/// Sayfa yüklenmeden önce: çeviri paketi ve görünüm (main | minimap | gps | finder | tip).
-/// Yükleme betiği pencere açılırken sabitlenir; dil değişince pencere oturumuna yazılan dil
-/// (sessionStorage) yeniden yüklemede onu geçersiz kılar.
+// ---------- windows ----------
+/// Before the page loads: translation pack and view (main | minimap | gps | finder | tip).
+/// The init script is fixed when the window is opened; after a language change, the language written to the window session
+/// (sessionStorage) overrides it on reload.
 static DICT_JSON: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| tc_core::i18n::en_dict().to_string());
 fn init_script(view: &str) -> String {
     format!(
@@ -69,7 +69,7 @@ fn init_script(view: &str) -> String {
         view = serde_json::to_string(view).unwrap()
     )
 }
-/// Dil değişti: tüm pencereleri yeni dille yeniden yükle
+/// Language changed: reload all windows with the new language
 pub fn reload_all_windows() {
     let l = serde_json::to_string(&tc_core::i18n::lang()).unwrap();
     for (_, w) in app().webview_windows() {
@@ -80,7 +80,7 @@ pub fn window_builder<'a>(app: &'a AppHandle, label: &'a str, view: &str) -> Web
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(PathBuf::from("renderer/index.html")))
         .initialization_script(init_script(view))
         .on_navigation(|url| {
-            // uygulamanın kendi sayfaları dışında gezinme yok; https bağlantıları tarayıcıda açılır
+            // no navigation outside the app's own pages; https links open in the browser
             let own = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
             if !own && url.scheme() == "https" {
                 handlers::open_external(url.as_str());
@@ -99,7 +99,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()?;
     w.on_window_event(|e| {
         if let tauri::WindowEvent::Destroyed = e {
-            // ana pencere kapanınca overlay'ler de kapansın
+            // when the main window closes, the overlays close too
             updater::on_quit();
             crate::app().exit(0);
         }
@@ -107,7 +107,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     Ok(w)
 }
 
-/// %APPDATA%\tarkov-yardimci: ürün adı değişse de ilerleme aynı yerde kalır
+/// %APPDATA%\tarkov-yardimci: progress stays in the same place even if the product name changes
 fn resolve_user_dir(app: &AppHandle) -> PathBuf {
     if let Ok(d) = std::env::var("TQ_USERDATA") {
         return PathBuf::from(d);
@@ -124,7 +124,7 @@ pub fn run() {
     let selftest = std::env::var("TQ_SELFTEST").is_ok();
     let mut builder = tauri::Builder::default();
     if !selftest {
-        // tek kopya: ikinci kez açılırsa var olan pencere öne gelir
+        // single instance: if opened a second time, the existing window is brought to the front
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -159,7 +159,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Tarkov Companion başlatılamadı")
+        .expect("Tarkov Companion failed to start")
         .run(|_app, ev| {
             if let tauri::RunEvent::Exit = ev {
                 handlers::shutdown();

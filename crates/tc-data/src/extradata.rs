@@ -1,4 +1,4 @@
-//! src/extradata.js: boss spawn şansları, Goons ihbarları, mermi tablosu (json.tarkov.dev ham verisinden).
+//! src/extradata.js: boss spawn chances, Goons reports, ammo table (from json.tarkov.dev raw data).
 use crate::js::{self, arr, at, num, or, to_num, to_str, truthy, values, Obj};
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -24,12 +24,12 @@ fn zone(z: Option<&Value>) -> String {
     s.trim().to_string()
 }
 
-/// `bossesFromRaw(raw, loc)`: raw = maps.json (data.maps, data.goonReports), loc = maps_<dil>.json
+/// `bossesFromRaw(raw, loc)`: raw = maps.json (data.maps, data.goonReports), loc = maps_<lang>.json
 pub fn bosses_from_raw(raw: &Value, loc: &Value) -> Value {
     let d = unwrap(raw);
     let l = unwrap(loc);
     let name = |k: Option<&Value>| -> Option<Value> { or(js::get(Some(l), &to_str(k)), k).cloned() };
-    let mut maps: Vec<(Option<Value>, Value)> = Vec::new(); // (id, çıktı)
+    let mut maps: Vec<(Option<Value>, Value)> = Vec::new(); // (id, output)
     for m in values(d.get("maps")) {
         struct B {
             id: Value,
@@ -78,7 +78,7 @@ pub fn bosses_from_raw(raw: &Value, loc: &Value) -> Value {
             obj.insert("trigger".into(), trigger);
             bosses.push(B { id: mob.cloned().unwrap_or(Value::Null), obj, chance, zones });
         }
-        // aynı boss birden çok kayıtla gelebilir: en yüksek şans, bölgeler birleşir
+        // the same boss may come with several records: highest chance wins, zones are merged
         let mut by_id: Vec<B> = Vec::new();
         for b in bosses {
             if let Some(p) = by_id.iter_mut().find(|p| p.id == b.id) {
@@ -120,7 +120,7 @@ pub fn bosses_from_raw(raw: &Value, loc: &Value) -> Value {
         maps.push((id.cloned(), out));
     }
     let map_by_id = |id: Option<&Value>| -> Option<Value> {
-        // new Map(maps.map(m => [m.id, m.map])): son kayıt kazanır
+        // new Map(maps.map(m => [m.id, m.map])): the last record wins
         maps.iter().rev().find(|(mid, _)| mid.as_ref() == id).and_then(|(_, o)| o.get("map").cloned())
     };
     let mut goons: Vec<(f64, Value)> = Vec::new();
@@ -138,7 +138,7 @@ pub fn bosses_from_raw(raw: &Value, loc: &Value) -> Value {
     json!({ "maps": maps, "goons": goons.into_iter().map(|(_, g)| g).collect::<Vec<_>>() })
 }
 
-/// `ammoFromRaw(raw, loc)`: raw = items.json (data.items), loc = items_<dil>.json
+/// `ammoFromRaw(raw, loc)`: raw = items.json (data.items), loc = items_<lang>.json
 pub fn ammo_from_raw(raw: &Value, loc: &Value) -> Value {
     let d = unwrap(raw);
     let l = unwrap(loc);
@@ -183,7 +183,7 @@ pub fn ammo_from_raw(raw: &Value, loc: &Value) -> Value {
                 .build(),
         );
     }
-    // kalibre etiketi: o kalibredeki adların en sık ilk kelimesi
+    // caliber label: the most frequent first word among the names in that caliber
     let mut by_cal: Vec<(String, Value, Vec<String>)> = Vec::new();
     for a in &list {
         let cal = a.get("caliber").cloned().unwrap_or(Value::Null);
@@ -227,7 +227,7 @@ pub fn ammo_from_raw(raw: &Value, loc: &Value) -> Value {
     json!({ "ammo": list, "calibers": calibers.into_iter().map(|(_, v)| v).collect::<Vec<_>>() })
 }
 
-/// Zırh sınıfına karşı kaba etkinlik (0..3)
+/// Rough effectiveness against armor class (0..3)
 pub fn pen_tier(pen: f64, cls: f64) -> u8 {
     let d = pen - cls * 10.0;
     if d >= 10.0 {

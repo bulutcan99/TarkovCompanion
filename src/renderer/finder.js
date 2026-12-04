@@ -1,7 +1,7 @@
 'use strict';
 /* global tq, state, $, esc, VIEW, idb, loadItemDb, itemOf, itemDetailHtml, needsOf, haveOf, bestSell, rub, fold, palScore, changeHave, showAccel, T */
-// "Eşya bul" penceresi (oyunun üstünde): eşya adını yaz, görev/hideout ihtiyacını ve fiyatını gör.
-// Tarama kısayolu (varsayılan F3): imlecin altındaki eşya tanınır, sonuç burada açılır (pencere odak çalmaz).
+// "Find item" window (on top of the game): type an item name to see its quest/hideout needs and price.
+// Scan hotkey (default F3): the item under the cursor is recognised and the result opens here (the window doesn't steal focus).
 
 const fd = { list: [], sel: 0, open: null };
 
@@ -12,7 +12,7 @@ function fdSearch() {
     return;
   }
   if (!q) {
-    // boş arama: tarama geçmişi
+    // empty search: scan history
     const hist = (fd.history || []).filter((h) => itemOf(h.id));
     const seen = new Set();
     fd.list = hist.map((h) => h.id).filter((id) => !seen.has(id) && seen.add(id)).slice(0, 15);
@@ -119,12 +119,12 @@ function initFinder() {
   fdSearch();
   Promise.all([loadItemDb(false), tq.scanHistory().then((h) => (fd.history = h))]).then(() => {
     fdSearch();
-    // açılışta son taranan eşyayı göster
+    // on open, show the last scanned item
     if (!$('fdInput').value.trim() && fd.list[0]) fdShow(fd.list[0]);
   });
 }
 
-// Tarama sonucu: en iyi tahmin açılır, diğer tahminler listede (yanlışsa tıklayıp düzelt)
+// Scan result: the best guess opens, other guesses are listed (click to correct it if it's wrong)
 async function fdShowScan(r) {
   if (!idb.data) await loadItemDb(false);
   const banner = $('fdScan');

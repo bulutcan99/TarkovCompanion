@@ -1,4 +1,4 @@
-//! src/hideout.js: hideout istasyonları, üretimler, kullanılan eşyaların fiyatları.
+//! src/hideout.js: hideout stations, crafts, prices of the items used.
 use crate::js::{self, arr, at, entries, nullish, num, or, to_num, to_str, truthy, values, Obj};
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -8,7 +8,7 @@ use std::collections::HashSet;
 pub const RUB: &str = "5449016a4bdc2d6f028b456f";
 const GPU: &str = "57347ca924597744596b4e71";
 
-/// tarkov.dev'in bit pazarı ücreti formülü (`fleaFee(basePrice, price, count = 1, offerRate = 0.05, reqRate = 0.05)`)
+/// tarkov.dev's flea market fee formula (`fleaFee(basePrice, price, count = 1, offerRate = 0.05, reqRate = 0.05)`)
 pub fn flea_fee(base_price: f64, price: f64, count: f64, offer_rate: f64, req_rate: f64) -> f64 {
     if base_price == 0.0 || base_price.is_nan() || price == 0.0 || price.is_nan() {
         return 0.0;
@@ -50,7 +50,7 @@ pub(crate) fn flea_info(items: &Value) -> Value {
     })
 }
 
-/// en ucuz tüccar alışı / en iyi tüccar satışı (`buy`, `sell`)
+/// cheapest trader buy / best trader sell (`buy`, `sell`)
 pub(crate) fn buy_sell(it: &Value, ti: &Map<String, Value>) -> (Value, Value) {
     let mut buy: Option<(f64, Value)> = None;
     for b in arr(it.get("buyFromTrader")) {
@@ -74,7 +74,7 @@ pub(crate) fn buy_sell(it: &Value, ti: &Map<String, Value>) -> (Value, Value) {
 
 static UNLOCK: Lazy<Regex> = Lazy::new(|| Regex::new(r"^Unlock").unwrap());
 
-/// Girdiler: buildHideout({ hideout, hideoutL, crafts, items, itemsL, traders, tradersL })
+/// Inputs: buildHideout({ hideout, hideoutL, crafts, items, itemsL, traders, tradersL })
 pub struct HideoutInput<'a> {
     pub hideout: &'a Value,
     pub hideout_l: &'a Value,

@@ -1,11 +1,11 @@
 'use strict';
 /* global tq */
-// Arayüz dili (ilk yüklenen betik). Kaynak metinler Türkçe ve anahtardır; İngilizce sözlük ana süreçten gelir
-// (src/locales/en/*.json). Kullanım:
-//   T('Görev tamamlandı')                → İngilizce modda "Quest completed"
+// UI language (first script loaded). Source strings are Turkish and act as keys; the English dictionary comes from the main process
+// (src/locales/en/*.json). Usage:
+//   T('Görev tamamlandı')                → "Quest completed" in English mode
 //   T('{n} görev bulundu', { n: 3 })      → "3 quests found"
-//   fmtNum(12345)                        → dile göre binlik ayraç
-// index.html'deki sabit metinler ve placeholder/title öznitelikleri açılışta otomatik çevrilir.
+//   fmtNum(12345)                        → thousands separator according to the language
+// Static text and placeholder/title attributes in index.html are translated automatically at startup.
 const I18N = (typeof tq !== 'undefined' && tq.i18n) || { lang: 'en', dict: {} };
 const LANG = I18N.lang === 'tr' ? 'tr' : 'en';
 const LOCALE = LANG === 'tr' ? 'tr-TR' : 'en-US';
@@ -23,10 +23,10 @@ function T(s, vars) {
   return out;
 }
 const fmtNum = (n, opts) => Number(n).toLocaleString(LOCALE, opts);
-// Dile göre sıralama / küçük harf
+// Sorting by language / lowercase conversion
 const lc = (s) => String(s || '').toLocaleLowerCase(LOCALE);
 
-// Sabit HTML'i çevir: metin düğümleri (boşluklar korunur) ve bazı öznitelikler
+// Translate static HTML: text nodes (whitespace is preserved) and some attributes
 function translateStatic(root) {
   if (LANG === 'tr' || !root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -55,5 +55,5 @@ function translateStatic(root) {
 document.documentElement.lang = LANG;
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => translateStatic(document.body));
 else translateStatic(document.body);
-// Test modu için: çevirisi eksik metinler
+// For test mode: strings with missing translations
 window.__i18nMissing = () => [...I18N_MISSING];

@@ -1,6 +1,6 @@
-//! Oyun oturumu (src/gamesession.js): loglardan gelen olaylardan kuyruk süresi, sunucu/bölge, bağlantı kalitesi,
-//! flea satışları, sigorta dönüşleri ve raid zamanlayıcısı üretir. Sadece oyunun diske yazdığı loglardan beslenir.
-//! Kalıcı özet: userData/session.json (bu bilgisayarda; JS ile aynı biçim).
+//! Game session (src/gamesession.js): derives queue time, server/region, connection quality,
+//! flea sales, insurance returns and the raid timer from events coming from the logs. Fed only by the logs the game writes to disk.
+//! Persistent summary: userData/session.json (on this computer; same format as JS).
 use crate::js::{self, num};
 use crate::parsers::nameid_fallback;
 use parking_lot::Mutex;
@@ -16,7 +16,7 @@ const MAX_FLEA: usize = 200;
 const MAX_INSURANCE: usize = 50;
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 
-/// `raidMinutes(map)`: haritanın raid süresi (dakika)
+/// `raidMinutes(map)`: the map's raid duration (minutes)
 pub type RaidMinutes = Box<dyn Fn(&str) -> Option<f64> + Send + Sync>;
 
 fn to_ms(v: Option<&Value>) -> f64 {
@@ -28,7 +28,7 @@ fn to_ms(v: Option<&Value>) -> f64 {
 fn now_ms() -> f64 {
     tc_core::now_ms() as f64
 }
-/// Value içindeki sayı (yoksa / sayı değilse NaN)
+/// Number inside a Value (NaN if missing / not a number)
 fn f(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).unwrap_or(f64::NAN)
 }
@@ -55,14 +55,14 @@ struct Inner {
     send: Emit,
     raid_minutes: RaidMinutes,
     st: Map<String, Value>,
-    /// st.queue'nun son elemanı henüz haritası belli olmayan eşleşme mi (JS `pendingQueue`)
+    /// is the last element of st.queue a match whose map is not yet known (JS `pendingQueue`)
     pending: bool,
     seen: HashSet<String>,
     save_at: Option<Instant>,
     saver: bool,
 }
 
-/// createSession({ file, send, raidMinutes }). Clone ucuzdur (aynı oturum).
+/// createSession({ file, send, raidMinutes }). Clone is cheap (same session).
 #[derive(Clone)]
 pub struct Session {
     inner: Arc<Mutex<Inner>>,
@@ -156,7 +156,7 @@ impl Inner {
 }
 
 impl Session {
-    /// `file` okunur (version 1 ise), değişiklikler 800 ms gecikmeyle aynı dosyaya yazılır.
+    /// `file` is read (if version is 1); changes are written to the same file with an 800 ms delay.
     pub fn new(file: impl Into<PathBuf>, send: Emit, raid_minutes: RaidMinutes) -> Self {
         let file = file.into();
         let mut st = match json!({
@@ -165,7 +165,7 @@ impl Session {
             Value::Object(m) => m,
             _ => unreachable!(),
         };
-        // JS: JSON.parse(fs.readFileSync(file, 'utf8')) — BOM'lu dosya JSON.parse'ta da hata verir
+        // JS: JSON.parse(fs.readFileSync(file, 'utf8')) — a file with a BOM also errors in JSON.parse
         let loaded = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
         if let Some(Value::Object(j)) = loaded {
             if is_one(j.get("version")) {
@@ -216,7 +216,7 @@ impl Session {
         });
     }
 
-    /// Bekleyen kaydı hemen yazar (uygulama kapanırken).
+    /// Writes the pending record immediately (on app shutdown).
     pub fn flush(&self) {
         let mut g = self.inner.lock();
         if g.save_at.take().is_some() {
@@ -224,7 +224,7 @@ impl Session {
         }
     }
 
-    /// ev: parsers olayları. live=true ise arayüze anlık bildirim gider ('game-event', 'session').
+    /// ev: parsers events. If live=true, an immediate notification goes to the UI ('game-event', 'session').
     pub fn ingest(&self, ev: &Value, live: bool, mode: Option<&str>) {
         let mut sends: Vec<(&'static str, Value)> = Vec::new();
         let send = {
@@ -233,7 +233,7 @@ impl Session {
             if !js::truthy(ev.get("kind")) {
                 return;
             }
-            // aynı olayı iki kez sayma (log yeniden okunursa)
+            // do not count the same event twice (if the log is re-read)
             let k = format!(
                 "{}|{}|{}|{}|{}",
                 js::template(ev.get("kind")),
@@ -254,7 +254,7 @@ impl Session {
                 "matched" => 'm: {
                     let qs = js::to_number(ev.get("queueSec"));
                     if qs.is_nan() || qs <= 0.0 {
-                        break 'm; // PvE yerel raid: kuyruk yok
+                        break 'm; // PvE local raid: no queue
                     }
                     if inner.arr("queue").iter().any(|q| q.get("at").and_then(Value::as_f64) == Some(at)) {
                         break 'm;
@@ -306,7 +306,7 @@ impl Session {
                         }
                     }
                     inner.st.insert("raid".into(), json!({ "map": map, "startAt": null, "endAt": null, "minutes": null }));
-                    // harita yükleniyor: kit hatırlatması için
+                    // map is loading: for the kit reminder
                     notify = Some(obj(&[("kind", Some(&"raid-loading".into())), ("map", Some(&map))]));
                 }
                 "raid-start" => {
@@ -380,7 +380,7 @@ impl Session {
             if save {
                 self.save(inner);
             }
-            // Eski log satırları (açılışta geriye dönük okuma) bildirim üretmez; 2 dk'dan eski olaylar da.
+            // Old log lines (backward read at startup) produce no notification; neither do events older than 2 min.
             if live {
                 if let Some(mut n) = notify {
                     if now_ms() - at < 2.0 * 60e3 {
@@ -397,7 +397,7 @@ impl Session {
         }
     }
 
-    /// Arayüz için özet ('session:get')
+    /// Summary for the UI ('session:get')
     pub fn summary(&self) -> Value {
         self.inner.lock().summary()
     }

@@ -1,7 +1,7 @@
 'use strict';
 /* global L */
-// Harita projeksiyonu: tarkov.dev'in açık kaynak kodundaki getCRS/applyRotation/pos ile aynı
-// (github.com/the-hideout/tarkov-dev src/pages/map/index.jsx). Masaüstü pencereleri ve telefon sayfası ortak kullanır.
+// Map projection: same as getCRS/applyRotation/pos in tarkov.dev's open-source code
+// (github.com/the-hideout/tarkov-dev src/pages/map/index.jsx). Shared by the desktop windows and the phone page.
 
 function applyRotation(latLng, rotation) {
   if (!latLng.lng && !latLng.lat) return L.latLng(0, 0);
@@ -30,7 +30,7 @@ function getCRS(md) {
 const pos = (p) => [p.z, p.x];
 const getBounds = (b) => (b ? L.latLngBounds([b[0][1], b[0][0]], [b[1][1], b[1][0]]) : undefined);
 
-// tarkov.dev maps.json içinden etkileşimli harita ayarı
+// interactive map settings from tarkov.dev maps.json
 function findInteractiveMap(mapsJson, normalizedName) {
   for (const g of mapsJson || []) {
     for (const m of g.maps || []) {
@@ -41,7 +41,7 @@ function findInteractiveMap(mapsJson, normalizedName) {
   return null;
 }
 
-// Yükseklik ve konuma göre kat (tarkov.dev markerIsOnLayer mantığı). '' = zemin
+// Floor by height and position (tarkov.dev markerIsOnLayer logic). '' = ground floor
 function floorAt(md, p) {
   for (const layer of md.layers || []) {
     if (!layer.svgLayer && typeof layer.tilePath !== 'string') continue;
@@ -54,7 +54,7 @@ function floorAt(md, p) {
   return '';
 }
 
-// Ok yönü: oyun dünyasında 5 m ileriyi aynı projeksiyonla ekrana çevir, açıyı ekranda ölç (derece, +x'ten saat yönünde)
+// Arrow direction: project a point 5 m ahead in the game world to the screen with the same projection, measure the angle on screen (degrees, clockwise from +x)
 function screenHeading(map, s) {
   const p = s.position;
   const a = map.latLngToLayerPoint(pos(p));

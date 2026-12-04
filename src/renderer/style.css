@@ -13,7 +13,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
 body { display: flex; }
-/* ana pencere: üst çubuk + sol görev paneli + içerik */
+/* main window: top bar + left quest panel + content */
 body.view-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: 360px minmax(0, 1fr); }
 body.view-main #topbar { grid-row: 1; grid-column: 1 / -1; }
 body.view-main #side { grid-row: 2; grid-column: 1; width: auto; min-width: 0; }
@@ -41,7 +41,7 @@ kbd { font: 11px Consolas, monospace; background: #15171b; border: 1px solid var
 .ovgroup button.ov:last-child { border-right: 0; }
 #side { width: 380px; min-width: 320px; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); }
 #side header { padding: 12px; border-bottom: 1px solid var(--line); }
-/* harita üstündeki panel ve raid planı */
+/* panel over the map and the raid plan */
 .map-panel { position: absolute; top: 10px; left: 10px; z-index: 1000; width: 300px; background: rgba(23,25,30,.94); border: 1px solid var(--line); border-radius: 9px; padding: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.45); backdrop-filter: blur(4px); }
 .mp-row { display: flex; gap: 6px; align-items: center; }
 .mp-row select { min-width: 0; }
@@ -92,7 +92,7 @@ input[type=number], input[type=text] { background: var(--card); color: var(--tex
 .dialog .field .line input { flex: 1; }
 .dialog .field .ok { color: var(--ok); font-size: 12px; }
 .dialog .field .bad { color: var(--bad); font-size: 12px; }
-/* harita katmanları */
+/* map layers */
 .lm { display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; text-shadow: 0 0 3px #000; }
 .lm.extract span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #111; display: block; }
 .lm.transit span { width: 12px; height: 12px; background: #e09a4a; border: 2px solid #111; transform: rotate(45deg); display: block; }
@@ -158,7 +158,7 @@ main { flex: 1; position: relative; }
 #shotList li { padding: 3px 0; cursor: pointer; border-top: 1px solid var(--line); }
 #shotList li:hover { color: var(--accent); }
 
-/* ---------- oyun üstü pencereler ---------- */
+/* ---------- in-game overlay windows ---------- */
 .overlay-row .lbl { width: 44px; color: var(--muted); font-size: 12px; }
 button.ov { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
 button.ov:hover { border-color: var(--accent); }
@@ -168,7 +168,7 @@ button.ov.on { border-color: var(--accent); color: var(--accent); background: #2
 .view-minimap #side, .view-gps #side, .view-minimap #history, .view-gps #history, .view-minimap #toast, .view-gps #toast { display: none !important; }
 .view-minimap .leaflet-control-attribution { font-size: 9px; opacity: .6; }
 
-/* kilit açıkken: üstte sürükleme şeridi */
+/* when unlocked: drag strip at the top */
 .view-minimap #dragBar, .view-gps #dragBar {
   display: block; position: fixed; top: 0; left: 0; right: 0; height: 22px; z-index: 3000;
   -webkit-app-region: drag; cursor: move; background: rgba(217,180,90,.85); color: #111;
@@ -180,17 +180,17 @@ body.locked #dragBar { display: none !important; }
 /* minimap */
 .view-minimap main { border: 1px solid var(--line); }
 
-/* GPS: yuvarlak, dönen harita + altta hedef bilgisi */
+/* GPS: round, rotating map + target info at the bottom */
 html:has(body.view-gps), body.view-gps { background: transparent; }
 body.view-gps { flex-direction: column; align-items: center; overflow: hidden; }
 .view-gps main {
   flex: none; width: 240px; height: 240px; margin-top: 8px; border-radius: 50%; overflow: hidden;
   border: 2px solid var(--accent); background: #0e1013; box-shadow: 0 0 10px #000;
 }
-/* harita kutusu dairenin köşegeni kadar büyük: dönünce köşeler boş kalmasın */
+/* the map box is as large as the circle's diagonal: so the corners don't go empty when it rotates */
 .view-gps #map { inset: auto; left: -20.7%; top: -20.7%; width: 141.4%; height: 141.4%; transform-origin: 50% 50%; }
 .view-gps .leaflet-tooltip { display: none; }
-.view-gps main::after { /* yukarı = baktığın yön */
+.view-gps main::after { /* up = the direction you're facing */
   content: ''; position: absolute; left: 50%; top: 4px; margin-left: -6px; z-index: 900;
   border: 6px solid transparent; border-bottom: 9px solid var(--accent); border-top: 0;
 }
@@ -205,7 +205,7 @@ body.view-gps { flex-direction: column; align-items: center; overflow: hidden; }
 #gpsReadout .age, #gpsReadout .small { color: var(--muted); font-size: 10px; }
 #gpsReadout .warn { color: var(--bad); }
 
-/* ayarlar: kısayollar, telefon */
+/* settings: shortcuts, phone */
 .hotkeys { display: grid; grid-template-columns: 1fr 150px; gap: 4px 10px; align-items: center; margin: 4px 0 6px; }
 .hotkeys input.hk { width: 150px; text-align: center; cursor: pointer; }
 .hotkeys input.hk:focus { border-color: var(--accent); outline: none; }
@@ -213,7 +213,7 @@ img.qr { display: block; margin: 8px auto; width: 240px; height: 240px; backgrou
 .urls code { font-size: 12px; word-break: break-all; color: var(--accent); }
 .bad { color: var(--bad); }
 
-/* ---------- sayfalar: görev ağacı, tüccarlar ---------- */
+/* ---------- pages: quest tree, traders ---------- */
 .tabs.pages { margin: 0 0 8px; }
 main > .page { position: absolute; inset: 0; z-index: 1200; background: var(--bg); display: flex; flex-direction: column; }
 main > .page[hidden] { display: none; }
@@ -264,7 +264,7 @@ main > .page[hidden] { display: none; }
 .trader .qc button { background: none; border: 0; color: var(--info); cursor: pointer; font: inherit; font-size: 12px; padding: 0 0 0 6px; }
 .view-minimap #pageNav, .view-gps #pageNav { display: none; }
 
-/* koyu kaydırma çubukları */
+/* dark scrollbars */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: #3a3f48; border-radius: 5px; border: 2px solid var(--bg); }
@@ -313,7 +313,7 @@ table.crafts button:hover { border-color: var(--accent); }
 .ichip.cash { padding: 2px 6px; }
 
 
-/* ---------- raid geçmişi ---------- */
+/* ---------- raid history ---------- */
 .raids-body { flex: 1; overflow: auto; padding: 12px 14px; max-width: 980px; }
 #page-raids .page-head select { flex: none; width: auto; }
 .raid-now { border-color: var(--info); margin: 0 0 12px; }
@@ -333,7 +333,7 @@ table.raid-maps td.bar i { display: block; height: 8px; border-radius: 4px; back
 .raid-note { margin-top: 14px; font-size: 12px; }
 .tabs.pages button { font-size: 12px; white-space: nowrap; padding: 5px 2px; }
 
-/* ---------- eşyalar ---------- */
+/* ---------- items ---------- */
 .tabs.seg { margin: 0; flex: none; }
 .tabs.seg button { flex: none; padding: 5px 12px; }
 #page-items .page-head input[type=search] { max-width: 320px; }
@@ -388,7 +388,7 @@ ul.dl .rc { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px
 .skeleton-list .sk { height: 46px; margin: 6px 0; border-radius: 7px; background: linear-gradient(90deg, #1c1f24 0%, #262a31 50%, #1c1f24 100%); background-size: 200% 100%; animation: sk 1.2s infinite linear; }
 @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
-/* ---------- arama (Ctrl+K) ---------- */
+/* ---------- search (Ctrl+K) ---------- */
 .palette { position: fixed; inset: 0; z-index: 6000; background: rgba(0,0,0,.5); display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; }
 .palette[hidden] { display: none; }
 .pal-box { width: min(640px, 92vw); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.6); overflow: hidden; }
@@ -404,7 +404,7 @@ ul.dl .rc { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px
 #palList li.empty { justify-content: center; padding: 16px; }
 .pal-foot { padding: 6px 12px; border-top: 1px solid var(--line); font-size: 11px; }
 
-/* ---------- eşya bul penceresi (oyun üstü) ---------- */
+/* ---------- find item window (in-game overlay) ---------- */
 #finder { display: none; }
 body.view-finder { display: block; overflow: hidden; }
 body.view-finder > *:not(#finder):not(#toast):not(#modal) { display: none !important; }
@@ -435,7 +435,7 @@ body.view-finder #finder { display: flex; flex-direction: column; height: 100vh;
 .btc table { margin-top: 4px; }
 table.crafts tr.hit td { background: #22201a; }
 
-/* görev kartı */
+/* quest card */
 .quest .qbar { height: 3px; background: #2a2e36; border-radius: 2px; margin-top: 6px; overflow: hidden; }
 .quest .qbar i { display: block; height: 100%; background: var(--accent); }
 .quest .kappa { color: #c08ae0; }
@@ -450,7 +450,7 @@ table.crafts tr.hit td { background: #22201a; }
 .quest .rewards span:not(.muted) { background: #2a2618; color: var(--accent); border-radius: 8px; padding: 0 6px; }
 #quests { padding-top: 12px; }
 
-/* kurulum sihirbazı */
+/* setup wizard */
 .wz-steps { display: flex; gap: 6px; margin: -2px 0 10px; }
 .wz-steps i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
 .wz-steps i.on { background: var(--accent); }
@@ -473,7 +473,7 @@ table.crafts tr.hit td { background: #22201a; }
 .setup-btns { display: flex; gap: 6px; }
 .setup button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
 
-/* ---------- görev listesi: tüccar grupları ---------- */
+/* ---------- quest list: trader groups ---------- */
 #questList .qgroup { display:flex; align-items:center; gap:8px; padding:6px 8px; margin:10px 0 4px; border-radius:8px; cursor:pointer; user-select:none; background:rgba(255,255,255,.03); position:sticky; top:0; z-index:2; backdrop-filter:blur(6px); }
 #questList .qgroup:first-child { margin-top:0; }
 #questList .qgroup:hover { background:rgba(255,255,255,.07); }
@@ -494,7 +494,7 @@ table.crafts tr.hit td { background: #22201a; }
 #questList li.empty b { color:var(--fg,#e6e6e6); font-size:14px; }
 #questList li.empty button { margin-top:6px; }
 
-/* ---------- bildirim kartları ---------- */
+/* ---------- notification cards ---------- */
 #toast .tst { pointer-events: auto; position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; padding: 10px 10px 12px 12px; border-radius: 10px; background: rgba(24,26,31,.96); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.45); font-size: 13px; animation: tstIn .22s cubic-bezier(.2,.9,.3,1.2); }
 #toast .tst.out { animation: tstOut .18s ease-in forwards; }
 #toast .ti { flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 12px; background: #2b3240; color: #9fc3ff; }
@@ -516,7 +516,7 @@ table.crafts tr.hit td { background: #22201a; }
 @keyframes tstBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 body.view-finder #toast { right: 8px; bottom: 8px; width: calc(100% - 16px); }
 
-/* ---------- alt durum çubuğu ---------- */
+/* ---------- bottom status bar ---------- */
 #statusbar { display: none; }
 body.view-main #statusbar { grid-row: 3; grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 3px 10px; background: #0f1114; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); user-select: none; }
 #statusbar .sb { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 5px; white-space: nowrap; cursor: default; }
@@ -536,7 +536,7 @@ body.view-main #statusbar { grid-row: 3; grid-column: 1 / -1; display: flex; ali
 #statusbar .sb-btn { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 body.view-main #toast { bottom: 36px; }
 
-/* ---------- kısayol yardımı ---------- */
+/* ---------- shortcut help ---------- */
 .kgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; min-width: 640px; }
 .kgrid h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); }
 .kr { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
@@ -548,7 +548,7 @@ button.primary:hover { filter: brightness(1.08); }
 .kgrid { min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .dialog:has(.kgrid) { width: min(900px, 94vw); }
 
-/* ---------- konum kartı: konuma git + en yakın çıkışlar ---------- */
+/* ---------- position card: go to position + nearest exits ---------- */
 #posInfo .pos-head { display: flex; align-items: center; gap: 6px; }
 #posInfo .pos-go { margin-left: auto; background: #23262d; border: 1px solid var(--line); color: var(--accent); border-radius: 6px; width: 26px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1; padding: 0; }
 #posInfo .pos-go:hover { border-color: var(--accent); }
@@ -565,7 +565,7 @@ button.primary:hover { filter: brightness(1.08); }
 #posInfo .seg.mini button { background: transparent; border: 0; color: var(--muted); cursor: pointer; font: inherit; }
 #posInfo .seg.mini button.active { background: var(--accent); color: var(--bg); font-weight: 700; }
 
-/* ---------- ayarlar sekmeleri ---------- */
+/* ---------- settings tabs ---------- */
 .set-tabs { margin: -4px 0 14px !important; display: flex; }
 .set-pane .field { margin-bottom: 12px; }
 .trust { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
@@ -576,13 +576,13 @@ button.primary:hover { filter: brightness(1.08); }
 .logo-img { width: 26px; height: 26px; border-radius: 7px; flex: none; display: block; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
 .fd-head .logo-img { width: 24px; height: 24px; }
 
-/* tarama sonucu şeridi (Eşya bul) */
+/* scan result strip (Find item) */
 .fd-scan { padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--line); }
 .fd-scan.ok { background: #1c2a20; color: #bfe8bf; }
 .fd-scan.warn { background: #2e2a1e; color: #e8d39a; }
 .fd-scan.bad { background: #2e1d1d; color: #f0b0b0; }
 .fd-scan { position: relative; }
-/* imlecin yanındaki bilgi kutusu (view=tip) */
+/* info box next to the cursor (view=tip) */
 #tip { display: none; }
 html:has(body.view-tip), body.view-tip { background: transparent !important; overflow: hidden; }
 body.view-tip { display: block; margin: 0; }
@@ -618,7 +618,7 @@ body:hover .fd-timer { animation-play-state: paused; }
 .xreq { margin-left: 5px; padding: 0 4px; border-radius: 4px; background: rgba(232,190,90,.22); color: #f2d68a; font-size: 10px; }
 #posInfo .nx-req { display: block; font-size: 10px; color: #e8be5a; white-space: normal; }
 
-/* ---------- tüccar envanteri ---------- */
+/* ---------- trader inventory ---------- */
 .dialog.wide { width: min(980px, 95vw); }
 .tinv-av { width: 28px; height: 28px; border-radius: 6px; vertical-align: middle; margin-right: 8px; }
 .tinv-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
@@ -642,7 +642,7 @@ body:hover .fd-timer { animation-play-state: paused; }
 .tag.g { background: #1f3a26; color: #8fe3a0; }
 .ok { color: #8fe3a0; } .bad { color: #f0a0a0; }
 
-/* ---------- ekip ---------- */
+/* ---------- squad ---------- */
 .sq-mk { background: none; border: 0; }
 .leaflet-tooltip.tt-squad { background: rgba(14,16,19,.85); border: 0; color: #fff; font-weight: 600; font-size: 11px; padding: 1px 6px; box-shadow: none; }
 .leaflet-tooltip.tt-squad::before { display: none; }
@@ -660,7 +660,7 @@ body:hover .fd-timer { animation-play-state: paused; }
 .sq-needs .nm { flex: 1; }
 .sq-need { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: rgba(79,195,247,.08); font-size: 12px; }
 
-/* ---------- wipe istatistikleri ---------- */
+/* ---------- wipe statistics ---------- */
 .stats-box { margin: 0 0 12px; }
 .stats-box .stats-opt { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; }
 .stats-box .stats-opt summary { cursor: pointer; color: var(--accent); }
