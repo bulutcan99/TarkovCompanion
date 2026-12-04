@@ -419,7 +419,7 @@ body.view-finder #finder { display: flex; flex-direction: column; height: 100vh;
 #fdList li img { width: 26px; height: 26px; object-fit: contain; background: #0f1114; border-radius: 4px; }
 #fdList .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #fdList .pr { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-#fdList li.hint { justify-content: center; padding: 14px; cursor: default; }
+#fdList li.hint { display: block; text-align: center; line-height: 1.5; padding: 14px; cursor: default; }
 #fdDetail { flex: 1; overflow: auto; padding: 10px 12px; }
 #fdDetail .id-head img.big { width: 64px; height: 64px; }
 .fd-foot { padding: 4px 10px; font-size: 11px; border-top: 1px solid var(--line); }

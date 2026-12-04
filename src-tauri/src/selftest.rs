@@ -106,6 +106,17 @@ async fn run(out: &PathBuf) -> anyhow::Result<()> {
     for k in &overlays {
         wait_true(k, "state.ready === true", 60).await;
         tokio::time::sleep(Duration::from_millis(2500)).await;
+        if let (true, Ok(q)) = (k == "finder", std::env::var("TQ_SELFTEST_FINDER_Q")) {
+            // eşya verisi yüklenene kadar bekle, sonra ara ve ilk sonucu aç
+            wait_true(k, "typeof idb !== 'undefined' && !!idb.data", 60).await;
+            let expr = format!(
+                "(async () => {{ const i = document.getElementById('fdInput'); i.value = {}; fdSearch(); if (fd.list[0]) fdShow(fd.list[0]); return {{ value: i.value, results: fd.list.length }}; }})()",
+                serde_json::to_string(&q)?
+            );
+            let r = ask(k, "finderq", &expr, 10_000).await;
+            std::fs::write(out.join("finderq.json"), serde_json::to_string_pretty(&r)?)?;
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+        }
         let info = ask(k, "info", "window.__overlayInfo ? window.__overlayInfo() : null", 10_000).await;
         std::fs::write(out.join(format!("{k}.json")), serde_json::to_string_pretty(&info)?)?;
         shot(k, &out.join(format!("{k}.png"))).await;

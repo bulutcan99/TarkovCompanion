@@ -1,0 +1,33 @@
+# Privacy and safety
+
+## What the app never does
+- It never touches the game process, its memory, its network traffic or BattlEye.
+- No injection, no reading game memory, no packet capture.
+- It never sends keys or mouse input to the game and never automates anything in it.
+
+## What it reads (read-only)
+| Source | What is used |
+|---|---|
+| `Documents\Escape from Tarkov\Screenshots` | Raid screenshots: the **file name** only (position and rotation). Menu screenshots: read as images on your PC for the kit check and quest import; never changed or uploaded. |
+| The game's `Logs` folder | Map loading, quest events, game mode, queue times, server region and ping, flea and insurance messages, raid start and end. |
+| The screen around your cursor | Only when you press the recognition key or Shift+Click an item in the game window. Processed in memory, never saved or sent. |
+
+## What goes online
+- Game data from free [tarkov.dev](https://tarkov.dev) services: api.tarkov.dev, json.tarkov.dev, assets.tarkov.dev, and tarkov.dev's map settings on GitHub. Nothing about you is sent.
+- A version check against GitHub Releases for updates (can be turned off).
+- **Optional wipe stats:** your account ID goes to players.tarkov.dev only if you tick the consent box.
+- Squad and phone traffic stay between your own devices; there's no server in the middle.
+
+## Where your data lives
+Everything is on your PC in `%APPDATA%\tarkov-yardimci`:
+- `progress.json`: quests, objectives, hideout, items (per game mode)
+- `raids.json`: raid history
+- `settings.json`, `markers`, `kits`, `backups\`, `cache\` (tarkov.dev data and item icons)
+
+## Verified file formats (Tarkov 1.3.5.1)
+- Screenshot: `2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png` → date[HH-MM]_x, y, z_rotation (quaternion)_…
+- Map: `application_000.log` → `scene preset path:maps/customs_preset.bundle rcid:bigmap…`
+- Quests: `push-notifications_000.log` → `ChatMessageReceived` JSON; `message.type` 10 = started (11 = failed, 12 = completed), `templateId` = quest ID.
+
+## Data source note
+tarkov.dev's GraphQL API is tried first; if it's down, the app falls back to the json.tarkov.dev files the tarkov.dev site uses itself (both free). Data is cached for 6 hours.

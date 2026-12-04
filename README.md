@@ -1,235 +1,67 @@
 # Tarkov Companion
 
-Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüsünden konum ve yön, loglardan harita algılama ve görev takibi.
+[![CI](https://github.com/bulutcan99/TarkovCompanion/actions/workflows/ci.yml/badge.svg)](https://github.com/bulutcan99/TarkovCompanion/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/bulutcan99/TarkovCompanion?include_prereleases)](https://github.com/bulutcan99/TarkovCompanion/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-## Güvenlik kuralları
-- Oyun işlemine, belleğe, ağ trafiğine ve BattlEye'a **dokunmaz**. Enjeksiyon yok, oyuna tuş/fare göndermez.
-- Sadece oyunun diske yazdığı dosyaları **salt okunur** okur:
-  - Ekran görüntüleri: `Belgeler\Escape from Tarkov\Screenshots`. Raid içindekilerin sadece **adı** okunur (konum). Menüde alınanlar sadece kit kontrolü ve görev içe aktarma için resim olarak bu bilgisayarda okunur; değiştirilmez, gönderilmez.
-  - Loglar: `E:\Battlestate Games\Escape from Tarkov\Logs`
-- **Eşya tanıma (F3)** sadece tuşa bastığında imlecin çevresinden küçük bir ekran parçası alır. Bu parça bellekte işlenir, diske yazılmaz, hiçbir yere gönderilmez.
-- İnternetten sadece ücretsiz tarkov.dev verisi alınır (api.tarkov.dev, json.tarkov.dev, assets.tarkov.dev, GitHub'daki tarkov.dev harita ayarları). Kurulu sürüm ayrıca GitHub Releases'a en son sürümü sorar (otomatik güncelleme; Ayarlar'dan kapatılabilir).
-  Tek istisna isteğe bağlı **wipe istatistikleri**: sen izin kutusunu işaretlersen hesap kimliğin players.tarkov.dev'e gönderilir.
-- İlerlemen sadece bu bilgisayarda saklanır: `%APPDATA%\tarkov-yardimci\progress.json` (raid geçmişi: `raids.json`).
+A free, open-source (MIT) desktop companion for **Escape from Tarkov** on Windows. It shows where you stand on the map, tracks your quests from the game's logs, recognizes items under your cursor, and checks your kit before a raid. It never touches the game.
 
-## Neden bu uygulama
-- **Ücretsiz ve açık kaynak** (TarkovQuestie aylık ücretli).
-- **Dil:** arayüz varsayılan olarak **İngilizce**; **Ayarlar → Genel → Dil** ile **Türkçe** seçilebilir (görev ve eşya adları da o dilde gelir). Ayrıntı: `docs/i18n.md`.
-- Konum, harita, görev takibi, minimap, GPS, telefon haritası, görev ağacı, tüccarlar, hideout, eşya takibi, raid geçmişi tek uygulamada.
-- Her yerden arama (**Ctrl+K**), oyun üstünde **eşya bul** penceresi, haritada **raid planı**.
+![Main window: map with your position, quest panel and layers](docs/images/map.png)
 
-## Kurulum ve çalıştırma
-- **Arkadaşlar için:** `dist\TarkovCompanion-Setup-<sürüm>.exe` dosyasını bir kere gönder; sonraki sürümler kendiliğinden gelir. Çift tıkla → kurulum klasörünü seç → masaüstü ve Başlat menüsü kısayolu oluşur. Program Ekle/Kaldır'dan kaldırılır; ilerleme (`%APPDATA%\tarkov-yardimci`) kaldırınca silinmez.
-  Dosya imzasız olduğu için Windows SmartScreen ilk açılışta "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**.
-- **Geliştirirken:** bu klasörde `npx tauri dev` (Rust araç zinciri gerekir: `winget install Rustlang.Rustup`). Arayüz `src/renderer`, uygulama `src-tauri`, iş mantığı `crates/` altındaki Rust kitaplıklarında.
-- **Kurulum dosyasını yeniden üretmek:** bu klasörde `powershell -ExecutionPolicy Bypass -File build-installer.ps1`. Çıktı `dist\` klasörüne yazılır: kurulum `.exe`, imzası `.exe.sig` ve `latest.json`. Sürümü `src-tauri\tauri.conf.json` içindeki `version` belirler (`Cargo.toml` içindeki `workspace.package.version` ile aynı tut). Kurulum sihirbazının görselleri `build\make-installer-art.ps1` ile üretilir.
-- **Otomatik güncelleme:** Kurulu uygulama açılıştan 15 sn sonra, sonra da 6 saatte bir GitHub Releases'tan `latest.json` dosyasını okur. Yeni sürüm varsa arka planda indirir ve imzasını denetler. Kullanıcıya "Yeniden başlat" bildirimi gösterilir ve durum çubuğunda yeşil **Güncelle** düğmesi çıkar. Kullanıcı beklerse güncelleme uygulama kapanınca kurulur, ilerleme korunur. Ayarlar → Gizlilik ve hakkında bölümünde elle denetleme ve otomatik indirmeyi kapatma seçenekleri var.
-  - **İmza anahtarı:** güncellemeler `%USERPROFILE%\.tauri\tarkov-companion.key` ile imzalanır, açık anahtar `tauri.conf.json` içindedir. Bu dosyayı **asla** depoya koyma ve yedekle: kaybolursa kurulu uygulamalar yeni sürümleri kabul etmez.
-  - **Yeni sürüm yayınlamak:**
-    1. `src-tauri\tauri.conf.json` ve `Cargo.toml` içindeki sürümü artır (ör. 1.1.0 → 1.1.1).
-    2. `build-installer.ps1` ile derle.
-    3. GitHub'da `v1.1.1` etiketiyle yeni bir Release aç.
-    4. `dist\` içindeki **üç dosyayı** yükle: `TarkovCompanion-Setup-1.1.1.exe`, `TarkovCompanion-Setup-1.1.1.exe.sig` ve `latest.json`. `latest.json` olmadan uygulamalar yeni sürümü göremez.
+**English by default.** Turkish is built in: **Settings → General → Language**. [Türkçe kılavuz](README.tr.md)
 
-## Kullanım
-İlk açılışta **kurulum sihirbazı** açılır: klasörler, seviye ve devam eden görevlerin (önceki zincir otomatik tamamlanır). Sonra açmak için sol paneldeki **Kurulum sihirbazı** düğmesi.
+## Safe by design
+- It **never touches** the game process, its memory, its network traffic or BattlEye. There is no injection and no simulated key or mouse input.
+- It only **reads** files the game writes to disk: the `Logs` folder and your screenshots. Raid screenshots are used by **file name** only, which holds your position.
+- Item recognition looks at a small part of the screen around your cursor, only when you press the key. It is processed in memory and never saved or sent.
+- Online data comes only from the free [tarkov.dev](https://tarkov.dev) services, plus a version check against GitHub Releases. Your progress stays on your PC.
 
-1. Raid'e gir. Harita loglardan otomatik seçilir (olmazsa üstten elle seç).
-2. Oyunda ekran görüntüsü tuşuna bas (varsayılan PrtScn). Ok işareti konumunu ve baktığın yönü gösterir; çok katlı haritalarda kat otomatik seçilir.
-3. Görevler sol panelde: Aktif / Alınabilir / Tamamlanan / Tümü. Bir göreve tıkla, hedefleri işaretle ya da durumunu elle değiştir.
-   Görev başladı/tamamlandı/başarısız olayları loglardan otomatik işlenir ("log" rozeti).
-   Görev kartında: hedef ilerleme çubuğu, çok adımlı hedeflerde **−/+ sayaç** (ör. 2/5 kill), ödüller (XP, itibar, eşya), ◎ = hedefi haritada göster.
-   Görevler **tüccara göre gruplu** (başlığa tıkla → aç/kapa). **Alınabilir** sekmesinin başında **Önerilen** görevler (çok görev açanlar, Kappa, aktif görevlerinle aynı harita). Haritası şu anki haritaysa harita etiketi yeşil.
-4. Üst çubuk: sayfalar, arama, oyun üstü pencereler, mod. ☰ veya **Ctrl+B** görev panelini gizler. **Ctrl+1…6** sayfalar arasında geçer, **?** tüm kısayolları gösterir.
-5. Konum kartında: **⌖** konumuna gider, altında **en yakın 3 çıkış** (düz mesafe, yön oku; PMC/Scav seçilebilir, tıkla → haritada göster). Aynı raid'deki (son 60 dk) ekran görüntülerin haritada kesikli **iz** olarak çizilir.
-6. Alttaki **durum çubuğu**: oyun açık mı / raid'de mi (kaç dakikadır), loglar ve ekran görüntüsü klasörü çalışıyor mu, son görüntü ne zaman, veri yüklendi mi. Kırmızı olana tıkla → Ayarlar. Raid bitince bildirim gelir.
-7. Bildirimler sağ altta üst üste dizilir; görev olaylarında **Göster** düğmesi görevi açar. Üzerine gelince kapanmaz.
-8. **Ayarlar** (⚙): Genel (mod, klasörler, sihirbazı yeniden aç, ilerleme ve yedekler), Kısayollar (Shift+Click dahil), Gizlilik ve hakkında.
+More: [Privacy and safety](docs/privacy-and-safety.md).
 
-## İlerleme, yedek ve yeni wipe
-**Ayarlar → Genel → İlerleme ve yedekler:**
-- Her gün ilk açılışta ilerlemen otomatik yedeklenir (son 10 gün, `%APPDATA%\tarkov-yardimci\backups`).
-- **Dışa aktar / İçe aktar:** ilerlemeni tek bir JSON dosyasına kaydet ya da başka bir bilgisayardan geri yükle. İçe aktarmadan önce mevcut hâl yedeklenir.
-- **Yeni wipe / prestige:** sadece etkin modun görev, hedef, hideout ve eşya ilerlemesini sıfırlar; istersen oyuncu seviyeni korur. Önce yedek alınır.
-  Diğer modlar, raid geçmişi, işaretlerin ve ayarlar değişmez. Sıfırlamadan önceki log olayları bu moda bir daha işlenmez.
-
-## Arama (Ctrl+K)
-**Ctrl+K** (veya **/**) her yerden arar: sayfalar, komutlar (minimap/GPS aç), haritalar, görevler, tüccarlar, hideout istasyonları, ~5000 eşya. Türkçe harf yazmasan da bulur ("gorev" → "Görev"). ↑↓ seç, Enter aç.
-
-## Raid planı (harita)
-Haritanın sol altında: seçili haritadaki **aktif görev hedeflerin** (tıkla → haritada göster), yanına alman gereken **anahtarlar** ve **yerleştirilecek / işaretleyici eşyalar**.
-
-## Eşyalar
-**Eşyalar** sayfası, üç sekme:
-- **Bana gerekenler**: bitmemiş görevlerin ve yapılmamış hideout seviyelerin için gereken her eşya; FiR (raid'de bulunmuş) sayısı, fiyat. **−/+** ile kaç tane topladığını işaretle (Shift = 10'ar). Eksiklerin toplam maliyeti üstte.
-- **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar ve haritaları; aktif görevdekiler önce.
-- **Tüm eşyalar**: arama.
-Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, en iyi satış, hücre başı değer, hangi görevler ve hideout seviyeleri istiyor, takasla nasıl alınır, takasta / üretimde nerede kullanılır.
-
-## Eşya bul (oyun üstü, Ctrl+Shift+F)
-Oyundayken **Ctrl+Shift+F** küçük bir pencere açar: eşya adını yaz (ör. "gpu"), görev/hideout ihtiyacını ve fiyatını gör, topladığını +/− ile işaretle. **Esc** kapatır, oyuna dönersin.
-
-## Eşya tanıma (F3 veya Shift+Click)
-Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas, ya da eşyaya **Shift + sol tık** yap. İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
-- İstersen bilgi kutusu yerine büyük **Eşya bul** penceresini açtırabilirsin: Ayarlar → Kısayollar → "Tanınan eşyayı göster".
-- Uygulama imlecin çevresinden küçük bir ekran parçası alır. Eşyanın çerçevesini (1×1, 2×1, döndürülmüş…) bulur ve tarkov.dev'in eşya resimleriyle karşılaştırır. Benzer paketleri (ör. M61 / M80 / TCW SP) ayırmak için sağ üstteki kısa ada da bakar.
-- **Ad okuma:** Simgeden emin olamazsa imlecin olduğu satırdaki yazıyı okur (ör. eşyanın inceleme penceresinin başlığı) ve eşya adlarıyla eşleştirir. Yazı tanıma [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) ile bu bilgisayarda yapılır, İngilizce dil verisi pakete dahildir; hiçbir şey indirilmez ya da gönderilmez.
-- Emin değilse "emin değilim" der ve benzer adayları listeler; yanlışsa listeden doğrusunu seç.
-- **Tarama geçmişi:** son 40 tanıma Eşya bul penceresinde (arama kutusu boşken) listelenir. Ayrıntıda **Wiki ↗** ve **tarkov.dev ↗** bağlantıları var; son taranan eşyanın sayfasını açmak için Ayarlar → Kısayollar'dan tuş atayabilirsin.
-- Eşya bul penceresi 9 saniye sonra kendiliğinden gizlenir (alttaki ince çizgi kalan süreyi gösterir). Farenle üstüne gelirsen ya da tıklarsan açık kalır.
-- İlk açılışta eşya resimleri bir kez indirilir ve dizin hazırlanır (durum çubuğunda "Tanıma hazır · F3" yazana kadar).
-- Tuşu Ayarlar → Kısayollar'dan değiştirebilirsin. Oyunun ekranını sürekli izlemez, belleğini okumaz.
-- **Shift+Click**, açık kaynak [RatScanner](https://github.com/RatScanner/RatScanner) ile aynı yöntemle çalışır: Windows'un düşük seviye fare kancası (`WH_MOUSE_LL`), ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
-  - Dinleyici küçük bir C# programıdır: [src/native/TarkovYardimciFare.cs](src/native/TarkovYardimciFare.cs), tamamı okunabilir. İlk açılışta Windows'un kendi C# derleyicisiyle `TarkovYardimciFare.exe` olarak derlenir (`%APPDATA%\tarkov-yardimci\bin`) ve Görev Yöneticisi'nde bu adla görünür. Harici paket yok.
-  - Tıklamayı sadece dinler: engellemez, değiştirmez, oyuna hiçbir girdi göndermez, oyun işlemini açmaz, belleğini okumaz. Oyunu sadece öndeki pencerenin işlem kimliğine bakarak tanır. Başka programların gönderdiği sahte tıklamaları yok sayar.
-  - Ayarlar → Kısayollar → "Fareyle tanıma"dan kapatabilirsin. Kapatınca dinleyici tamamen kapanır.
-  - Oyun yönetici olarak çalışıyorsa Windows tıklamaları bu uygulamaya göstermez; o durumda bu uygulamayı da yönetici olarak aç ya da F3'ü kullan.
-  - Bu bilgisayarda çalışıp çalışmadığını denemek için: `node test/hook-check.js` (dinleyiciyi 10 saniye açar; bu denemede oyun önde olmasa da Shift+Click'leri sayar).
-- Test: gerçek bir stash ekran görüntüsündeki 12 farklı eşyanın 12'si doğru tanındı.
-
-## Harita katmanları
-Haritanın sağ üstündeki **Katmanlar** panelinden aç/kapa (seçim harita başına saklanır):
-çıkışlar (PMC yeşil, Scav mavi, ikisi birden beyaz, ortak mor), geçişler, **aktif görev hedefleri** (★ kesin yer, • olası yer),
-kendi işaretlerin, tehlikeli bölgeler (mayın vb.), kilitli kapılar ve anahtar adları, oyuncu spawn noktaları, konteynerler (türe göre süzülebilir),
-sabit silahlar, şalterler, **yerdeki eşyalar** (varsayılan kapalı; süzgeç: bana gerekenler / anahtarlar / değerli ≥50k / tümü). Seçili katta olmayan işaretler soluk görünür.
-Çıkışların üstüne gelince gereksinim rozeti çıkar: para (₽ $ €), gereken eşya, ortak (co-op), ip / kapak gibi özel koşullar. Haritanın yakınlaştırma ve konumu harita başına saklanır.
-**Kendi işaretin:** haritada sağ tıkla, ad ver. İşarete tıklayıp adını değiştirebilir veya silebilirsin.
-Veri: json.tarkov.dev (oyun moduna göre), 24 saat önbellekte.
-
-## Oyun üstü pencereler (minimap ve GPS)
-Ana penceredeki **Oyun üstü** düğmeleri veya kısayollar:
-| Tuş | İş |
+## Features
+| | |
 |---|---|
-| F10 | Minimap aç/kapa (seni takip eden küçük harita) |
-| F9 | GPS aç/kapa (baktığın yön hep yukarıda; en yakın aktif görev hedefine çizgi, mesafe ve ▲/▼ kat farkı; en yakın çıkışa yeşil kesikli çizgi) |
-| F3 | İmlecin altındaki eşyayı tanı (ya da eşyaya Shift + sol tık) |
-| F6 | Minimap'i yarı saydam yap |
-| F7 | Oyuncuya yakınlaş (her basışta yakın / orta) |
-| F8 | Tüm harita (tekrar basınca oyuncuya döner) |
-| Ctrl+Shift+L | Kilitle / taşınabilir yap |
-| Ctrl+Shift+F | Eşya bul penceresi |
+| **Position from screenshots** | Press your screenshot key in game and see where you are, which way you face, the floor, and the nearest extracts. |
+| **Quest tracking from logs** | PvP, PvE and PvP Season tracked apart. Objective counters, quest tree, suggested quests, "new quest unlocked" notices, and import of active quests from a screenshot. |
+| **Map layers** | Extracts, transits, spawns, locked doors and keys, containers, loose loot, hazards, and your own markers. |
+| **Overlays** | Minimap, GPS (heading-up, line to your next objective) and an item finder, on top of the game in Borderless mode. |
+| **Item recognition** | F3 or Shift+Click on an item shows price, quest and hideout needs next to your cursor. |
+| **Kits** | List the gear you take into every raid. Screenshot your inventory and the app tells you what's missing. |
+| **Items, hideout, traders** | What you still need, craft profit per hour, Bitcoin farm, restock timers, trader inventories. |
+| **Raid history and Raid Intel** | Raids and time spent from the logs, queue times, server region and ping, boss spawn chances, ammo chart. |
+| **Squad and phone** | Share positions and needs with friends over your own network (no server), or view the map on your phone. |
 
-Tuşları **Ayarlar (⚙) → Kısayollar**'dan değiştirebilirsin: kutuya tıkla, yeni tuşa bas (Sil/Backspace = kapalı).
-Atadığın tuş oyuna gitmez (Windows onu bu uygulamaya verir), bu yüzden oyunda kullandığın bir tuşu seçme.
-Harf/rakam/ok tuşları tek başına atanamaz; Ctrl, Alt veya Shift ile birlikte basılmalı.
+<p>
+  <img src="docs/images/gps.png" alt="GPS overlay" height="260">
+  <img src="docs/images/minimap.png" alt="Minimap overlay" height="260">
+  <img src="docs/images/finder.png" alt="Item finder overlay" height="260">
+</p>
 
-- **Kilitliyken** pencerelere tıklanmaz, tıklamalar oyuna geçer. Kilidi açınca üstteki sarı şeritten sürükle, köşeden boyutlandır; yer ve boyut saklanır.
-- Kısayollar sadece basıldığını dinler, oyuna tuş göndermez. Başka program aynı tuşu kullanıyorsa uygulama uyarır.
-- Tarkov'da **Ekran modu: Borderless** olmalı; "Fullscreen" modunda Windows hiçbir pencereyi oyunun üstünde gösteremez.
-- Konum canlı değildir: her ekran görüntüsünde güncellenir. GPS son konumun kaç dakika önce alındığını yazar.
-- Harita, katman seçimleri ve işaretlerin ana pencereyle aynıdır.
+## Get it
+1. Download `TarkovCompanion-Setup-<version>.exe` from [Releases](https://github.com/bulutcan99/TarkovCompanion/releases).
+2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you: **More info → Run anyway**.
+3. The setup wizard asks for your level and active quests once; after that the logs keep things up to date.
 
-## Görev ağacı ve önerilen görevler
-Sol üstte **Görev ağacı**: tüccar seç, görevler ön koşul zinciriyle soldan sağa dizilir. Renkler: yeşil bitti, sarı aktif, mavi alınabilir, gri kilitli.
-Kesikli çizgi = önceki görevin sadece *başlamış* olması yeter. "+1 başka tüccar" = başka tüccarın görevi de gerekiyor (üstüne gelince yazar).
-Bir göreve tıkla: soldaki listede açılır, oradan Aktif yap / Tamamlandı de.
-**Sıradaki önerilen görevler**: alınabilir görevler; en çok görev açan, Kappa için gereken ve aktif görevlerinle aynı haritada olan önce.
+Updates install themselves: the app checks GitHub Releases, downloads in the background and verifies the update's signature.
 
-## Tüccarlar
-**Tüccarlar** sayfası: stok yenileme geri sayımı (tarkov.dev tahmini; "haber ver" işaretlersen Windows bildirimi gelir),
-sadakat seviyeni (LL) seçersen bir sonraki seviye için gereken oyuncu seviyesi ve itibar, tüccarın görevlerinden kaçı bitti.
-**Envanter** düğmesi tüccarın sattığı her şeyi açar: nakit / takas sekmeleri, arama, "sadece açık olanlar". Her satırda LL ve görev kilidi, alım limiti gösterilir. Bit pazarından ucuzsa "bit pazarından %x ucuz" yazar, ihtiyacın olan eşyalar işaretlenir. Takaslarda kâr / zarar hesaplanır.
+## Documentation
+- [Getting started](docs/getting-started.md): install, setup wizard, first raid, progress and backups
+- [Map, overlays and position](docs/map-and-overlays.md)
+- [Quests](docs/quests.md)
+- [Items, item recognition and kits](docs/items-and-kits.md)
+- [Hideout, traders, raids and Raid Intel](docs/hideout-traders-intel.md)
+- [Squad and phone map](docs/squad-and-phone.md)
+- [Privacy and safety](docs/privacy-and-safety.md)
+- [Development](docs/development.md): building, testing, releasing
 
-## Hideout
-**Hideout** sayfası, iki sekme:
-- **İnşa**: her istasyonun yanındaki listeden şu anki seviyeni seç (bir kerelik; moda göre ayrı saklanır). Bir sonraki seviye için gereken eşyalar (FiR = raid'de bulunmuş olmalı),
-  istasyon / tüccar LL / beceri koşulları (✓/✗), inşa süresi ve yaklaşık maliyet. Koşulları tamam olanlar yeşil çerçeveli.
-  Üstteki **Alışveriş listesi** tüm istasyonların bir sonraki seviyesi için gereken her şeyin toplamı.
-  Her istasyonda şu anki seviyenin bonusları ("Şu an") ve bir sonraki seviyenin kazandırdıkları ("Kazanırsın").
-  **Bitcoin farm hesaplayıcı**: GPU sayına göre 1 BTC süresi, günlük BTC ve gelir, GPU'ların kendini kaç günde ödediği.
-- **Üretim**: yapabildiğin üretimler saatlik kâra göre sıralı. Maliyet = en ucuz alış (bit pazarı veya tüccar), değer = en iyi satış (bit pazarı ücreti düşülmüş, veya tüccar). Aletler maliyete katılmaz.
-  Seviyen bit pazarı seviyesinin altındaysa sadece tüccar fiyatları kullanılır.
-  Oyunda bir üretimi başlattığında **Başlattım**'a bas: zamanlayıcı kurulur, bitince Windows bildirimi gelir (uygulama açık olmalı).
-  **+ Zamanlayıcı** ile Scav Case, su toplayıcı ya da başka bir şey için kendi süreli zamanlayıcını kurabilirsin (tarkov.dev'de Scav Case süreleri yok).
-- Sınırlar: süreler temel süredir (Hideout Management, yakıt, Bitcoin farm'daki ekran kartı sayısı değiştirir); bit pazarı ücreti tarkov.dev formülüyle yaklaşıktır;
-  oyun üretim başlatmayı loglara yazmadığı için zamanlayıcı elle başlatılır. Fiyatlar json.tarkov.dev'den, 3 saatte bir yenilenir.
+## Contributing
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
-## Raid geçmişi
-**Raid'ler** sayfası: oyunun loglarından okunan raid'ler (harita, mod, başlangıç–bitiş saati, süre), günlere göre listelenir.
-Üstte özet: raid sayısı, raid'de geçen toplam süre, ortalama raid, ortalama bekleme + yükleme, en çok oynanan harita; altta harita başına sayı ve süre.
-Raid'deyken üstte "Şu an raid'de: … · 8 dk" görünür. Süzgeç: bu mod / tüm modlar, son 7 gün / 30 gün / tümü.
-- Süre = oyuncunun haritada belirdiği an (`GameStarted`) ile menüye dönüş (`GC mode switched to Enabled`) arası.
-- Oyun raid sırasında kapanırsa bitiş bilinmez ("bitişi bilinmiyor"); iptal edilen eşleşmeler raid sayılmaz.
-- **Sonuç (hayatta kaldın / öldün), kill ve XP gösterilmez**: oyun bunları loglara yazmıyor.
-- Raid'ler `%APPDATA%\tarkov-yardimci\raids.json` dosyasında saklanır; oyun veya "Clear Cache" eski logları silse de geçmiş kalır.
-- **Wipe istatistikleri (isteğe bağlı)**: raid sayısı, hayatta kalma oranı, K/D, kill, en uzun seri, oyun süresi. Bu bilgiler loglarda yok, tarkov.dev'in herkese açık oyuncu profilinden gelir.
-  Bunun için hesap kimliğin gönderilir ve bu **sadece izin kutusunu işaretlersen** olur. **Loglardan bul** kimliği bilgisayarında bulur, hiçbir yere göndermez. **İzni kaldır** gönderimi durdurur.
-  Profilin tarkov.dev'de yoksa "bulunamadı" der. Not: yanıt biçimi gerçek bir profille henüz doğrulanmadı.
+## Limits
+The game doesn't log raid results (survived or killed), kills or the extract name, so those aren't shown. Position updates only when you take a screenshot; it isn't live.
 
-## Kitler (raid öncesi eksik kontrolü)
-**Kitler** sayfası (Ctrl+8): her raid'e girmek istediğin eşyaları bir kere listele (ör. "Customs kiti": Gamma, 2× 1911 şarjör, CMS, Grizzly, Salewa, 2× Morphine). Birden çok kit tutabilirsin, ★ ile biri aktif.
-- Oyunda **Karakter → Ekipman** (ya da raid öncesi envanter) ekranını aç, ekran görüntüsü tuşuna bas. Uygulama birkaç saniye içinde görüntüyü okur ve eksikleri söyler (bildirim + ses): "Customs kit: 2 eksik — Salewa, Morphine 0/2".
-- **Eşleşme bulununca / harita yüklenirken** son kontrolde eksik varsa tekrar hatırlatır (kapatılabilir).
-- **Ekran görüntüsünden kit oluştur:** mevcut ekipmanının görüntüsünden kiti otomatik doldurur; fazlaları ✕ ile kaldırırsın.
-- Nasıl tanıyor: ızgaradaki eşyalar (cepler, yelek, çanta, güvenli kap içi, açık kutu pencereleri) simgeden; ekipman yuvalarındaki eşyalar (silah, zırh, kask, kulaklık, güvenli kap, bıçak) ve özel yuvalar (CMS, pusula…) sağ üstteki kısa ad yazısından. Sağdaki depo ve alttaki hızlı kullanım çubuğu sayılmaz.
-- Sınırlar: kutuların (enjektör, doküman çantası) içi sadece açıkken görünür — kutuyu açıp ikinci bir görüntü al, ikisi birlikte sayılır. Mermi yığınlarında adet değil yığın sayılır. Silahın üzerindeki parçalar (nişangah, şarjör) ayrıca sayılmaz.
-- Sadece menüde alınan görüntüler kullanılır (raid içindekilerin adında konum vardır, onlar haritaya gider). Görüntüler bu bilgisayarda okunur, hiçbir yere gönderilmez.
-
-## Raid Intel ve sesli uyarılar
-**Raid Intel** sayfası üç sekme:
-- **Oturum** (loglardan): son kuyruk süresi ve harita başına ortalama bekleme, bağlandığın sunucunun bölgesi/şehri, ping ve paket kaybı (`network-connection` logu), son 24 saatte flea satışların ve kazancın, sigorta dönüşleri.
-- **Bosslar**: her haritada boss'ların çıkma şansı, bölgeleri, korumaları; Goons'un en son görüldüğü harita (tarkov.dev oyuncu ihbarları).
-- **Mermi tablosu**: kalibre seç, penetrasyon / hasar / zırh hasarı / parçalanma / hız ile sırala; zırh sınıfı 1–6 için renkli kaba tahmin ve fiyat.
-
-**Sesli uyarılar** (Windows'un kendi konuşma motoru, internet gerekmez; Raid Intel → Oturum'dan aç/kapa): eşleşme bulundu, raid başladı, raid süresinin son 10/5/2 dakikası, flea'da eşya satıldı / süresi doldu, sigorta geldi. Durum çubuğunda raid geri sayımı görünür.
-Sınır: raid sonucu (hayatta kaldın/öldün) ve çıkış adı loglara yazılmadığı için gösterilmez. Flea ve sigorta mesaj biçimleri belgelere göre yazıldı, gerçek logla henüz doğrulanmadı.
-
-## Ekip
-Üst çubuktaki **Ekip** düğmesi. Arkadaşların haritada renkli ok ve adla görünür. Eşya ayrıntısında "Ekipte gereken: Ali 2 · Ayşe 1" yazar, ekibin toplam ihtiyaç listesini de görebilirsin.
-- **Dış sunucu yok.** Biri **Ekip kur** der, bilgisayarı küçük bir sunucu açar (8766 portu) ve bir kod (`TYS1-…`) verir. Diğerleri bu kodla **Katıl**ır. En fazla 10 kişi.
-- Aynı ev ağında doğrudan çalışır. Farklı evlerdeyseniz ücretsiz bir VPN (Radmin VPN, ZeroTier, Tailscale) kurun ya da kuran kişi modeminde 8766 portunu yönlendirsin.
-- Paylaşılan: seçtiğin takma ad, harita, son konum ve yön, (istersen) gereken eşya listen ve aktif görevlerin. Konum her ekran görüntüsünde güncellenir.
-- **Ekip raid planı:** haritadaki Raid planı panelinde ekip arkadaşlarının o haritada kalan görev hedefleri, kendi renkleriyle listelenir. Sende de aktif olan görevler "ortak" etiketiyle en üstte çıkar. Tıkla → haritada göster.
-- Kod gizli bir anahtar içerir; bilmeyen bağlanamaz. Ekibi kapatınca kod geçersiz olur.
-
-## Telefon haritası
-Ana penceredeki **Telefon** düğmesi → **Aç** → telefon kamerasıyla QR kodu okut. Telefon bilgisayarla aynı ağda (aynı modem/Wi-Fi) olmalı.
-- Varsayılan **kapalı**. Açınca sadece ev ağında, 8765 portunda küçük bir sayfa sunulur.
-- Adreste gizli bir anahtar var; anahtarı bilmeyen açamaz. **Yeni anahtar** eski QR kodlarını geçersiz yapar.
-- Telefon **sadece görür**: harita, konum ve yön, çıkışlar, geçişler, aktif görev hedefleri (mesafeyle), kendi işaretlerin. Hiçbir şeyi değiştiremez.
-- Her yeni ekran görüntüsünde ve görev değişikliğinde kendiliğinden güncellenir. ◎ beni takip et, ▢ tüm harita.
-- İlk açılışta Windows Güvenlik Duvarı sorarsa **Özel ağlar**'a izin ver.
-
-## Bir kerelik kurulum (neden gerekli)
-Oyun tam görev listeni loglara yazmaz; sadece "başladı / tamamlandı / başarısız" olaylarını yazar ve eski logları siler
-(launcher'daki "Clear Cache" de siler). Bu yüzden ilk açılışta:
-1. Seviyeni yaz (Alınabilir sekmesi buna göre süzülür).
-2. Devam eden görevlerini seç. En kolayı **ekran görüntüsüyle**: oyunda Karakter → Görevler ekranını aç, ekran görüntüsü tuşuna bas (liste uzunsa kaydırıp birkaç tane daha al), sihirbazın 3. adımında **Son ekran görüntülerini oku** de. Uygulama son 30 dakikadaki görüntüleri (ya da "Dosya seç…" ile seçtiklerini) okur, görev adlarını bulup listeye ekler; sen kontrol edip yanlışı ✕ ile kaldırırsın. Elle aramak da mümkün.
-   Seçtiğin görevlerden önceki zincir tamamlanmış sayılır.
-3. Sonrasını uygulama loglardan takip eder; ilerleme `%APPDATA%\tarkov-yardimci\progress.json` içinde saklanır.
-
-Lightkeeper ve BTR Driver görevleri raid içinde loglara her zaman yazılmaz; bunları elle işaretle.
-
-### Yeni açılan görevler
-Bir görev tamamlanınca (loglardan ya da elle) uygulama, o göreve bağlı ve diğer ön koşulları da tamam olan görevleri bulur: "Yeni açılan görev: …" bildirimi çıkar, **Göster** ile listede açılır, görev Alınabilir sekmesinde 24 saat **yeni** rozetiyle işaretli kalır.
-Seviyen yetmiyorsa "(Sv 25'te)" yazar; tüccarda gecikmeyle çıkan görevler için (ör. 10 saat) "~10 saat sonra" yazar. Hesap aktif moda göre yapılır (PvP, PvE, PvP Season).
-Sınır: oyunun yeni sürümünde birçok görev başka bir görevle değil sunucu tarafındaki bir değişkenle ya da diyalogla açılıyor; tarkov.dev verisinde bunların ön koşulu yok, bu yüzden onların ne zaman açılacağı önceden bilinemez.
-
-## Oyun modları
-PvP, PvP Season ve PvE ilerlemesi ayrı tutulur. Mod, backend logundaki `client/game/start` sunucusundan otomatik algılanır
-(`gw-pvp-season` → Season, `gw-pve` → PvE). Oturum içinde mod değişirse her görev olayı o andaki moda yazılır.
-Ayarlar (⚙) penceresinden modu sabitleyebilir, log ve ekran görüntüsü klasörlerini seçebilir veya otomatik buldurabilirsin.
-
-## Doğrulanmış dosya formatları (Tarkov 1.3.5.1)
-- Ekran görüntüsü: `2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png` → tarih[SS-DD]_x, y, z_dönüş(quaternion)_…
-- Harita: `application_000.log` → `scene preset path:maps/customs_preset.bundle rcid:bigmap…`
-- Görev: `push-notifications_000.log` → `ChatMessageReceived` JSON, `message.type` 10 = başladı (11 = başarısız, 12 = tamamlandı: henüz gerçek logda görülmedi), `templateId` = görev kimliği.
-
-## Veri kaynağı notu
-Oyunun güncel sürümünde birçok görev ön görevle değil, oyun içi değişken veya diyalogla açılıyor; tarkov.dev verisinde bu görevlerin ön koşulu yok (~300 görev). Bu yüzden **Alınabilir** listesi gerçekte açık olandan geniş olabilir; seviyeni girmek listeyi daraltır.
-
-2026-12-03'te api.tarkov.dev "GraphQL server unavailable" veriyordu. Uygulama önce GraphQL'i dener, olmazsa tarkov.dev sitesinin kendi kullandığı json.tarkov.dev dosyalarına geçer (ikisi de ücretsiz). Veri 6 saat önbellekte tutulur.
-
-## Geliştirici
-- `cargo test --workspace --exclude tarkov-companion` — ayrıştırıcı, ekip, telefon, veri, yazı tanıma ve kit testleri (Rust). Yapı ve kurallar: `docs/rust-port.md`.
-- Çeviri: Türkçe metinler anahtar, İngilizcesi `src/locales/en/*.json`. `TQ_LANG=en|tr` test modunda dili zorlar; `summary.json` eksik çevirileri `i18nMissing` olarak listeler.
-- Araştırma ve yol haritası: `docs/arastirma-yol-haritasi.md`.
-- Test modu: `TQ_SELFTEST=<klasör>` ile açılır, `summary.json` ve `screen.png` kaydedip kapanır. `TQ_USERDATA`, `TQ_SHOTS_DIR` ile ayrı klasörler kullanılabilir. `TQ_SELFTEST_OVERLAYS=minimap,gps` overlay pencerelerini de açıp `minimap.png`/`gps.png` kaydeder. `TQ_PHONE_PORT=<port>` test modunda telefon sunucusunu o portta açar.
-- `TQ_SELFTEST_OVERLAYS=finder` + `TQ_SELFTEST_FINDER_Q=<arama>` eşya bul penceresini dener; `TQ_SELFTEST_WIZARD=1` sihirbazı test modunda da açar.
-- `TQ_SELFTEST_SCAN=<png>|x,y` simgeden tanımayı, `TQ_SELFTEST_NAMESCAN=<png>|x,y` ad okumayı (`namescan.json`) dener; `TQ_SELFTEST_EVAL=<js>` arayüzde bir betik çalıştırıp sonucunu (`window.__selftest`) `summary.json`'a yazar.
-- Yazı tanıma Windows'un kendi OCR motoruyla (Windows.Media.Ocr) yapılır; ek dil verisi indirilmez. Ekran yakalama yalnızca bellekte işlenir.
-- Kullanılan açık kaynak paketler: Tauri (MIT/Apache-2.0), Leaflet (BSD-2), tokio, reqwest, serde, image, qrcode ve diğer Rust kitaplıkları (`Cargo.lock`).
-- Shift+Click yöntemi, tarama geçmişi, bilgi kutusu ve hızlı bağlantılar fikir olarak RatScanner'dan alındı; RatScanner'ın kodu (Elastic License 2.0 tabanlı) kopyalanmadı, hepsi bu projede yazıldı.
-- Uygulama simgesi `src/assets/icon.png` bu projede çizildi (pusula). Durum çubuğu ana süreçteki `status:get` IPC'sinden 5 sn'de bir okur.
-
-Harita çizimleri ve projeksiyon: [tarkov.dev](https://tarkov.dev) (açık kaynak). Bu proje Battlestate Games ile bağlantılı değildir.
+## License and credits
+MIT. Map art, projections and game data come from [tarkov.dev](https://tarkov.dev) (open source). Built with [Tauri](https://tauri.app) and [Leaflet](https://leafletjs.com).
+The Shift+Click idea comes from [RatScanner](https://github.com/RatScanner/RatScanner); no code was copied.
+This project is not affiliated with Battlestate Games.

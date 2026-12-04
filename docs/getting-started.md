@@ -1,0 +1,48 @@
+# Getting started
+
+## Install
+1. Download `TarkovCompanion-Setup-<version>.exe` from [Releases](https://github.com/bulutcan99/TarkovCompanion/releases).
+2. Run it and pick a language and install folder. It installs for your Windows user only, with Start menu and desktop shortcuts.
+3. The installer isn't code-signed yet, so SmartScreen may say "Windows protected your PC": **More info → Run anyway**.
+
+Uninstall from **Settings → Apps**. Your progress in `%APPDATA%\tarkov-yardimci` is kept, so a reinstall picks up where you left off.
+
+**In game:** set **Display mode: Borderless** if you want the overlays. In "Fullscreen" mode Windows can't draw any window on top of the game.
+
+## The setup wizard
+The game doesn't write your full quest list to its logs. It only logs quests as they start, complete or fail, and it deletes old logs (the launcher's "Clear Cache" does too). So the first time you open the app, a short wizard asks for:
+
+1. **Folders:** the game's `Logs` folder and your `Screenshots` folder. Both are usually found automatically.
+2. **Your level:** the *Available* quest list is filtered by it.
+3. **Your active quests.** The easiest way is a screenshot: open **Character → Tasks** in game and press your screenshot key (scroll and take a few more if the list is long), then click **Read recent screenshots**. The app reads quest names from the images on your PC and adds them; remove any wrong ones with ✕. You can also search by name.
+   Every quest before the ones you pick is counted as completed.
+
+After that, the app follows the logs. You can reopen the wizard from the **Setup wizard** button in the left panel.
+
+## Your first raid
+1. Start a raid. The map is picked from the logs (or choose it at the top of the map).
+2. Press your screenshot key (PrtScn by default). An arrow shows your position and the way you face; on maps with floors, the floor is picked for you.
+3. The position card shows the **3 nearest extracts** (straight-line distance and a direction arrow; switch between PMC and Scav). Screenshots from the same raid are drawn as a dashed trail.
+
+![Main window](images/map.png)
+
+## Around the main window
+- **Top bar:** pages, search, overlay buttons, phone, squad, and the game mode badge.
+- **Search (Ctrl+K or /):** pages, commands (open minimap or GPS), maps, quests, traders, hideout stations and about 5,000 items.
+- **Shortcuts:** ☰ or **Ctrl+B** hides the quest panel, **Ctrl+1…8** switches pages, **?** lists all shortcuts.
+- **Status bar:** whether the game is running and you're in a raid (and for how long), whether the logs and screenshot folders are working, when the last screenshot came in, and whether data has loaded. Click a red item to open Settings.
+- **Notifications** stack at the bottom right. Quest notices have a **Show** button. Hovering keeps them open.
+
+## Settings (⚙)
+- **General:** language, game mode (auto or fixed), folders, the setup wizard, progress and backups.
+- **Shortcuts:** overlay keys, item recognition, Shift+Click.
+- **Privacy & about:** update checks and automatic download, optional wipe stats.
+
+## Progress, backups and a new wipe
+In **Settings → General → Progress and backups**:
+- Your progress is backed up the first time you open the app each day (last 10 days, in `%APPDATA%\tarkov-yardimci\backups`).
+- **Export / Import** saves your progress to one JSON file or restores it on another PC. The current state is backed up before an import.
+- **New wipe / prestige** resets quests, objectives, hideout and item progress for the active mode only, and can keep your level. A backup is taken first. Other modes, raid history, markers and settings don't change.
+
+## Updates
+The installed app checks GitHub Releases 15 seconds after launch and every 6 hours. A new version downloads in the background and its signature is checked. You get a "Restart" notice and a green **Update** button in the status bar; if you wait, it installs when you quit. Progress is kept. You can turn checks or automatic download off in **Settings → Privacy & about**.
