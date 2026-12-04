@@ -49,7 +49,7 @@ The screenshots in these docs were made this way, on a demo profile.
 ## Releasing
 Releases are built by GitHub Actions ([release.yml](../.github/workflows/release.yml)):
 1. Bump the version in `src-tauri/tauri.conf.json`, `Cargo.toml` (`workspace.package.version`) and `package.json`, and add a section to `CHANGELOG.md`.
-2. Commit, then tag and push: `git tag v1.1.0` and `git push origin v1.1.0`. A tag with a suffix (`v1.1.0-beta.1`) becomes a pre-release.
+2. Commit, then tag and push: `git tag v1.1.0` and `git push origin v1.1.0`. Betas (`v1.1.0-beta.1`) are published as normal releases, not pre-releases: installed apps find updates through GitHub's "latest release", which skips pre-releases.
 3. The workflow checks that the tag matches the version, runs the tests, builds the signed installer and opens a **draft** release with `TarkovCompanion-Setup-<version>.exe`, its `.sig` file and `latest.json`, with notes taken from the changelog.
 4. Check the draft and click **Publish**. Installed apps only see published releases.
 

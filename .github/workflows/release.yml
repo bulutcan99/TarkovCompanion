@@ -3,6 +3,8 @@ name: Release
 # Push a tag like v1.1.0 or v1.1.0-beta.1. The workflow builds the signed installer and
 # opens a DRAFT GitHub Release with the installer, its .sig file and latest.json.
 # Check the draft and publish it by hand; installed apps only see published releases.
+# Betas are NOT marked as pre-releases: installed apps look for updates at
+# releases/latest/download/latest.json, and GitHub's "latest" skips pre-releases.
 # Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one).
 
 on:
@@ -92,6 +94,5 @@ jobs:
           $files = @(Get-ChildItem dist -File | Where-Object { $_.Name -like 'TarkovCompanion-Setup-*' -or $_.Name -eq 'latest.json' } | ForEach-Object FullName)
           if ($files.Count -ne 3) { throw "Expected 3 release files in dist, found $($files.Count)" }
           $ghArgs = @('release', 'create', $tag) + $files + @('--repo', '${{ github.repository }}', '--draft', '--title', "Tarkov Companion $tag", '--notes-file', 'release-notes.md')
-          if ($tag -match '-') { $ghArgs += '--prerelease' }
           gh @ghArgs
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
