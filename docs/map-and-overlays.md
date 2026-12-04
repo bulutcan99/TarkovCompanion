@@ -25,7 +25,7 @@ Turn layers on and off in the **Layers** panel at the top right (your choice is 
 Markers that aren't on the selected floor are faded. Zoom and position are saved per map. Data comes from json.tarkov.dev, for your game mode, cached for 24 hours.
 
 ## Raid plan
-At the bottom left of the map: your **active objectives on this map** (click to show them), the **keys** to bring, and **items to place or mark**. With a squad, your friends' objectives on this map are listed too, in their colours, and quests you share are tagged "shared".
+At the bottom left of the map: your **active objectives on this map** (click to show them), the **keys** to bring, and **items to place or mark**. The **Notes** box keeps your own notes for this map, or general notes for all maps (saved on this PC). With a squad, your friends' objectives on this map are listed too, in their colours, and quests you share are tagged "shared".
 
 ## Overlays: minimap, GPS, item finder
 Small windows that stay on top of the game (Borderless mode). They never take focus from the game.

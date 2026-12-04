@@ -5,10 +5,11 @@
 
 Three tabs:
 - **Items I need:** every item your unfinished quests and hideout levels require, with found-in-raid (FiR) counts and prices. Mark how many you've collected with **−/+** (Shift adds 10). The total cost of what's missing is at the top.
-- **Keys:** keys your unfinished quests need and their maps, active quests first. Totals at the top: needed, owned, missing, what the missing ones cost and keys you own but no longer need. Mark the ones you have with **Owned** and filter by needed, missing, owned, in active quests or no longer needed.
+- **Keys:** keys your unfinished quests need and their maps, active quests first. Totals at the top: needed, owned, missing, what the missing ones cost and keys you own but no longer need. Keys are grouped by map. Mark the ones you have with **Owned** and filter by needed, missing, owned, in active quests or no longer needed.
+- **Watch:** items you starred (☆ in the item panel), each with a target count of your own. The F3 tooltip says when a scanned item is on this list.
 - **All items:** search everything.
 
-The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, and where it's used in barters and crafts.
+The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, which quest unlocks buying it from a trader, and where it's used in barters and crafts.
 
 ## Item finder (Ctrl+Shift+F)
 In game, **Ctrl+Shift+F** opens a small window on top: type an item name (for example "gpu") to see quest and hideout needs and the price, and mark what you've collected with +/−. **Esc** closes it and returns you to the game. With an empty search box it lists your last 40 scans.

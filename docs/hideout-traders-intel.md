@@ -4,12 +4,15 @@
 ![Hideout](images/hideout.png)
 
 **Build** tab:
+- A **station strip** at the top shows every station with its level: ready to upgrade, missing items, locked or maxed. Click one to jump to it.
+- **Upgrade** raises a station by one level. With **deduct items on upgrade** ticked, the items it needs are taken off your collected counts first.
+- **Active bonuses** lists what all your built stations give you together.
 - Pick each station's current level once (saved per game mode). You see the items the next level needs (FiR = found in raid), station / trader loyalty / skill requirements (✓/✗), build time and approximate cost. Stations you can build now have a green frame.
 - **Shopping list** at the top adds up everything every station's next level needs.
 - Each station shows its current bonuses ("Now") and what the next level adds ("You gain").
 - **Bitcoin farm calculator:** time per BTC, BTC and income per day, and how many days your GPUs take to pay for themselves.
 
-**Crafts** tab: crafts you can run, sorted by profit per hour. Cost is the cheapest way to buy the inputs (flea or trader); value is the best sale (after the flea fee, or to a trader). Tools aren't counted. Below the flea market unlock level, only trader prices are used.
+**Crafts** tab: crafts you can run, sorted by profit per hour. Cost is the cheapest way to buy the inputs (flea or trader); value is the best sale (after the flea fee, or to a trader). Tools aren't counted. **Hide busy stations** leaves out crafts on stations that have a timer running. Below the flea market unlock level, only trader prices are used.
 When you start a craft in game, press **Started**: a timer begins and you get a Windows notification when it's done (the app must be running). **+ Timer** adds your own timer, for example for the Scav Case or the water collector.
 
 Limits: times are base times (Hideout Management, fuel and GPU count change them); the flea fee is approximate; the game doesn't log craft starts, so timers are started by hand. Prices come from json.tarkov.dev, refreshed every 3 hours.
@@ -18,7 +21,7 @@ Limits: times are base times (Hideout Management, fuel and GPU count change them
 ![Traders](images/traders.png)
 
 Restock countdowns (tarkov.dev's estimate; tick "notify" for a Windows notification), your loyalty level and what the next one needs, and how many of the trader's quests you've done.
-**Profitable flips** (the second tab): trader offers that sell for more on the flea market, after the fee, sorted by profit per restock (purchase limit × profit), per item or by percent. Offers locked by your loyalty level or a quest are marked; set your loyalty levels so this is right. Flea prices are tarkov.dev's 24-hour average, so check the price in game before buying a lot.
+**Profitable flips** (the second tab): trader offers that sell for more on the flea market, after the fee, sorted by profit per restock (purchase limit × profit), per item or by percent. The traders' restock countdowns are shown above the list. Offers locked by your loyalty level or a quest are marked; set your loyalty levels so this is right. Flea prices are tarkov.dev's 24-hour average, so check the price in game before buying a lot.
 
 **Inventory** opens everything the trader sells: cash and barter tabs, search, "only unlocked". Each row shows the loyalty level, quest lock and purchase limit. Items cheaper than flea are marked, and so are items you need. Barters show profit or loss.
 

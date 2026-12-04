@@ -7,9 +7,10 @@ The **Overview** page is where the app opens the first time (after that it opens
 
 - **Next raid:** the map where your active quests have the most unfinished objectives, with the quests listed and an **Open map** button. The next best maps are below.
 - **Next quest:** the best available quest to take, why (how many quests it unlocks, Kappa, same map as your active ones) and **Make active**, plus a few other good options.
-- **Progress:** quests, Kappa and Lightkeeper quests, items collected for quests and hideout, hideout levels.
+- **Progress:** quests, Kappa and Lightkeeper quests, Kappa items, items collected for quests and hideout, hideout levels.
+- **Goals:** click the Kappa or Lightkeeper card to see every quest on the way to Collector (Kappa) or Keeper's Word (Lightkeeper), grouped by trader, and the items Collector wants with how many you have.
 - **Trader loyalty:** your level and quest progress for each trader.
-- **Weekly pace:** quests you finished each week for the last 8 weeks, and how many weeks Kappa takes at your recent pace.
+- **Weekly pace:** quests you finished each week for the last 8 weeks, how many weeks Kappa takes at your recent pace, the XP and roubles your finished quests gave and your latest completions.
 
 ## Quest panel
 The left panel lists quests in four tabs: **Active**, **Available**, **Completed** and **All**, grouped by trader or by map (the **By trader / By map** menu; by map uses each quest's unfinished objectives). Click a header to fold it. Search by quest or trader name, or tick **this map** to see only quests on the current map. The map tag turns green when the quest is on the map you're on, and **opens N** tells how many quests depend on it.
@@ -20,7 +21,8 @@ Click ☆ to make a quest a **favorite**: favorites stay at the top of every tab
 
 Click a quest to open it:
 - an objective progress bar, and **−/+ counters** for multi-step objectives (for example 2/5 kills);
-- rewards (XP, reputation, items);
+- rewards (XP, reputation, items) and the trader offers and barters the quest **unlocks**;
+- **Required items and keys** for its objectives, with how many you have (click one to open it in Items);
 - ◎ shows the objective on the map;
 - buttons to set the quest active, completed or failed by hand, open its wiki page or hide it;
 - **Helps unlock:** the quests that need this one, marked **ready** when nothing else blocks them or **waiting** with what's still missing.

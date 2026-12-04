@@ -59,14 +59,15 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
 **Ctrl+K** (veya **/**) her yerden arar: sayfalar, komutlar (minimap/GPS aç), haritalar, görevler, tüccarlar, hideout istasyonları, ~5000 eşya. Türkçe harf yazmasan da bulur ("gorev" → "Görev"). ↑↓ seç, Enter aç.
 
 ## Raid planı (harita)
-Haritanın sol altında: seçili haritadaki **aktif görev hedeflerin** (tıkla → haritada göster), yanına alman gereken **anahtarlar** ve **yerleştirilecek / işaretleyici eşyalar**.
+Haritanın sol altında: seçili haritadaki **aktif görev hedeflerin** (tıkla → haritada göster), yanına alman gereken **anahtarlar** ve **yerleştirilecek / işaretleyici eşyalar**. **Notlar** kutusunda bu harita için ya da tüm haritalar için kendi notların durur (bu bilgisayarda saklanır).
 
 ## Eşyalar
-**Eşyalar** sayfası, üç sekme:
+**Eşyalar** sayfası, dört sekme:
 - **Bana gerekenler**: bitmemiş görevlerin ve yapılmamış hideout seviyelerin için gereken her eşya; FiR (raid'de bulunmuş) sayısı, fiyat. **−/+** ile kaç tane topladığını işaretle (Shift = 10'ar). Eksiklerin toplam maliyeti üstte.
-- **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar ve haritaları; aktif görevdekiler önce. Üstte özet: gereken, elimde, eksik, eksiklerin fiyatı, artık gerekmeyen. Her anahtarda **Elimde** düğmesi ve süzgeçler (gereken, eksik, elimde, aktif görevde, artık gerekmeyen).
+- **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar, haritaya göre gruplu; aktif görevdekiler önce. Üstte özet: gereken, elimde, eksik, eksiklerin fiyatı, artık gerekmeyen. Her anahtarda **Elimde** düğmesi ve süzgeçler (gereken, eksik, elimde, aktif görevde, artık gerekmeyen).
+- **Takip**: ☆ ile yıldızladığın eşyalar, her biri için kendi hedef sayın. F3 bilgi kutusu, taranan eşya bu listedeyse söyler.
 - **Tüm eşyalar**: arama.
-Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, en iyi satış, hücre başı değer, hangi görevler ve hideout seviyeleri istiyor, takasla nasıl alınır, takasta / üretimde nerede kullanılır.
+Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, en iyi satış, hücre başı değer, hangi görevler ve hideout seviyeleri istiyor, takasla nasıl alınır, tüccardan alımını hangi görev açar, takasta / üretimde nerede kullanılır.
 
 ## Eşya bul (oyun üstü, Ctrl+Shift+F)
 Oyundayken **Ctrl+Shift+F** küçük bir pencere açar: eşya adını yaz (ör. "gpu"), görev/hideout ihtiyacını ve fiyatını gör, topladığını +/− ile işaretle. **Esc** kapatır, oyuna dönersin.
@@ -124,13 +125,15 @@ Harf/rakam/ok tuşları tek başına atanamaz; Ctrl, Alt veya Shift ile birlikte
 Uygulama ilk seferde **Genel bakış** sayfasında açılır (sonra en son kullandığın sayfada; yeni raid başlayınca harita öne gelir. Kısayol **Ctrl+0**).
 - **Sıradaki raid:** aktif görevlerinin en çok bitmemiş hedefinin olduğu harita, o görevler ve **Haritayı aç** düğmesi; altında sıradaki haritalar.
 - **Sıradaki görev:** alınabilir en iyi görev, nedeni (kaç görev açtığı, Kappa, aktif görevlerinle aynı harita), **Aktif yap**; altında diğer iyi seçenekler.
-- **İlerleme:** görevler, Kappa ve Lightkeeper görevleri, görev ve hideout için toplanan eşyalar, hideout seviyeleri.
-- **Tüccar sadakati** ve **haftalık tempo:** son 8 haftada her hafta bitirdiğin görevler ve bu tempoyla Kappa'nın kaç hafta süreceği.
+- **İlerleme:** görevler, Kappa ve Lightkeeper görevleri, Kappa eşyaları, görev ve hideout için toplanan eşyalar, hideout seviyeleri.
+- **Hedefler:** Kappa ya da Lightkeeper kartına tıkla: Collector'a (Kappa) ya da Keeper's Word'e (Lightkeeper) giden yoldaki tüm görevler tüccara göre, Collector'ın istediği eşyalar ve kaçının elinde olduğu.
+- **Tüccar sadakati** ve **haftalık tempo:** son 8 haftada her hafta bitirdiğin görevler ve bu tempoyla Kappa'nın kaç hafta süreceği, görevlerden kazandığın XP ve ruble, son tamamladıkların.
 
 ## Görev listesi
 - ☆ ile göreve **favori** ekle: favoriler her sekmenin en üstünde durur. Görevi açıp **Gizle** dersen listeden çıkar; listenin sonundaki bağlantı gizlileri tekrar gösterir.
 - **Tüccara göre / Haritaya göre** gruplama (haritaya göre, görevin bitmemiş hedeflerinin haritalarını kullanır).
 - Kartta **N açar**: bu görev bitince (dolaylı dahil) kaç görev açılır. Görevi açınca **Açtığı görevler** listelenir: başka engeli yoksa **hazır**, yoksa **bekliyor** ve neyin eksik olduğu.
+- Görev detayında hedeflerin istediği **eşyalar ve anahtarlar** (kaçı elinde) ve görevin **açtığı tüccar teklifleri ve takaslar**.
 
 ## Görev ağacı ve önerilen görevler
 Sol üstte **Görev ağacı**: tüccar seç, görevler ön koşul zinciriyle soldan sağa dizilir. Renkler: yeşil bitti, sarı aktif, mavi alınabilir, gri kilitli.
@@ -141,17 +144,18 @@ Bir göreve tıkla: soldaki listede açılır, oradan Aktif yap / Tamamlandı de
 ## Tüccarlar
 **Tüccarlar** sayfası: stok yenileme geri sayımı (tarkov.dev tahmini; "haber ver" işaretlersen Windows bildirimi gelir),
 sadakat seviyeni (LL) seçersen bir sonraki seviye için gereken oyuncu seviyesi ve itibar, tüccarın görevlerinden kaçı bitti.
-**Kârlı al-sat** sekmesi: tüccardan alıp bit pazarında (ücret düşülünce) daha pahalıya satılan teklifler; stok başı kâr (alım limiti × kâr), adet başı kâr ya da kâr oranına göre sıralı. Sadakat seviyesi veya görev kilidi olanlar işaretlenir. Bit pazarı fiyatı 24 saatlik ortalamadır; çok almadan önce fiyatı oyunda kontrol et.
+**Kârlı al-sat** sekmesi: tüccardan alıp bit pazarında (ücret düşülünce) daha pahalıya satılan teklifler; stok başı kâr (alım limiti × kâr), adet başı kâr ya da kâr oranına göre sıralı. Sadakat seviyesi veya görev kilidi olanlar işaretlenir. Listenin üstünde tüccarların stok yenileme sayaçları var. Bit pazarı fiyatı 24 saatlik ortalamadır; çok almadan önce fiyatı oyunda kontrol et.
 **Envanter** düğmesi tüccarın sattığı her şeyi açar: nakit / takas sekmeleri, arama, "sadece açık olanlar". Her satırda LL ve görev kilidi, alım limiti gösterilir. Bit pazarından ucuzsa "bit pazarından %x ucuz" yazar, ihtiyacın olan eşyalar işaretlenir. Takaslarda kâr / zarar hesaplanır.
 
 ## Hideout
 **Hideout** sayfası, iki sekme:
-- **İnşa**: her istasyonun yanındaki listeden şu anki seviyeni seç (bir kerelik; moda göre ayrı saklanır). Bir sonraki seviye için gereken eşyalar (FiR = raid'de bulunmuş olmalı),
+- **İnşa**: üstteki **istasyon şeridi** her istasyonu seviyesiyle gösterir (yükseltmeye hazır, eşya eksik, kilitli, son seviye); tıklayınca istasyona gider. **Yükselt** istasyonu bir seviye artırır; **yükseltince eşyaları düş** işaretliyse gereken eşyalar önce toplanan sayılarından düşülür. **Aktif bonuslar** kurulu istasyonların toplam bonuslarını listeler.
+  Her istasyonun yanındaki listeden şu anki seviyeni seç (bir kerelik; moda göre ayrı saklanır). Bir sonraki seviye için gereken eşyalar (FiR = raid'de bulunmuş olmalı),
   istasyon / tüccar LL / beceri koşulları (✓/✗), inşa süresi ve yaklaşık maliyet. Koşulları tamam olanlar yeşil çerçeveli.
   Üstteki **Alışveriş listesi** tüm istasyonların bir sonraki seviyesi için gereken her şeyin toplamı.
   Her istasyonda şu anki seviyenin bonusları ("Şu an") ve bir sonraki seviyenin kazandırdıkları ("Kazanırsın").
   **Bitcoin farm hesaplayıcı**: GPU sayına göre 1 BTC süresi, günlük BTC ve gelir, GPU'ların kendini kaç günde ödediği.
-- **Üretim**: yapabildiğin üretimler saatlik kâra göre sıralı. Maliyet = en ucuz alış (bit pazarı veya tüccar), değer = en iyi satış (bit pazarı ücreti düşülmüş, veya tüccar). Aletler maliyete katılmaz.
+- **Üretim**: yapabildiğin üretimler saatlik kâra göre sıralı. Maliyet = en ucuz alış (bit pazarı veya tüccar), değer = en iyi satış (bit pazarı ücreti düşülmüş, veya tüccar). Aletler maliyete katılmaz. **Meşgul istasyonları gizle**, zamanlayıcısı çalışan istasyonların üretimlerini saklar.
   Seviyen bit pazarı seviyesinin altındaysa sadece tüccar fiyatları kullanılır.
   Oyunda bir üretimi başlattığında **Başlattım**'a bas: zamanlayıcı kurulur, bitince Windows bildirimi gelir (uygulama açık olmalı).
   **+ Zamanlayıcı** ile Scav Case, su toplayıcı ya da başka bir şey için kendi süreli zamanlayıcını kurabilirsin (tarkov.dev'de Scav Case süreleri yok).
