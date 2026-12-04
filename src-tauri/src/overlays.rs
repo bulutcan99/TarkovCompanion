@@ -1,0 +1,515 @@
+//! Oyunun üstünde duran pencereler: minimap, GPS, eşya bul, imleç yanı bilgi kutusu (overlays.js).
+//! Sadece Windows penceresi; oyuna hiçbir şekilde dokunmaz. Kısayollar Windows'a kaydedilir:
+//! oyuna tuş GÖNDERMEZ, sadece basıldığını dinler. Tarkov "Fullscreen" modunda hiçbir pencere üstte
+//! görünemez; "Borderless" gerekir.
+use crate::{app, emit, emit_to, state::ST, win32, window_builder};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tc_core::T;
+
+struct Kind {
+    w: f64,
+    h: f64,
+    transparent: bool,
+    title: &'static str,
+    interactive: bool,
+    tip: bool,
+}
+const KINDS: [(&str, Kind); 4] = [
+    ("minimap", Kind { w: 420.0, h: 420.0, transparent: false, title: "Minimap", interactive: false, tip: false }),
+    ("gps", Kind { w: 260.0, h: 370.0, transparent: true, title: "GPS", interactive: false, tip: false }),
+    // Eşya bul: yazı yazılan pencere, kilitten etkilenmez; açılınca odak alır, Esc ile kapanır
+    ("finder", Kind { w: 420.0, h: 600.0, transparent: false, title: "Eşya bul", interactive: true, tip: false }),
+    // Tanıma sonucu imlecin yanında: tıklamalar içinden geçer, odak almaz, kendiliğinden kaybolur
+    ("tip", Kind { w: 320.0, h: 150.0, transparent: true, title: "Eşya bilgisi", interactive: false, tip: true }),
+];
+fn kind(k: &str) -> Option<&'static Kind> {
+    KINDS.iter().find(|(n, _)| *n == k).map(|(_, v)| v)
+}
+
+pub const DEFAULT_KEYS: [(&str, &str); 10] = [
+    ("toggleMinimap", "F10"),
+    ("toggleGps", "F9"),
+    ("seeThrough", "F6"),
+    ("zoomPlayer", "F7"),
+    ("overview", "F8"),
+    ("lock", "CommandOrControl+Shift+L"),
+    ("toggleFinder", "CommandOrControl+Shift+F"),
+    ("scanItem", "F3"),
+    ("openLastWiki", ""),
+    ("openLastDev", ""),
+];
+const KEY_LABELS: [(&str, &str); 10] = [
+    ("toggleMinimap", "Minimap aç/kapa"),
+    ("toggleGps", "GPS aç/kapa"),
+    ("seeThrough", "Minimap yarı saydam"),
+    ("zoomPlayer", "Oyuncuya yakınlaş"),
+    ("overview", "Tüm harita"),
+    ("lock", "Kilitle / taşı"),
+    ("toggleFinder", "Eşya bul penceresi"),
+    ("scanItem", "İmlecin altındaki eşyayı tanı"),
+    ("openLastWiki", "Son tanınan eşyanın wiki sayfası"),
+    ("openLastDev", "Son tanınan eşyanın tarkov.dev sayfası"),
+];
+fn label_of(action: &str) -> String {
+    KEY_LABELS.iter().find(|(k, _)| *k == action).map(|(_, l)| T!(l)).unwrap_or_else(|| action.to_string())
+}
+
+struct Ov {
+    locked: bool,
+    loaded: HashMap<String, bool>,
+    /// pencere yüklenince gönderilecek komut
+    pending: HashMap<String, Value>,
+    key_errors: Vec<String>,
+    tip_anchor: Option<(f64, f64)>,
+    tip_gen: u64,
+    hide_gen: u64,
+}
+static OV: Lazy<Mutex<Ov>> = Lazy::new(|| {
+    Mutex::new(Ov { locked: true, loaded: HashMap::new(), pending: HashMap::new(), key_errors: vec![], tip_anchor: None, tip_gen: 0, hide_gen: 0 })
+});
+
+fn win(k: &str) -> Option<WebviewWindow> {
+    app().get_webview_window(k)
+}
+
+// ---------- ayarlar: settings.overlays[kind] = {visible, bounds, seeThrough, opacity} ----------
+fn cfg_get(kind: &str) -> Map<String, Value> {
+    let mut st = ST.lock();
+    let ov = st.settings.entry("overlays").or_insert_with(|| json!({}));
+    if !ov.is_object() {
+        *ov = json!({});
+    }
+    let e = ov.as_object_mut().unwrap().entry(kind.to_string()).or_insert_with(|| json!({ "visible": false, "bounds": null, "seeThrough": false, "opacity": 0.55 }));
+    e.as_object().cloned().unwrap_or_default()
+}
+fn cfg_set(kind: &str, key: &str, v: Value) {
+    cfg_get(kind);
+    let mut st = ST.lock();
+    st.settings["overlays"][kind][key] = v;
+    persist();
+}
+static SAVE_GEN: Lazy<Mutex<u64>> = Lazy::new(|| Mutex::new(0));
+fn persist() {
+    let g = {
+        let mut s = SAVE_GEN.lock();
+        *s += 1;
+        *s
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        if *SAVE_GEN.lock() == g {
+            let st = ST.lock();
+            crate::state::save_settings(&st);
+        }
+    });
+}
+
+fn apply_lock(k: &str) {
+    let Some(w) = win(k) else { return };
+    let locked = OV.lock().locked;
+    if k == "finder" {
+        return emit_to(k, "overlay-lock", false);
+    }
+    if k == "tip" {
+        let _ = w.set_ignore_cursor_events(true); // bilgi kutusu her zaman tıklanamaz
+        win32::set_no_activate(&w, true);
+        return;
+    }
+    let _ = w.set_ignore_cursor_events(locked);
+    let _ = w.set_resizable(!locked);
+    win32::set_no_activate(&w, locked);
+    emit_to(k, "overlay-lock", locked);
+}
+fn apply_see_through(k: &str) {
+    let Some(w) = win(k) else { return };
+    let c = cfg_get(k);
+    let on = c.get("seeThrough").and_then(Value::as_bool).unwrap_or(false);
+    let op = c.get("opacity").and_then(Value::as_f64).unwrap_or(0.55);
+    win32::set_opacity(&w, if on { op } else { 1.0 });
+}
+
+fn work_areas() -> Vec<(f64, f64, f64, f64)> {
+    app()
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let a = m.work_area();
+            (a.position.x as f64, a.position.y as f64, a.size.width as f64, a.size.height as f64)
+        })
+        .collect()
+}
+fn primary_area() -> (f64, f64, f64, f64) {
+    app().primary_monitor().ok().flatten().map(|m| {
+        let a = m.work_area();
+        (a.position.x as f64, a.position.y as f64, a.size.width as f64, a.size.height as f64)
+    }).unwrap_or((0.0, 0.0, 1920.0, 1040.0))
+}
+fn default_bounds(k: &str) -> (f64, f64, f64, f64) {
+    let (x, y, w, h) = primary_area();
+    let kd = kind(k).unwrap();
+    match k {
+        "finder" => (x + ((w - kd.w) / 2.0).round(), y + 80.0, kd.w, kd.h),
+        "gps" => (x + w - kd.w - 40.0, y + h - kd.h - 60.0, kd.w, kd.h),
+        _ => (x + w - kd.w - 40.0, y + 60.0, kd.w, kd.h),
+    }
+}
+fn visible_on_some_screen(b: (f64, f64, f64, f64)) -> bool {
+    work_areas().iter().any(|a| b.0 < a.0 + a.2 - 40.0 && b.0 + b.2 > a.0 + 40.0 && b.1 < a.1 + a.3 - 40.0 && b.1 + b.3 > a.1)
+}
+
+pub fn is_open(k: &str) -> bool {
+    win(k).is_some()
+}
+
+pub fn open(k: &str, inactive: bool) -> Option<WebviewWindow> {
+    if let Some(w) = win(k) {
+        return Some(w);
+    }
+    let kd = kind(k)?;
+    let c = cfg_get(k);
+    let b = c
+        .get("bounds")
+        .and_then(|b| Some((b.get("x")?.as_f64()?, b.get("y")?.as_f64()?, b.get("width")?.as_f64()?, b.get("height")?.as_f64()?)))
+        .filter(|b| visible_on_some_screen(*b))
+        .unwrap_or_else(|| default_bounds(k));
+    let locked = OV.lock().locked;
+    OV.lock().loaded.insert(k.to_string(), false);
+    let kk = k.to_string();
+    let w = window_builder(app(), k, k)
+        .title(T!(kd.title))
+        .decorations(false)
+        .transparent(kd.transparent)
+        .background_color(if kd.transparent { tauri::window::Color(0, 0, 0, 0) } else { tauri::window::Color(0x0e, 0x10, 0x13, 0xff) })
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(!kd.tip && (kd.interactive || !locked))
+        .shadow(!kd.tip)
+        .minimizable(false)
+        .maximizable(false)
+        .focused(false)
+        .visible(false)
+        .on_page_load(move |_w, p| {
+            if p.event() == tauri::webview::PageLoadEvent::Finished {
+                let kk = kk.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    on_loaded(&kk, inactive);
+                });
+            }
+        })
+        .build()
+        .ok()?;
+    let _ = w.set_position(PhysicalPosition::new(b.0, b.1));
+    let _ = w.set_size(PhysicalSize::new(b.2, b.3));
+    if !kd.tip {
+        let kk = k.to_string();
+        w.on_window_event(move |e| match e {
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => remember(&kk),
+            tauri::WindowEvent::Focused(true) if kk == "finder" => {
+                OV.lock().hide_gen += 1; // kullanıcı pencereyle uğraşıyor: kendiliğinden gizlenmesin
+                emit_to("finder", "overlay-cmd", json!({ "cmd": "stopAutoHide" }));
+            }
+            tauri::WindowEvent::Destroyed => {
+                OV.lock().loaded.remove(&kk);
+                emit("overlay-state", state(), None);
+            }
+            _ => {}
+        });
+        cfg_set(k, "visible", json!(true));
+    }
+    emit("overlay-state", state(), None);
+    Some(w)
+}
+fn on_loaded(k: &str, inactive: bool) {
+    let Some(w) = win(k) else { return };
+    let kd = kind(k).unwrap();
+    OV.lock().loaded.insert(k.to_string(), true);
+    if !kd.tip {
+        if kd.interactive && !inactive {
+            let _ = w.show(); // yazmak için odak gerekli
+            let _ = w.set_focus();
+        } else {
+            win32::show_inactive(&w); // oyundan odağı çalma
+        }
+        apply_see_through(k);
+    }
+    apply_lock(k);
+    let pending = OV.lock().pending.remove(k);
+    if let Some(cmd) = pending {
+        emit_to(k, "overlay-cmd", cmd);
+        if k == "tip" {
+            place_and_show_tip(None);
+        }
+    }
+}
+fn loaded(k: &str) -> bool {
+    OV.lock().loaded.get(k).copied().unwrap_or(false)
+}
+/// Komutu pencereye gönder; pencere henüz yükleniyorsa yüklenince gönderilir
+fn send_cmd(k: &str, cmd: Value) {
+    if loaded(k) {
+        emit_to(k, "overlay-cmd", cmd);
+    } else {
+        OV.lock().pending.insert(k.to_string(), cmd);
+    }
+}
+fn remember(k: &str) {
+    let Some(w) = win(k) else { return };
+    if let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) {
+        cfg_set(k, "bounds", json!({ "x": p.x, "y": p.y, "width": s.width, "height": s.height }));
+    }
+}
+
+pub fn close(k: &str) {
+    cfg_set(k, "visible", json!(false));
+    if let Some(w) = win(k) {
+        let _ = w.destroy();
+    }
+    emit("overlay-state", state(), None);
+}
+pub fn toggle(k: &str) {
+    let Some(w) = win(k) else {
+        open(k, false);
+        return;
+    };
+    // Eşya bul: açık ama arkadaysa (ya da gizlendiyse) öne getir, öndeyse kapat
+    if kind(k).map_or(false, |x| x.interactive) && (!w.is_focused().unwrap_or(false) || !w.is_visible().unwrap_or(false)) {
+        OV.lock().hide_gen += 1;
+        let _ = w.show();
+        let _ = w.set_focus();
+        emit_to(k, "overlay-cmd", "focusSearch");
+        emit("overlay-state", state(), None);
+        return;
+    }
+    close(k);
+}
+pub fn set_locked(v: bool) {
+    OV.lock().locked = v;
+    for (k, _) in KINDS.iter() {
+        apply_lock(k);
+    }
+    emit("overlay-state", state(), None);
+}
+pub fn toggle_see_through(k: &str) {
+    let on = cfg_get(k).get("seeThrough").and_then(Value::as_bool).unwrap_or(false);
+    cfg_set(k, "seeThrough", json!(!on));
+    apply_see_through(k);
+    emit("overlay-state", state(), None);
+}
+
+pub fn keys() -> Map<String, Value> {
+    let mut m: Map<String, Value> = DEFAULT_KEYS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+    if let Some(Value::Object(h)) = ST.lock().settings.get("hotkeys") {
+        for (k, v) in h {
+            m.insert(k.clone(), v.clone());
+        }
+    }
+    m
+}
+pub fn state() -> Value {
+    let see = |k: &str| cfg_get(k).get("seeThrough").and_then(Value::as_bool).unwrap_or(false);
+    let ov = OV.lock();
+    let finder_open = win("finder").map_or(false, |w| w.is_visible().unwrap_or(false));
+    json!({
+        "locked": ov.locked,
+        "minimap": { "open": win("minimap").is_some(), "seeThrough": see("minimap") },
+        "gps": { "open": win("gps").is_some(), "seeThrough": see("gps") },
+        "finder": { "open": finder_open },
+        "keys": keys(),
+        "defaults": DEFAULT_KEYS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>(),
+        "labels": KEY_LABELS.iter().map(|(k, v)| (k.to_string(), json!(T!(v)))).collect::<Map<_, _>>(),
+        "keyErrors": ov.key_errors,
+    })
+}
+
+// ---------- kısayollar ----------
+fn run_action(action: &str) {
+    match action {
+        "toggleMinimap" => toggle("minimap"),
+        "toggleGps" => toggle("gps"),
+        "seeThrough" => toggle_see_through("minimap"),
+        "zoomPlayer" => emit("overlay-cmd", "zoomPlayer", None),
+        "overview" => emit("overlay-cmd", "overview", None),
+        "lock" => {
+            let l = OV.lock().locked;
+            set_locked(!l)
+        }
+        "toggleFinder" => toggle("finder"),
+        "scanItem" => crate::handlers::scan_now(),
+        "openLastWiki" => crate::handlers::open_last_scanned("wiki"),
+        "openLastDev" => crate::handlers::open_last_scanned("dev"),
+        _ => {}
+    }
+}
+pub fn register_keys() {
+    let gs = app().global_shortcut();
+    let _ = gs.unregister_all();
+    let mut errors = vec![];
+    for (action, accel) in keys() {
+        let accel = accel.as_str().unwrap_or("").to_string();
+        if accel.is_empty() {
+            continue;
+        }
+        let a = action.clone();
+        let ok = gs
+            .on_shortcut(accel.as_str(), move |_app, _sc, ev| {
+                if ev.state() == ShortcutState::Pressed {
+                    // kısayol işleyicisinde pencere oluşturmak kilitlenebilir: ana iş parçacığına bırak
+                    let a = a.clone();
+                    let _ = app().run_on_main_thread(move || run_action(&a));
+                }
+            })
+            .is_ok();
+        if !ok {
+            errors.push(T!("{key} ({label}) kaydedilemedi: başka bir program kullanıyor olabilir", key = accel, label = label_of(&action)));
+        }
+    }
+    OV.lock().key_errors = errors;
+    emit("overlay-state", state(), None);
+}
+/// Ayarlarda yeni tuş yakalanırken kısayollar geçici olarak bırakılır (yoksa Windows tuşu yutar)
+pub fn pause_keys(pause: bool) -> Value {
+    if pause {
+        let _ = app().global_shortcut().unregister_all();
+    } else {
+        register_keys();
+    }
+    state()
+}
+
+// ---------- imlecin yanındaki bilgi kutusu ----------
+const TIP_MS: u64 = 7000;
+fn place_and_show_tip(height: Option<f64>) {
+    let Some(w) = win("tip") else { return };
+    let Some((ax, ay)) = OV.lock().tip_anchor else { return };
+    let areas = work_areas();
+    let wa = areas
+        .iter()
+        .copied()
+        .find(|a| ax >= a.0 && ax < a.0 + a.2 && ay >= a.1 && ay < a.1 + a.3)
+        .unwrap_or_else(primary_area);
+    let width = kind("tip").unwrap().w;
+    let cur_h = w.outer_size().map(|s| s.height as f64).unwrap_or(150.0);
+    let height = height.unwrap_or(cur_h).round().clamp(60.0, 480.0);
+    // imlecin sağ altı; sığmazsa sola / yukarı
+    let mut x = ax + 28.0;
+    let mut y = ay + 18.0;
+    if x + width > wa.0 + wa.2 {
+        x = ax - width - 16.0;
+    }
+    if y + height > wa.1 + wa.3 {
+        y = wa.1 + wa.3 - height - 4.0;
+    }
+    x = x.max(wa.0);
+    y = y.max(wa.1);
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+    let _ = w.set_size(PhysicalSize::new(width, height));
+    win32::show_inactive(&w);
+    let _ = w.set_ignore_cursor_events(true);
+}
+pub fn show_tip(payload: Value) {
+    let anchor = app().cursor_position().ok().map(|p| (p.x, p.y));
+    let gen = {
+        let mut o = OV.lock();
+        o.tip_anchor = anchor;
+        o.tip_gen += 1;
+        o.tip_gen
+    };
+    let mut cmd = payload;
+    cmd["cmd"] = json!("showTip");
+    cmd["hideMs"] = json!(TIP_MS);
+    if win("tip").is_none() {
+        open("tip", true);
+    }
+    send_cmd("tip", cmd);
+    if loaded("tip") {
+        place_and_show_tip(None);
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(TIP_MS)).await;
+        if OV.lock().tip_gen == gen {
+            if let Some(w) = win("tip") {
+                let _ = w.hide();
+            }
+        }
+    });
+}
+/// Bilgi kutusu içeriğine göre yükseklik bildirir (yalnızca tip penceresinden)
+pub fn tip_size(sender: &str, h: f64) {
+    if sender == "tip" {
+        place_and_show_tip(Some(h));
+    }
+}
+
+// ---------- tanınan eşyayı Eşya bul penceresinde göster (odak çalmadan, kendiliğinden gizlenir) ----------
+const AUTO_HIDE_MS: u64 = 9000;
+fn cursor_over(w: &WebviewWindow) -> bool {
+    let (Ok(p), Ok(pos), Ok(size)) = (app().cursor_position(), w.outer_position(), w.outer_size()) else { return false };
+    p.x >= pos.x as f64 && p.x < (pos.x + size.width as i32) as f64 && p.y >= pos.y as f64 && p.y < (pos.y + size.height as i32) as f64
+}
+fn schedule_auto_hide(ms: u64) {
+    let gen = {
+        let mut o = OV.lock();
+        o.hide_gen += 1;
+        o.hide_gen
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        if OV.lock().hide_gen != gen {
+            return;
+        }
+        let Some(w) = win("finder") else { return };
+        if !w.is_visible().unwrap_or(false) || w.is_focused().unwrap_or(false) {
+            return;
+        }
+        if cursor_over(&w) {
+            return schedule_auto_hide(2500);
+        }
+        let _ = w.hide();
+        emit("overlay-state", state(), None);
+    });
+}
+pub fn show_item(payload: Value) {
+    let w = match win("finder") {
+        Some(w) => w,
+        None => match open("finder", true) {
+            Some(w) => w,
+            None => return,
+        },
+    };
+    let auto = ST.lock().settings.get("finderAutoHide").and_then(Value::as_bool) != Some(false) && !w.is_focused().unwrap_or(false);
+    let mut cmd = payload;
+    cmd["cmd"] = json!("showItem");
+    cmd["hideMs"] = json!(if auto { AUTO_HIDE_MS } else { 0 });
+    send_cmd("finder", cmd);
+    if loaded("finder") && !w.is_visible().unwrap_or(false) {
+        win32::show_inactive(&w);
+    }
+    if auto {
+        schedule_auto_hide(AUTO_HIDE_MS);
+    } else {
+        OV.lock().hide_gen += 1;
+    }
+}
+/// Eşya bul penceresi görünürse içeriğini de güncelle
+pub fn finder_visible() -> bool {
+    win("finder").map_or(false, |w| w.is_visible().unwrap_or(false))
+}
+
+pub fn restore() {
+    for (k, kd) in KINDS.iter() {
+        if !kd.interactive && !kd.tip && cfg_get(k).get("visible").and_then(Value::as_bool).unwrap_or(false) {
+            open(k, true);
+        }
+    }
+}
+pub fn dispose() {
+    let _ = app().global_shortcut().unregister_all();
+}

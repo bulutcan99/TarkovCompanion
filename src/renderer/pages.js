@@ -1,0 +1,371 @@
+'use strict';
+/* global tq, state, $, esc, toast, map, questStatus, STATUS_TR, renderQuests, IS_MAIN */
+// Ana penceredeki sayfalar: Görev ağacı (önerilen görevlerle) ve Tüccarlar.
+
+const page = { current: 'map', treeTrader: localStorage.getItem('treeTrader') || 'prapor', traders: null, tradersLoading: null };
+
+function showPage(name) {
+  page.current = name;
+  for (const b of document.querySelectorAll('#pageNav button')) b.classList.toggle('active', b.dataset.page === name);
+  for (const s of document.querySelectorAll('main > .page')) s.hidden = s.id !== `page-${name}`;
+  if (name === 'map') map?.invalidateSize();
+  if (name === 'tree') renderTree();
+  if (name === 'traders') renderTraders();
+  if (name === 'hideout') renderHideout(); // hideout.js
+  if (name === 'raids') renderRaids(); // raids.js
+  if (name === 'items') renderItems(); // items.js
+  if (name === 'intel') renderIntel(); // intel.js
+  if (name === 'kits') renderKits(); // kitsui.js
+}
+
+// Görev listesi/ilerleme değişince açık sayfayı tazele (app.js renderQuests çağırır)
+function onQuestsChanged() {
+  if (page.current === 'tree') renderTree();
+  else if (page.current === 'traders') renderTraders();
+  else if (page.current === 'hideout') renderHideout();
+  else if (page.current === 'raids') renderRaids();
+  else if (page.current === 'items') renderItems();
+}
+
+// ---------- görev grafiği ----------
+const graph = { tasks: null, depth: new Map(), children: new Map(), unlocks: new Map() };
+function buildGraph() {
+  if (graph.tasks === state.tasks) return graph;
+  graph.tasks = state.tasks;
+  graph.depth = new Map();
+  graph.children = new Map();
+  graph.unlocks = new Map();
+  for (const t of state.tasks) {
+    for (const r of t.taskRequirements || []) {
+      const pid = r.task?.id;
+      if (!state.taskById.has(pid)) continue;
+      if (!graph.children.has(pid)) graph.children.set(pid, []);
+      graph.children.get(pid).push(t.id);
+    }
+  }
+  // derinlik = en uzun ön koşul zinciri (döngüye karşı korumalı)
+  const visiting = new Set();
+  const depth = (id) => {
+    if (graph.depth.has(id)) return graph.depth.get(id);
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    let d = 0;
+    for (const r of state.taskById.get(id)?.taskRequirements || []) if (state.taskById.has(r.task?.id)) d = Math.max(d, depth(r.task.id) + 1);
+    visiting.delete(id);
+    graph.depth.set(id, d);
+    return d;
+  };
+  // bu görev bitince dolaylı olarak açılacak görev sayısı
+  const unlocks = (id) => {
+    if (graph.unlocks.has(id)) return graph.unlocks.get(id);
+    const seen = new Set();
+    const stack = [...(graph.children.get(id) || [])];
+    while (stack.length) {
+      const c = stack.pop();
+      if (seen.has(c)) continue;
+      seen.add(c);
+      stack.push(...(graph.children.get(c) || []));
+    }
+    graph.unlocks.set(id, seen.size);
+    return seen.size;
+  };
+  for (const t of state.tasks) {
+    depth(t.id);
+    unlocks(t.id);
+  }
+  return graph;
+}
+
+// ---------- önerilen görevler ----------
+// Puan: açtığı görev sayısı + Kappa için gerekliyse +5 + aktif görevlerinle aynı haritadaysa +3
+function suggestions(limit = 6) {
+  buildGraph();
+  const activeMaps = new Set();
+  for (const t of state.tasks) if (state.progress.quests[t.id]?.status === 'started') for (const m of questMaps(t)) activeMaps.add(m);
+  const out = [];
+  for (const t of state.tasks) {
+    if (questStatus(t) !== 'available') continue;
+    const reasons = [];
+    const u = graph.unlocks.get(t.id) || 0;
+    let score = u;
+    if (u) reasons.push(u === 1 ? T('1 görev açar') : T('{n} görev açar', { n: u }));
+    if (t.kappaRequired) {
+      score += 5;
+      reasons.push('Kappa');
+    }
+    const shared = questMaps(t).filter((m) => activeMaps.has(m));
+    if (shared.length) {
+      score += 3;
+      reasons.push(T('aktif görevlerinle aynı harita'));
+    }
+    out.push({ t, score, reasons });
+  }
+  return out.sort((a, b) => b.score - a.score || (a.t.minPlayerLevel || 0) - (b.t.minPlayerLevel || 0)).slice(0, limit);
+}
+function questMaps(t) {
+  const s = new Set();
+  if (t.map?.normalizedName) s.add(t.map.normalizedName);
+  for (const o of t.objectives || []) for (const m of o.maps || []) s.add(m.normalizedName);
+  return [...s];
+}
+
+// Görevi soldaki listede aç (orada Aktif yap / Tamamlandı düğmeleri var)
+function revealQuest(id) {
+  const t = state.taskById.get(id);
+  if (!t) return;
+  state.tab = 'all';
+  for (const x of document.querySelectorAll('#questTabs button')) x.classList.toggle('active', x.dataset.tab === 'all');
+  $('thisMapOnly').checked = false;
+  $('questSearch').value = t.name;
+  state.expanded.add(id);
+  renderQuests();
+  document.querySelector(`#questList .quest[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- görev ağacı ----------
+const CARD_W = 210, CARD_H = 52, GAP_X = 56, GAP_Y = 10, PAD = 16;
+
+function renderTree() {
+  if (!state.tasks.length) {
+    $('treeCanvas').innerHTML = `<p class="muted">${T('Görevler yükleniyor…')}</p>`;
+    return;
+  }
+  buildGraph();
+  // tüccar seçimi
+  const traders = new Map();
+  for (const t of state.tasks) {
+    const k = t.trader?.normalizedName || '?';
+    const c = traders.get(k) || { name: t.trader?.name || k, total: 0, done: 0 };
+    c.total++;
+    if (state.progress.quests[t.id]?.status === 'completed') c.done++;
+    traders.set(k, c);
+  }
+  if (!traders.has(page.treeTrader)) page.treeTrader = traders.keys().next().value;
+  $('treeTraders').innerHTML = [...traders]
+    .sort((a, b) => b[1].total - a[1].total)
+    .map(([k, c]) => `<button data-trader="${esc(k)}" class="${k === page.treeTrader ? 'active' : ''}">${esc(c.name)} <span class="n">${c.done}/${c.total}</span></button>`)
+    .join('');
+
+  // önerilenler
+  const sug = suggestions();
+  $('suggest').innerHTML = sug.length
+    ? `<b>${T('Sıradaki önerilen görevler')}</b> <span class="muted">${T('(alınabilir olanlar; en çok görev açan, Kappa için gereken, aktif görevlerinle aynı haritada olan önce)')}</span>
+       <div class="sug-list">${sug
+         .map((s) => `<button data-reveal="${s.t.id}" class="sug"><b>${esc(s.t.name)}</b><span class="muted">${esc(s.t.trader?.name)} · ${T('Sv {n}', { n: s.t.minPlayerLevel ?? '-' })}</span><span class="why">${esc(s.reasons.join(' · ') || T('yan görev'))}</span></button>`)
+         .join('')}</div>`
+    : `<span class="muted">${T('Şu an alınabilir görev yok (veya seviyeni girmedin).')}</span>`;
+
+  // düğümler
+  const kappa = $('treeKappa').checked;
+  const q = lc($('treeSearch').value.trim());
+  const nodes = state.tasks.filter((t) => (t.trader?.normalizedName || '?') === page.treeTrader && (!kappa || t.kappaRequired));
+  const inSet = new Set(nodes.map((t) => t.id));
+  const depths = [...new Set(nodes.map((t) => graph.depth.get(t.id)))].sort((a, b) => a - b);
+  const colOf = new Map(depths.map((d, i) => [d, i]));
+  const cols = depths.map(() => []);
+  for (const t of nodes) cols[colOf.get(graph.depth.get(t.id))].push(t);
+  // sıralama: ilk sütun seviyeye göre, sonrakiler ebeveynlerin ortalama satırına göre (çizgiler az kesişsin)
+  const row = new Map();
+  cols.forEach((col, ci) => {
+    const key = (t) => {
+      const ps = (t.taskRequirements || []).map((r) => r.task?.id).filter((id) => inSet.has(id) && row.has(id));
+      return ci === 0 || !ps.length ? 1e6 + (t.minPlayerLevel || 0) : ps.reduce((s, id) => s + row.get(id), 0) / ps.length;
+    };
+    col.sort((a, b) => key(a) - key(b) || (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0));
+    // satırları sırayla ver ama ebeveyninin satırından yukarı çıkma
+    let next = 0;
+    for (const t of col) {
+      const k = key(t);
+      const r = Math.max(next, k < 1e6 ? Math.round(k) : next);
+      row.set(t.id, r);
+      next = r + 1;
+    }
+  });
+  const posOf = (id) => ({ x: PAD + colOf.get(graph.depth.get(id)) * (CARD_W + GAP_X), y: PAD + row.get(id) * (CARD_H + GAP_Y) });
+  const width = PAD * 2 + cols.length * (CARD_W + GAP_X);
+  const height = PAD * 2 + (Math.max(0, ...row.values()) + 1) * (CARD_H + GAP_Y);
+
+  // çizgiler
+  let paths = '';
+  for (const t of nodes) {
+    const b = posOf(t.id);
+    for (const r of t.taskRequirements || []) {
+      const pid = r.task?.id;
+      if (!inSet.has(pid)) continue;
+      const a = posOf(pid);
+      const x1 = a.x + CARD_W, y1 = a.y + CARD_H / 2, x2 = b.x, y2 = b.y + CARD_H / 2;
+      const activeOnly = !(r.status || ['complete']).includes('complete');
+      const done = state.progress.quests[pid]?.status === 'completed';
+      paths += `<path d="M${x1},${y1} C${x1 + GAP_X / 2},${y1} ${x2 - GAP_X / 2},${y2} ${x2},${y2}" class="${done ? 'done' : ''} ${activeOnly ? 'active-only' : ''}"/>`;
+    }
+  }
+  const cards = nodes
+    .map((t) => {
+      const p = posOf(t.id);
+      const st = questStatus(t);
+      const outside = (t.taskRequirements || []).filter((r) => state.taskById.has(r.task?.id) && !inSet.has(r.task.id));
+      const outTip = outside.map((r) => state.taskById.get(r.task.id)).map((x) => `${x.trader?.name}: ${x.name}`).join('\n');
+      const hit = q && lc(t.name).includes(q);
+      return `<div class="node s-${st}${hit ? ' hit' : ''}" data-reveal="${t.id}" style="left:${p.x}px;top:${p.y}px;width:${CARD_W}px;height:${CARD_H}px" title="${esc(STATUS_TR[st])}${outTip ? '\n' + T('Ayrıca gerekir:') + '\n' + esc(outTip) : ''}">
+        <div class="nm">${esc(t.name)}</div>
+        <div class="mt">${T('Sv {n}', { n: t.minPlayerLevel ?? '-' })}${t.kappaRequired ? ' · Kappa' : ''}${t.map ? ' · ' + esc(t.map.name) : ''}${outside.length ? ` · <span class="ext">${T('+{n} başka tüccar', { n: outside.length })}</span>` : ''}</div>
+      </div>`;
+    })
+    .join('');
+  $('treeCanvas').style.width = width + 'px';
+  $('treeCanvas').style.height = height + 'px';
+  $('treeCanvas').innerHTML = `<svg width="${width}" height="${height}" class="edges">${paths}</svg>${cards}`;
+  if (q) document.querySelector('#treeCanvas .node.hit')?.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
+// ---------- tüccarlar ----------
+async function loadTraders(force) {
+  if (page.tradersLoading) return page.tradersLoading;
+  page.tradersLoading = tq
+    .getTraders({ force })
+    .then((r) => {
+      page.traders = r;
+      page.lastTraderFetch = Date.now();
+    })
+    .catch((e) => {
+      $('tradersStatus').textContent = T('Tüccar verisi alınamadı: {err}', { err: e.message });
+    })
+    .finally(() => (page.tradersLoading = null));
+  return page.tradersLoading;
+}
+
+function fmtLeft(ms) {
+  if (ms <= 0) return T('yeniledi · yeni süre bekleniyor');
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? T('{h} sa {m} dk', { h, m }) : T('{m} dk {s} sn', { m, s: String(sec).padStart(2, '0') });
+}
+const notifyOn = (k) => localStorage.getItem(`notify:${k}`) === '1';
+const moneyFmt = (v, cur) => `${fmtNum(v || 0)} ${cur === 'USD' ? '$' : cur === 'EUR' ? '€' : '₽'}`;
+
+async function renderTraders() {
+  if (!page.traders) {
+    $('traderGrid').innerHTML = `<p class="muted">${T('Yükleniyor…')}</p>`;
+    await loadTraders(false);
+    if (!page.traders) return;
+  }
+  const r = page.traders;
+  const lvl = state.progress.level;
+  const mine = state.progress.traderLevels || {};
+  $('tradersStatus').textContent =
+    T("Veri: json.tarkov.dev ({mode}). Stok yenileme saatleri tarkov.dev'in tahminidir.", { mode: r.mode }) +
+    (r.stale ? ' ' + T('Şu an güncellenemiyor, eski veri.') : '') +
+    ' ' + T('Sadakat seviyeni her tüccar için seçebilirsin.');
+  const questCount = (k) => {
+    let total = 0, done = 0, active = 0;
+    for (const t of state.tasks) {
+      if (t.trader?.normalizedName !== k) continue;
+      total++;
+      const s = state.progress.quests[t.id]?.status;
+      if (s === 'completed') done++;
+      if (s === 'started') active++;
+    }
+    return { total, done, active };
+  };
+  $('traderGrid').innerHTML = r.list
+    .filter((t) => t.levels.length || questCount(t.normalizedName).total)
+    .map((t) => {
+      const ll = mine[t.normalizedName] ?? null;
+      const base = ll ?? t.levels[0]?.level ?? 1; // Fence 0'dan başlar
+      const next = t.levels.find((l) => l.level > base);
+      const qc = questCount(t.normalizedName);
+      const multi = t.levels.length > 1; // Lightkeeper, BTR gibi tek seviyeli tüccarlar
+      const req = !multi
+        ? ''
+        : next
+        ? `<div class="req"><b>${T('LL{n} için:', { n: next.level })}</b>
+            <span class="${lvl && lvl >= next.requiredPlayerLevel ? 'ok' : lvl ? 'bad' : ''}">${T('seviye {n}', { n: next.requiredPlayerLevel })}${lvl ? (lvl >= next.requiredPlayerLevel ? ' ✓' : ` ${T('(sen {n})', { n: lvl })}`) : ''}</span>
+            · ${T('itibar {n}', { n: next.requiredReputation })}${next.requiredCommerce ? ` · ${T('harcama {v}', { v: moneyFmt(next.requiredCommerce, t.currency) })}` : ''}</div>`
+        : t.levels.length
+          ? `<div class="req ok">${T('En yüksek sadakat seviyesi')}</div>`
+          : '';
+      const sel = multi
+        ? `<select data-ll="${esc(t.normalizedName)}"><option value="">LL ?</option>${t.levels.map((l) => `<option value="${l.level}" ${ll === l.level ? 'selected' : ''}>LL${l.level}</option>`).join('')}</select>`
+        : '';
+      return `<div class="trader" data-trader="${esc(t.normalizedName)}">
+        <img src="${esc(t.imageLink)}" alt="" loading="lazy"/>
+        <div class="body">
+          <div class="top"><b>${esc(t.name)}</b>${sel}</div>
+          <div class="restock">${t.resetTime ? `${T('Stok yenileme:')} <span data-reset="${Date.parse(t.resetTime)}">${fmtLeft(Date.parse(t.resetTime) - Date.now())}</span>
+            <label class="check"><input type="checkbox" data-notify="${esc(t.normalizedName)}" ${notifyOn(t.normalizedName) ? 'checked' : ''}/> ${T('haber ver')}</label>` : `<span class="muted">${T('Stok yenileme yok')}</span>`}</div>
+          ${req}
+          <div class="qc">${T('Görevler: {done}/{total} bitti', { done: qc.done, total: qc.total })}${qc.active ? ` · ${T('{n} aktif', { n: qc.active })}` : ''} <button data-treeof="${esc(t.normalizedName)}">${T('ağaçta göster')}</button> <button data-inv="${esc(t.normalizedName)}" class="primary">${T('Envanter')}</button></div>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+// Saniyede bir geri sayım; sıfırlanınca bildirim ve veri tazeleme
+const notified = new Set();
+setInterval(() => {
+  if (!IS_MAIN || !page.traders) return;
+  const now = Date.now();
+  let refetch = false;
+  for (const t of page.traders.list) {
+    const at = Date.parse(t.resetTime);
+    if (!at) continue;
+    const key = `${t.normalizedName}@${at}`;
+    if (at <= now) {
+      refetch = true;
+      if (notifyOn(t.normalizedName) && !notified.has(key) && now - at < 120000) {
+        notified.add(key);
+        try {
+          new Notification(T('{name} stok yeniledi', { name: t.name }), { body: T('Tarkov Companion'), silent: false });
+        } catch {}
+      }
+    }
+  }
+  if (page.current === 'traders') for (const el of document.querySelectorAll('[data-reset]')) el.textContent = fmtLeft(+el.dataset.reset - now);
+  // süresi geçen varsa yeni zamanı al (en fazla 5 dakikada bir; tarkov.dev de geç güncelleyebiliyor)
+  if (refetch && now - (page.lastTraderFetch || 0) > 300000) loadTraders(true).then(() => page.current === 'traders' && renderTraders());
+}, 1000);
+
+function wirePages() {
+  if (!IS_MAIN) return;
+  $('pageNav').onclick = (e) => {
+    const b = e.target.closest('button[data-page]');
+    if (b) showPage(b.dataset.page);
+  };
+  $('page-tree').onclick = (e) => {
+    const tb = e.target.closest('button[data-trader]');
+    if (tb) {
+      page.treeTrader = tb.dataset.trader;
+      localStorage.setItem('treeTrader', page.treeTrader);
+      $('treeScroll').scrollTo(0, 0);
+      return renderTree();
+    }
+    const n = e.target.closest('[data-reveal]');
+    if (n) revealQuest(n.dataset.reveal);
+  };
+  $('treeSearch').oninput = () => renderTree();
+  $('treeKappa').onchange = () => renderTree();
+  $('traderGrid').onchange = async (e) => {
+    const ll = e.target.dataset.ll;
+    if (ll) {
+      const v = parseInt(e.target.value, 10);
+      state.progress = await tq.setMeta({ traderLevel: { trader: ll, level: Number.isInteger(v) ? v : null } });
+      return renderTraders();
+    }
+    const n = e.target.dataset.notify;
+    if (n) {
+      localStorage.setItem(`notify:${n}`, e.target.checked ? '1' : '0');
+      if (e.target.checked && Notification.permission === 'default') Notification.requestPermission();
+    }
+  };
+  $('traderGrid').onclick = (e) => {
+    if (e.target.dataset.inv && typeof openTraderInventory === 'function') return openTraderInventory(e.target.dataset.inv);
+    const k = e.target.dataset.treeof;
+    if (!k) return;
+    page.treeTrader = k;
+    localStorage.setItem('treeTrader', k);
+    showPage('tree');
+  };
+  loadTraders(false).then(() => typeof renderQuests === 'function' && state.tasks.length && renderQuests()); // bildirimler + görev listesinde tüccar resimleri
+}
+wirePages();

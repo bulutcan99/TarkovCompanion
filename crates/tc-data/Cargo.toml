@@ -1,0 +1,17 @@
+[package]
+name = "tc-data"
+description = "tarkov.dev data: tasks, items, hideout, map layers, intel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tc-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+parking_lot.workspace = true

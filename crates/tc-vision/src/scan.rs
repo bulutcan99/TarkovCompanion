@@ -1,0 +1,443 @@
+//! Eşya tanıma (scan.js, ana süreç tarafı): kısayola basınca imlecin çevresinden ekran görüntüsü alınır,
+//! tanımayı arayüz (scanner.js, canvas) yapar; olmazsa eşya adı OCR ile okunur.
+//! Oyuna dokunmaz: oyun işlemine, belleğine, ağına erişmez, oyuna tuş/fare göndermez.
+//! Görüntü diske yazılmaz, hiçbir yere gönderilmez; sadece bellekte işlenir.
+//! Karşılaştırma resimleri: tarkov.dev'in herkese açık eşya ızgara resimleri (assets.tarkov.dev), diskte önbellek.
+use crate::ocr::{self, PrepareOpts, Psm, RecognizeOpts};
+use crate::text::{best_match, BestMatch, Candidate};
+use anyhow::{anyhow, Result};
+use image::RgbaImage;
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use regex::Regex;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tc_core::{Emit, T};
+use tokio::sync::oneshot;
+
+static ID_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^[0-9a-f]{24}$").unwrap());
+
+/// Arayüze ('scan-image' olayı) giden kesit: `{w, h, data (BGRA), px, py, S, screenH}`.
+/// `data` JSON'da sayı dizisi olur; scanner.js `p.data[i]` ile okur.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CropPayload {
+    pub w: u32,
+    pub h: u32,
+    pub data: Vec<u8>,
+    pub px: i64,
+    pub py: i64,
+    #[serde(rename = "S")]
+    pub s: f64,
+    pub screen_h: u32,
+}
+
+fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// Görüntüden imlecin çevresini kes (hücre ≈ 63 px @1080p; ölçek ekran yüksekliğiyle). Çıktı BGRA.
+pub fn crop_around(img: &RgbaImage, cx: f64, cy: f64) -> CropPayload {
+    let (wi, hi) = img.dimensions();
+    let s = 63.0 * hi as f64 / 1080.0;
+    let r = js_round(s * 6.5);
+    let x = js_round(cx - r).clamp(0.0, (wi as f64 - 1.0).max(0.0));
+    let y = js_round(cy - r).clamp(0.0, (hi as f64 - 1.0).max(0.0));
+    let w = (wi as f64 - x).min(2.0 * r).max(0.0) as u32;
+    let h = (hi as f64 - y).min(2.0 * r).max(0.0) as u32;
+    let c = image::imageops::crop_imm(img, x as u32, y as u32, w, h).to_image();
+    let mut data = c.into_raw();
+    for p in data.chunks_exact_mut(4) {
+        p.swap(0, 2);
+    }
+    CropPayload { w, h, data, px: js_round(cx - x) as i64, py: js_round(cy - y) as i64, s, screen_h: hi }
+}
+
+/// Ad tarama sonucu: `{key, score, second, text}`
+#[derive(Debug, Clone, Serialize)]
+pub struct NameScan {
+    pub key: String,
+    pub score: f64,
+    pub second: f64,
+    pub text: String,
+}
+
+/// İmlecin çevresindeki yazı satırını OCR ile oku, eşya adlarıyla eşleştir (inceleme penceresinin başlığı).
+/// Engelleyicidir (OCR): async kodda `spawn_blocking` içinde çağır.
+pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Result<Option<NameScan>> {
+    let (wi, hi) = img.dimensions();
+    let k = hi as f64 / 1080.0;
+    let x = js_round(cx - 260.0 * k).max(0.0);
+    let y = js_round(cy - 16.0 * k).max(0.0);
+    let w = (wi as f64 - x).min(js_round(800.0 * k));
+    let h = (hi as f64 - y).min(js_round(32.0 * k));
+    if w < 20.0 || h < 8.0 {
+        return Ok(None);
+    }
+    let c = image::imageops::crop_imm(img, x as u32, y as u32, w as u32, h as u32).to_image();
+    let g = ocr::prepare(&c, PrepareOpts { scale: (2.0 / k).max(1.0), threshold: None });
+    let res = ocr::recognize_gray(&g, RecognizeOpts { psm: Psm::SingleLine, words: false })?;
+    static SPLIT: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}|[|]").unwrap());
+    let mut texts: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut add = |t: String| {
+        if seen.insert(t.clone()) {
+            texts.push(t);
+        }
+    };
+    for l in &res.lines {
+        add(l.text.clone());
+        for part in SPLIT.split(&l.text) {
+            if part.trim().chars().count() > 3 {
+                add(part.trim().to_string());
+            }
+        }
+    }
+    let mut best: Option<NameScan> = None;
+    for t in texts {
+        if let Some(BestMatch { key, score, second }) = best_match(&t, cands) {
+            if best.as_ref().map_or(true, |b| score > b.score) {
+                best = Some(NameScan { key, score, second, text: t });
+            }
+        }
+    }
+    Ok(best)
+}
+
+// ---------- ekran yakalama ----------
+/// Yakalanan ekran (imlecin bulunduğu monitör) ve imlecin bu görüntüdeki konumu. Sadece bellekte.
+pub struct Captured {
+    pub img: RgbaImage,
+    pub cx: f64,
+    pub cy: f64,
+}
+
+/// İmlecin bulunduğu monitörün tamamını GDI ile yakalar (fiziksel piksel). Diske yazılmaz.
+#[cfg(windows)]
+pub fn capture_screen_at_cursor() -> Result<Captured> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    unsafe {
+        // Ölçeklenmiş (ör. %125) ekranlarda gerçek pikselleri al
+        let old = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let res = (|| -> Result<Captured> {
+            let mut pt = POINT::default();
+            GetCursorPos(&mut pt)?;
+            let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !GetMonitorInfoW(mon, &mut mi).as_bool() {
+                return Err(anyhow!(T!("Ekran yakalanamadı")));
+            }
+            let rc = mi.rcMonitor;
+            let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
+            if w <= 0 || h <= 0 {
+                return Err(anyhow!(T!("Ekran yakalanamadı")));
+            }
+            let screen = GetDC(None);
+            let mem = CreateCompatibleDC(screen);
+            let bmp = CreateCompatibleBitmap(screen, w, h);
+            let old_obj = SelectObject(mem, bmp);
+            let ok = BitBlt(mem, 0, 0, w, h, screen, rc.left, rc.top, SRCCOPY | CAPTUREBLT);
+            let mut bi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: w,
+                    biHeight: -h, // yukarıdan aşağı
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut buf = vec![0u8; (w * h * 4) as usize];
+            let lines = GetDIBits(mem, bmp, 0, h as u32, Some(buf.as_mut_ptr().cast()), &mut bi, DIB_RGB_COLORS);
+            SelectObject(mem, old_obj);
+            let _ = DeleteObject(bmp);
+            let _ = DeleteDC(mem);
+            ReleaseDC(None, screen);
+            ok?;
+            if lines != h {
+                return Err(anyhow!(T!("Ekran yakalanamadı")));
+            }
+            for p in buf.chunks_exact_mut(4) {
+                p.swap(0, 2); // BGRA → RGBA
+                p[3] = 255;
+            }
+            let img = RgbaImage::from_raw(w as u32, h as u32, buf).ok_or_else(|| anyhow!(T!("Ekran yakalanamadı")))?;
+            Ok(Captured { img, cx: (pt.x - rc.left) as f64, cy: (pt.y - rc.top) as f64 })
+        })();
+        SetThreadDpiAwarenessContext(old);
+        res
+    }
+}
+#[cfg(not(windows))]
+pub fn capture_screen_at_cursor() -> Result<Captured> {
+    Err(anyhow!(T!("Ekran yakalanamadı")))
+}
+
+/// Tamamen siyah görüntü (tam ekran "Fullscreen" kipinde GDI siyah verir)
+pub fn is_blank(img: &RgbaImage) -> bool {
+    img.width() == 0 || img.as_raw().chunks_exact(4).step_by(97).all(|p| p[0] < 3 && p[1] < 3 && p[2] < 3)
+}
+
+// ---------- simge önbelleği ----------
+pub fn icon_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("icons")
+}
+pub fn index_file(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("scan-index-v1.json")
+}
+
+/// Eşyanın ızgara resmi (webp): önce diskteki önbellek, yoksa assets.tarkov.dev'den indirip önbelleğe yazar.
+pub async fn icon_bytes(cache_dir: &Path, id: &str) -> Result<Vec<u8>> {
+    if !ID_RE.is_match(id) {
+        return Err(anyhow!("bad id"));
+    }
+    let file = icon_dir(cache_dir).join(format!("{id}.webp"));
+    if let Ok(b) = tokio::fs::read(&file).await {
+        return Ok(b);
+    }
+    let buf = tc_core::get_bytes(&format!("https://assets.tarkov.dev/{id}-grid-image.webp")).await?;
+    tokio::fs::create_dir_all(icon_dir(cache_dir)).await?;
+    tokio::fs::write(&file, &buf).await?;
+    Ok(buf)
+}
+
+/// `scan:icons` öğesi: `{id, buf}`. `buf` base64 (Tauri IPC'de bayt dizisi verimsiz); yoksa `null`.
+#[derive(Debug, Clone, Serialize)]
+pub struct IconBuf {
+    pub id: String,
+    pub buf: Option<String>,
+}
+
+/// `scan:icons`: en fazla 64 kimlik, 8'i aynı anda. Sıra tamamlanma sırasıdır (JS gibi).
+pub async fn icons(cache_dir: &Path, ids: &Value) -> Vec<IconBuf> {
+    use base64::Engine;
+    let list: Vec<String> = ids
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).filter(|s| ID_RE.is_match(s)).take(64).map(String::from).collect())
+        .unwrap_or_default();
+    let list = Arc::new(list);
+    let next = Arc::new(AtomicUsize::new(0));
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let mut set = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let (list, next, out, dir) = (list.clone(), next.clone(), out.clone(), cache_dir.to_path_buf());
+        set.spawn(async move {
+            loop {
+                let i = next.fetch_add(1, Ordering::SeqCst);
+                let Some(id) = list.get(i) else { break };
+                let buf = icon_bytes(&dir, id).await.ok().map(|b| base64::engine::general_purpose::STANDARD.encode(b));
+                out.lock().push(IconBuf { id: id.clone(), buf });
+            }
+        });
+    }
+    while set.join_next().await.is_some() {}
+    let v = std::mem::take(&mut *out.lock());
+    v
+}
+
+/// `scan:indexLoad`
+pub fn index_load(cache_dir: &Path) -> Value {
+    tc_core::read_json(&index_file(cache_dir)).unwrap_or(Value::Null)
+}
+/// `scan:indexSave`: nesne değilse `false`
+pub fn index_save(cache_dir: &Path, data: &Value) -> Result<bool> {
+    if !data.is_object() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(cache_dir)?;
+    std::fs::write(index_file(cache_dir), serde_json::to_string(data)?)?;
+    Ok(true)
+}
+
+/// Tanıma isteği/yanıtı eşleyici (scan.js `createScanner`). Uygulama crate'i:
+/// `scan:result` → [`Scanner::handle_result`], kısayol / Shift+Click → [`Scanner::scan_now`].
+pub struct Scanner {
+    emit: Emit,
+    pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
+    seq: AtomicU64,
+    busy: AtomicBool,
+}
+
+impl Scanner {
+    pub fn new(emit: Emit) -> Self {
+        Scanner { emit, pending: Mutex::new(HashMap::new()), seq: AtomicU64::new(0), busy: AtomicBool::new(false) }
+    }
+
+    /// `scan:result` (arayüzün yanıtı `{reqId, ok, id, ...}`)
+    pub fn handle_result(&self, r: &Value) {
+        let Some(id) = r.get("reqId").and_then(Value::as_u64) else { return };
+        if let Some(tx) = self.pending.lock().remove(&id) {
+            let _ = tx.send(r.clone());
+        }
+    }
+
+    /// Kesiti arayüze 'scan-image' olayıyla gönderir, yanıtı bekler (zaman aşımında `{ok:false, error}`).
+    pub async fn recognize(&self, payload: &CropPayload, extra: Value, timeout: Duration) -> Value {
+        let req_id = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().insert(req_id, tx);
+        let mut v = serde_json::to_value(payload).unwrap_or_else(|_| json!({}));
+        v["reqId"] = json!(req_id);
+        if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+            for (k, x) in e {
+                o.insert(k.clone(), x.clone());
+            }
+        }
+        (self.emit)("scan-image", v);
+        match tokio::time::timeout(timeout, rx).await {
+            Ok(Ok(r)) => r,
+            _ => {
+                self.pending.lock().remove(&req_id);
+                json!({ "ok": false, "error": T!("Tanıma zaman aşımına uğradı") })
+            }
+        }
+    }
+
+    /// Kısayol: ekranı yakala, simgeden tanı; emin değilse addan dene. Sonuç (`ms` eklenmiş) döner;
+    /// başka bir tarama sürüyorsa `None`. `name_cands`: eşya adı adayları (main.js itemNameCandidates).
+    pub async fn scan_now<F, Fut>(&self, name_cands: F) -> Option<Value>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Vec<Candidate>>,
+    {
+        if self.busy.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        let t0 = Instant::now();
+        let r = self.scan_inner(name_cands).await;
+        self.busy.store(false, Ordering::SeqCst);
+        let ms = t0.elapsed().as_millis() as u64;
+        Some(match r {
+            Ok(mut v) => {
+                v["ms"] = json!(ms);
+                v
+            }
+            Err(e) => json!({ "ok": false, "error": e.to_string(), "ms": ms }),
+        })
+    }
+
+    async fn scan_inner<F, Fut>(&self, name_cands: F) -> Result<Value>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Vec<Candidate>>,
+    {
+        let cap = tokio::task::spawn_blocking(capture_screen_at_cursor).await??;
+        if is_blank(&cap.img) {
+            return Err(anyhow!(T!("Ekran görüntüsü boş (oyun tam ekran \"Fullscreen\" modundaysa \"Borderless\" seç)")));
+        }
+        let cap = Arc::new(cap);
+        let c2 = cap.clone();
+        let payload = tokio::task::spawn_blocking(move || crop_around(&c2.img, c2.cx, c2.cy)).await?;
+        let mut r = self.recognize(&payload, json!({}), Duration::from_secs(15)).await;
+        drop(payload);
+        if r.get("ok").and_then(Value::as_bool) != Some(true) {
+            // simgeden emin değil: yazıdan dene
+            let cands = name_cands().await;
+            let c3 = cap.clone();
+            let n = tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cands).ok().flatten()).await.ok().flatten();
+            if let Some(n) = n {
+                if n.score >= 0.8 && n.score - n.second >= 0.04 {
+                    let rid = r.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+                    let old_alts = r.get("alts").and_then(Value::as_array).cloned().unwrap_or_default();
+                    let alts: Vec<Value> = match rid {
+                        Some(id) if id != n.key => std::iter::once(json!({ "id": id })).chain(old_alts).collect(),
+                        _ => old_alts,
+                    };
+                    r = json!({ "ok": true, "id": n.key, "score": n.score, "alts": alts, "via": "name" });
+                }
+            }
+        }
+        Ok(r)
+    }
+
+    /// Test kipi: diskteki bir ekran görüntüsünde verilen noktaları arayüze tanıt (scan.js scanFile)
+    pub async fn scan_file(&self, file: &Path, points: &[(f64, f64)]) -> Result<Vec<Value>> {
+        let img = image::open(file)?.to_rgba8();
+        let mut out = Vec::new();
+        for &(x, y) in points {
+            let p = crop_around(&img, x, y);
+            let mut r = self.recognize(&p, json!({ "debug": true }), Duration::from_secs(120)).await;
+            r["x"] = json!(x);
+            r["y"] = json!(y);
+            out.push(r);
+        }
+        Ok(out)
+    }
+}
+
+/// Test kipi: ad tarama (scan.js nameScanFile). Engelleyici.
+pub fn name_scan_file(file: &Path, points: &[(f64, f64)], cands: &[Candidate]) -> Result<Vec<Value>> {
+    let img = image::open(file)?.to_rgba8();
+    let mut out = Vec::new();
+    for &(x, y) in points {
+        let mut v = json!({ "x": x, "y": y });
+        if let Some(n) = name_scan(&img, x, y, cands)? {
+            if let (Some(o), Value::Object(m)) = (v.as_object_mut(), serde_json::to_value(n)?) {
+                o.extend(m);
+            }
+        }
+        out.push(v);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn crop_around_bounds() {
+        let mut img = RgbaImage::new(1920, 1080);
+        img.put_pixel(100, 100, image::Rgba([1, 2, 3, 255]));
+        let p = crop_around(&img, 100.0, 100.0);
+        assert_eq!(p.s, 63.0);
+        // R = round(63*6.5) = 410 → x = 0, genişlik yine 2R (JS gibi)
+        assert_eq!((p.w, p.h, p.px, p.py), (820, 820, 100, 100));
+        let i = ((100 * p.w + 100) * 4) as usize;
+        assert_eq!(&p.data[i..i + 4], &[3, 2, 1, 255]); // BGRA
+        let p = crop_around(&img, 1900.0, 1000.0);
+        assert_eq!((p.w, p.h), (1920 - 1490, 1080 - 590));
+        let v = serde_json::to_value(&p).unwrap();
+        assert!(v.get("S").is_some() && v.get("screenH").is_some());
+    }
+
+    #[tokio::test]
+    async fn result_roundtrip_and_timeout() {
+        let got: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
+        let g2 = got.clone();
+        let sc = Arc::new(Scanner::new(Arc::new(move |ch: &str, v: Value| {
+            assert_eq!(ch, "scan-image");
+            g2.lock().push(v);
+        })));
+        let p = crop_around(&RgbaImage::new(64, 64), 10.0, 10.0);
+        let sc2 = sc.clone();
+        let h = tokio::spawn(async move { sc2.recognize(&p, json!({}), Duration::from_secs(5)).await });
+        while got.lock().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let req = got.lock()[0]["reqId"].clone();
+        sc.handle_result(&json!({ "reqId": req, "ok": true, "id": "x" }));
+        assert_eq!(h.await.unwrap()["id"], "x");
+        let p = crop_around(&RgbaImage::new(64, 64), 10.0, 10.0);
+        let r = sc.recognize(&p, json!({}), Duration::from_millis(20)).await;
+        assert_eq!(r["ok"], false);
+    }
+
+    #[test]
+    fn index_roundtrip() {
+        let dir = std::env::temp_dir().join("tc-vision-index-test");
+        assert!(!index_save(&dir, &json!([1])).unwrap());
+        assert!(index_save(&dir, &json!({ "v": 1 })).unwrap());
+        assert_eq!(index_load(&dir), json!({ "v": 1 }));
+    }
+}

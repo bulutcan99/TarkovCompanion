@@ -1,0 +1,166 @@
+//! Tarkov Companion — ana uygulama (Electron main.js karşılığı).
+//! KURAL: oyun işlemine, belleğe, ağ trafiğine, BattlEye'a dokunmaz. Oyunun diske yazdığı
+//! ekran görüntüsü ADLARINI ve log dosyalarını salt okunur okur.
+pub mod handlers;
+pub mod overlays;
+pub mod selftest;
+pub mod services;
+pub mod state;
+pub mod watch;
+pub mod updater;
+pub mod win32;
+
+use once_cell::sync::OnceCell;
+use serde::Serialize;
+use serde_json::Value;
+use std::path::PathBuf;
+use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+pub const APP_NAME: &str = "Tarkov Companion";
+pub static APP: OnceCell<AppHandle> = OnceCell::new();
+
+pub fn app() -> &'static AppHandle {
+    APP.get().expect("uygulama başlamadı")
+}
+
+// ---------- olaylar ----------
+/// Tüm pencerelere yayınla (Electron'daki send). `except`: gönderen pencerenin etiketi.
+pub fn emit<S: Serialize + Clone>(channel: &str, payload: S, except: Option<&str>) {
+    if let Some(app) = APP.get() {
+        let r = match except {
+            Some(label) => {
+                let label = label.to_string();
+                app.emit_filter(channel, payload, move |t| match t {
+                    EventTarget::WebviewWindow { label: l } | EventTarget::Webview { label: l } | EventTarget::Window { label: l } => *l != label,
+                    _ => true,
+                })
+            }
+            None => app.emit(channel, payload),
+        };
+        if let Err(e) = r {
+            eprintln!("[emit {channel}] {e}");
+        }
+    }
+    if tc_core::PHONE_CHANNELS.contains(&channel) {
+        handlers::phone_notify();
+    }
+}
+pub fn emit_to<S: Serialize + Clone>(label: &str, channel: &str, payload: S) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit_to(EventTarget::webview_window(label), channel, payload);
+    }
+}
+pub fn core_emit() -> tc_core::Emit {
+    std::sync::Arc::new(|ch: &str, v: Value| emit(ch, v, None))
+}
+
+// ---------- pencereler ----------
+/// Sayfa yüklenmeden önce: çeviri paketi ve görünüm (main | minimap | gps | finder | tip).
+/// Yükleme betiği pencere açılırken sabitlenir; dil değişince pencere oturumuna yazılan dil
+/// (sessionStorage) yeniden yüklemede onu geçersiz kılar.
+static DICT_JSON: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| tc_core::i18n::en_dict().to_string());
+fn init_script(view: &str) -> String {
+    format!(
+        "(function(){{var l={lang};try{{var o=sessionStorage.getItem('tqLang');if(o)l=o;}}catch(e){{}}window.__TQ_I18N__={{lang:l,dict:{dict}}};window.__TQ_VIEW__={view};}})();",
+        lang = serde_json::to_string(&tc_core::i18n::lang()).unwrap(),
+        dict = *DICT_JSON,
+        view = serde_json::to_string(view).unwrap()
+    )
+}
+/// Dil değişti: tüm pencereleri yeni dille yeniden yükle
+pub fn reload_all_windows() {
+    let l = serde_json::to_string(&tc_core::i18n::lang()).unwrap();
+    for (_, w) in app().webview_windows() {
+        let _ = w.eval(&format!("try{{sessionStorage.setItem('tqLang',{l})}}catch(e){{}};location.reload();"));
+    }
+}
+pub fn window_builder<'a>(app: &'a AppHandle, label: &'a str, view: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(PathBuf::from("renderer/index.html")))
+        .initialization_script(&init_script(view))
+        .on_navigation(|url| {
+            // uygulamanın kendi sayfaları dışında gezinme yok; https bağlantıları tarayıcıda açılır
+            let own = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
+            if !own && url.scheme() == "https" {
+                handlers::open_external(url.as_str());
+            }
+            own
+        })
+}
+
+fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let w = window_builder(app, "main", "main")
+        .title(APP_NAME)
+        .inner_size(1500.0, 900.0)
+        .min_inner_size(900.0, 560.0)
+        .background_color(tauri::window::Color(0x14, 0x16, 0x1a, 0xff))
+        .visible(true)
+        .build()?;
+    w.on_window_event(|e| {
+        if let tauri::WindowEvent::Destroyed = e {
+            // ana pencere kapanınca overlay'ler de kapansın
+            updater::on_quit();
+            crate::app().exit(0);
+        }
+    });
+    Ok(w)
+}
+
+/// %APPDATA%\tarkov-yardimci: ürün adı değişse de ilerleme aynı yerde kalır
+fn resolve_user_dir(app: &AppHandle) -> PathBuf {
+    if let Ok(d) = std::env::var("TQ_USERDATA") {
+        return PathBuf::from(d);
+    }
+    app.path().data_dir().map(|d| d.join("tarkov-yardimci")).unwrap_or_else(|_| std::env::temp_dir().join("tarkov-yardimci"))
+}
+
+#[tauri::command]
+async fn ipc(window: WebviewWindow, channel: String, arg: Value) -> Result<Value, String> {
+    handlers::dispatch(window.label(), &channel, arg).await.map_err(|e| e.to_string())
+}
+
+pub fn run() {
+    let selftest = std::env::var("TQ_SELFTEST").is_ok();
+    let mut builder = tauri::Builder::default();
+    if !selftest {
+        // tek kopya: ikinci kez açılırsa var olan pencere öne gelir
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![ipc])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let _ = APP.set(handle.clone());
+            tc_core::set_user_dir(resolve_user_dir(&handle));
+            state::load();
+            state::daily_backup();
+            handlers::start(&handle);
+            create_main_window(&handle)?;
+            overlays::register_keys();
+            updater::init(&handle);
+            if selftest {
+                selftest::spawn();
+            } else {
+                overlays::restore();
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Tarkov Companion başlatılamadı")
+        .run(|_app, ev| {
+            if let tauri::RunEvent::Exit = ev {
+                handlers::shutdown();
+            }
+        });
+}

@@ -1,0 +1,424 @@
+'use strict';
+/* global tq, state, $, esc, toast, page, IS_MAIN, map, pos, questStatus, STATUS_TR, revealQuest, showPage, fleaFeeUnit, rub, dur, setQuestWithChain */
+// Eşyalar sayfası (görev + hideout için neye ihtiyacın var, kaç tane topladın, fiyatlar, takaslar)
+// ve haritadaki "Raid planı" paneli (bu haritada aktif görev hedefleri, gereken anahtarlar, götürmen gereken eşyalar).
+
+const idb = {
+  data: null,
+  loading: null,
+  error: null,
+  tab: localStorage.getItem('itemTab') || 'need',
+  filter: localStorage.getItem('itemFilter') || 'all',
+  selected: null,
+};
+
+function loadItemDb(force) {
+  if (idb.loading) return idb.loading;
+  idb.loading = tq
+    .getItems({ force })
+    .then((d) => {
+      idb.data = d;
+      idb.error = null;
+      idb.stationLevels = new Map();
+    })
+    .catch((e) => (idb.error = e.message))
+    .finally(() => {
+      idb.loading = null;
+      if (page.current === 'items') renderItems();
+      renderPlanner();
+      if (state.expanded.size) renderQuests(); // ödüllerdeki eşya adları
+    });
+  return idb.loading;
+}
+
+const itemOf = (id) => idb.data?.items[id];
+const haveOf = (id) => state.progress.items?.[id] || 0;
+const fleaOpen = () => !(state.progress.level && idb.data && state.progress.level < idb.data.flea.minPlayerLevel);
+function bestBuy(id) {
+  const it = itemOf(id);
+  if (!it) return null;
+  const opts = [];
+  if (fleaOpen() && it.flea) opts.push({ price: it.flea, how: T('bit pazarı') });
+  if (it.buy) opts.push({ price: it.buy.price, how: `${it.buy.trader} LL${it.buy.level}` });
+  return opts.sort((a, b) => a.price - b.price)[0] || null;
+}
+function bestSell(id) {
+  const it = itemOf(id);
+  if (!it) return null;
+  let best = null;
+  if (fleaOpen() && it.flea) best = { price: it.flea - fleaFeeUnit(it.basePrice, it.flea, idb.data.flea), how: T('bit pazarı (ücret düşülmüş)') };
+  if (it.sell && (!best || it.sell.price > best.price)) best = { price: it.sell.price, how: it.sell.trader };
+  return best;
+}
+const itemImg = (id, cls = '') => {
+  const it = itemOf(id);
+  return it?.icon ? `<img class="${cls}" src="${esc(it.icon)}" alt="" loading="lazy"/>` : `<span class="noimg ${cls}"></span>`;
+};
+
+// ---------- ihtiyaç hesabı ----------
+// Görev: tamamlanmamış görevlerde, işaretlenmemiş hedefler. Hideout: şu anki seviyenden sonraki tüm seviyeler.
+function questNeedOpen(u) {
+  const st = state.progress.quests[u.task]?.status;
+  if (st === 'completed' || st === 'failed') return false;
+  if (state.progress.objectives[u.obj]) return false;
+  return state.taskById.has(u.task);
+}
+function needsOf(id) {
+  const u = idb.data?.uses[id];
+  const out = { quest: 0, questFir: 0, hideout: 0, hideoutFir: 0, nextHideout: 0, questRefs: [], hideoutRefs: [], alt: false };
+  if (!u) return out;
+  const hl = state.progress.hideout || {};
+  for (const q of u.quests) {
+    if (!questNeedOpen(q)) continue;
+    out.questRefs.push(q);
+    if (q.alt) {
+      out.alt = true;
+      continue; // "birkaç eşyadan biri" — toplamı şişirmesin
+    }
+    out.quest += q.count;
+    if (q.fir) out.questFir += q.count;
+  }
+  for (const h of u.hideout) {
+    const cur = hl[h.station] ?? 0;
+    if (h.level <= cur) continue;
+    out.hideoutRefs.push(h);
+    out.hideout += h.count;
+    if (h.fir) out.hideoutFir += h.count;
+    if (h.level === cur + 1) out.nextHideout += h.count;
+  }
+  out.total = out.quest + out.hideout;
+  out.fir = out.questFir + out.hideoutFir;
+  return out;
+}
+
+function needList() {
+  const rows = [];
+  for (const id of Object.keys(idb.data.uses)) {
+    const n = needsOf(id);
+    if (!n.total && !(n.alt && n.questRefs.length)) continue;
+    if (idb.filter === 'quest' && !n.quest && !n.questRefs.length) continue;
+    if (idb.filter === 'hideout' && !n.hideout) continue;
+    if (idb.filter === 'fir' && !n.fir) continue;
+    rows.push({ id, n });
+  }
+  return rows;
+}
+
+// ---------- liste ----------
+function matches(id, q) {
+  if (!q) return true;
+  const it = itemOf(id);
+  return lc(`${it.name} ${it.short}`).includes(q);
+}
+
+function renderItems() {
+  for (const b of document.querySelectorAll('#itemTabs button')) b.classList.toggle('active', b.dataset.itab === idb.tab);
+  $('itemNeedFilter').hidden = idb.tab !== 'need';
+  if (!idb.data) {
+    $('itemsList').innerHTML = idb.error
+      ? `<p class="bad pad">${T('Eşya verisi alınamadı: {err}', { err: esc(idb.error) })}</p>`
+      : '<div class="skeleton-list">' + '<div class="sk"></div>'.repeat(10) + '</div>';
+    $('itemsStatus').textContent = idb.error ? '' : T('Eşyalar ve fiyatlar yükleniyor… (ilk seferde biraz sürebilir)');
+    $('itemDetail').innerHTML = '';
+    if (!idb.error) loadItemDb(false);
+    return;
+  }
+  const q = lc($('itemSearch').value.trim());
+  let html = '';
+  if (idb.tab === 'need') {
+    const rows = needList().filter((r) => matches(r.id, q));
+    rows.sort((a, b) => {
+      const ra = Math.max(0, a.n.total - haveOf(a.id)) > 0 ? 0 : 1;
+      const rb = Math.max(0, b.n.total - haveOf(b.id)) > 0 ? 0 : 1;
+      return ra - rb || b.n.fir - a.n.fir || b.n.total - a.n.total;
+    });
+    const missing = rows.filter((r) => haveOf(r.id) < r.n.total);
+    const cost = missing.reduce((s, r) => s + (bestBuy(r.id)?.price || 0) * (r.n.total - haveOf(r.id)), 0);
+    $('itemsStatus').textContent = T('{n} eşya · {m} tanesi eksik · eksikleri almak ~{cost}', { n: rows.length, m: missing.length, cost: rub(cost) });
+    html = rows.map((r) => needRow(r.id, r.n)).join('') || `<p class="muted pad">${T('Bu süzgeçte gereken eşya yok. Görev ve hideout seviyelerini girdiysen tebrikler!')}</p>`;
+  } else if (idb.tab === 'keys') {
+    const rows = [];
+    for (const [id, u] of Object.entries(idb.data.uses)) {
+      const open = (u.keyFor || []).filter((k) => {
+        const st = state.progress.quests[k.task]?.status;
+        return st !== 'completed' && st !== 'failed' && state.taskById.has(k.task);
+      });
+      if (!open.length || !matches(id, q)) continue;
+      const active = open.some((k) => state.progress.quests[k.task]?.status === 'started');
+      rows.push({ id, open, active });
+    }
+    rows.sort((a, b) => b.active - a.active || itemOf(a.id).name.localeCompare(itemOf(b.id).name, LOCALE));
+    $('itemsStatus').textContent = T('{n} anahtar bitmemiş görevlerinde gerekiyor · {a} tanesi aktif görevlerde', { n: rows.length, a: rows.filter((r) => r.active).length });
+    html = rows.map((r) => keyRow(r.id, r.open, r.active)).join('') || `<p class="muted pad">${T('Bitmemiş görevlerin için anahtar gerekmiyor.')}</p>`;
+  } else {
+    const ids = Object.keys(idb.data.items).filter((id) => matches(id, q));
+    ids.sort((a, b) => itemOf(a).name.localeCompare(itemOf(b).name, LOCALE));
+    $('itemsStatus').textContent = q ? T('{n} sonuç', { n: ids.length }) : T('{n} eşya · aramak için yaz', { n: ids.length });
+    html = ids.slice(0, 300).map((id) => plainRow(id)).join('') + (ids.length > 300 ? `<p class="muted pad">${T('İlk 300 sonuç gösteriliyor; aramayı daralt.')}</p>` : '');
+  }
+  $('itemsList').innerHTML = html;
+  if (!idb.selected || !itemOf(idb.selected)) idb.selected = $('itemsList').querySelector('[data-item]')?.dataset.item || null;
+  markSelected();
+  renderItemDetail();
+}
+
+function priceTag(id) {
+  const b = bestBuy(id);
+  return b ? `<span class="price" title="${T('En ucuz: {how}', { how: esc(b.how) })}">${rub(b.price)}</span>` : `<span class="price muted">${T('fiyat yok')}</span>`;
+}
+
+function needRow(id, n) {
+  const it = itemOf(id);
+  const have = haveOf(id);
+  const done = have >= n.total && n.total > 0;
+  const pct = n.total ? Math.min(100, Math.round((have / n.total) * 100)) : 0;
+  const tags = [];
+  if (n.quest) tags.push(`<span class="tag q">${T('Görev')} ${n.quest}${n.questFir ? ` <i class="fir">FiR ${n.questFir}</i>` : ''}</span>`);
+  else if (n.alt && n.questRefs.length) tags.push(`<span class="tag q" title="${T('Birkaç eşyadan biri yeterli')}">${T('Görev (seçenekli)')}</span>`);
+  if (n.hideout) tags.push(`<span class="tag h">Hideout ${n.hideout}${n.hideoutFir ? ` <i class="fir">FiR ${n.hideoutFir}</i>` : ''}</span>`);
+  return `<div class="irow ${done ? 'done' : ''}" data-item="${id}">
+    ${itemImg(id, 'ic')}
+    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
+    <div class="have" title="${T('Topladığın / gereken')}">
+      <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
+      <span><b>${have}</b>/${n.total || '?'}</span>
+      <button data-inc="${id}" title="${T('Bir artır')}">+</button>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+    </div>
+    ${priceTag(id)}
+  </div>`;
+}
+
+function keyRow(id, open, active) {
+  const it = itemOf(id);
+  const names = [...new Set(open.map((k) => state.taskById.get(k.task)?.name).filter(Boolean))];
+  const maps = [...new Set(open.map((k) => state.apiMaps.find((m) => m.normalizedName === k.map)?.name).filter(Boolean))];
+  return `<div class="irow" data-item="${id}">
+    ${itemImg(id, 'ic')}
+    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${active ? `<span class="tag a">${T('aktif görevde')}</span>` : ''}${maps.map((m) => `<span class="tag">${esc(m)}</span>`).join('')}
+      <span class="muted small">${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` +${names.length - 2}` : ''}</span></div></div>
+    ${priceTag(id)}
+  </div>`;
+}
+
+function plainRow(id) {
+  const it = itemOf(id);
+  const n = needsOf(id);
+  return `<div class="irow" data-item="${id}">${itemImg(id, 'ic')}
+    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${esc(it.short)}</span></div></div>
+    ${priceTag(id)}</div>`;
+}
+
+function markSelected() {
+  for (const el of document.querySelectorAll('#itemsList .irow')) el.classList.toggle('sel', el.dataset.item === idb.selected);
+}
+
+// ---------- ayrıntı ----------
+function itemDetailHtml(id, { compact = false } = {}) {
+  const it = itemOf(id);
+  if (!it) return `<p class="muted">${T('Eşya bulunamadı.')}</p>`;
+  const n = needsOf(id);
+  const u = idb.data.uses[id] || {};
+  const b = bestBuy(id);
+  const s = bestSell(id);
+  const fee = fleaOpen() && it.flea ? fleaFeeUnit(it.basePrice, it.flea, idb.data.flea) : null;
+  const perSlot = s && it.slots ? Math.round(s.price / it.slots) : null;
+
+  const quests = (u.quests || []).map((q) => {
+    const t = state.taskById.get(q.task);
+    if (!t) return '';
+    const st = questStatus(t);
+    const doneObj = !!state.progress.objectives[q.obj];
+    return `<li class="s-${st}" data-quest="${q.task}"><b>${esc(t.name)}</b> <span class="muted">${esc(t.trader?.name || '')}</span>
+      <div class="sub">${q.kind === 'give' ? T('Teslim') : q.kind === 'plant' ? T('Yerleştir') : q.kind === 'mark' ? T('İşaretle') : T('Bul')} ${q.alt ? T('(seçeneklerden biri)') + ' ' : ''}× ${q.count}${q.fir ? ' <i class="fir">FiR</i>' : ''} · <span class="st">${STATUS_TR[st]}${doneObj ? ' · ' + T('hedef işaretli') : ''}</span></div></li>`;
+  }).join('');
+  const hl = state.progress.hideout || {};
+  const hideout = (u.hideout || [])
+    .slice()
+    .sort((a, b2) => a.name.localeCompare(b2.name, LOCALE) || a.level - b2.level)
+    .map((h) => {
+      const built = (hl[h.station] ?? 0) >= h.level;
+      return `<li class="${built ? 's-completed' : 's-available'}"><b>${esc(h.name)}</b> ${T('seviye {n}', { n: h.level })} <span class="muted">× ${h.count}</span>${h.fir ? ' <i class="fir">FiR</i>' : ''}${built ? ` <span class="ok">✓ ${T('yapıldı')}</span>` : ''}</li>`;
+    })
+    .join('');
+  const barterById = idb.barterById || (idb.barterById = new Map(idb.data.barters.map((x) => [x.id, x])));
+  const craftById = idb.craftById || (idb.craftById = new Map(idb.data.crafts.map((x) => [x.id, x])));
+  const recipe = (inputs, output, label) =>
+    `<li><span class="rc">${inputs.map((r) => `<span class="ichip" title="${esc(itemOf(r.item)?.name || '')}">${itemImg(r.item)}<b>${r.count}</b></span>`).join('')} → <span class="ichip">${itemImg(output.item)}<b>${output.count}</b> ${esc(itemOf(output.item)?.short || '')}</span></span> <span class="muted">${esc(label)}</span></li>`;
+  const bIn = (u.barterIn || []).map((x) => barterById.get(x)).filter(Boolean);
+  const bOut = (u.barterOut || []).map((x) => barterById.get(x)).filter(Boolean);
+  const cIn = (u.craftIn || []).map((x) => craftById.get(x)).filter(Boolean);
+  const cOut = (u.craftOut || []).map((x) => craftById.get(x)).filter(Boolean);
+  const section = (title, body, count) => (body ? `<h4>${title}${count ? ` <span class="muted">${count}</span>` : ''}</h4><ul class="dl">${body}</ul>` : '');
+
+  return `<div class="id-head">
+      ${itemImg(id, 'big')}
+      <div><h3>${esc(it.name)}</h3><div class="muted">${esc(it.short)}${it.slots ? ` · ${it.slots === 1 ? T('1 hücre') : T('{n} hücre', { n: it.slots })}` : ''}</div>
+      <div class="id-links">${it.wiki ? `<button class="link" data-wiki="${esc(it.wiki)}" title="${T('Wiki sayfasını tarayıcıda aç')}">Wiki ↗</button>` : ''}${it.link ? `<button class="link" data-wiki="${esc(it.link)}" title="${T('tarkov.dev sayfasını tarayıcıda aç')}">tarkov.dev ↗</button>` : ''}</div></div>
+    </div>
+    ${typeof sqNeedLine === 'function' ? sqNeedLine(id) : ''}
+    ${n.total || n.questRefs.length ? `<div class="need-box"><div>${T('<b>{n}</b> gerekli', { n: n.total })}${n.fir ? ` · <i class="fir">FiR ${n.fir}</i>` : ''}${n.nextHideout ? ` · ${T('sonraki hideout seviyelerinde {n}', { n: n.nextHideout })}` : ''}</div>
+      <div class="have big"><button data-dec="${id}">−</button><span>${T('<b>{n}</b> topladım', { n: haveOf(id) })}</span><button data-inc="${id}">+</button></div></div>` : `<div class="need-box muted">${T('Bitmemiş görevlerin ve hideout için gerekmiyor.')}</div>`}
+    <div class="prices">
+      <div><span class="muted">${T('Bit pazarı')}</span><b>${it.flea ? rub(it.flea) : it.types.includes('noFlea') ? T('satılamaz') : '—'}</b>${fee ? `<small>${T('ücret ~{fee}', { fee: rub(fee) })}</small>` : ''}</div>
+      <div><span class="muted">${T('Tüccardan al')}</span><b>${it.buy ? rub(it.buy.price) : '—'}</b>${it.buy ? `<small>${esc(it.buy.trader)} LL${it.buy.level}</small>` : ''}</div>
+      <div><span class="muted">${T('En iyi satış')}</span><b>${s ? rub(s.price) : '—'}</b>${s ? `<small>${esc(s.how)}</small>` : ''}</div>
+      <div><span class="muted">${T('Hücre başı')}</span><b>${perSlot ? rub(perSlot) : '—'}</b><small>${T('satış / hücre')}</small></div>
+    </div>
+    ${!fleaOpen() ? `<p class="muted small">${T('Seviyen bit pazarı seviyesinin ({n}) altında: alış ve satışta sadece tüccarlar sayılıyor.', { n: idb.data.flea.minPlayerLevel })}</p>` : ''}
+    ${section(T('Görevler'), quests, (u.quests || []).length)}
+    ${section('Hideout', hideout, (u.hideout || []).length)}
+    ${compact ? '' : section(T('Takasla al'), bOut.slice(0, 8).map((x) => recipe(x.inputs, x.output, `${x.trader} LL${x.level}`)).join(''), bOut.length)}
+    ${compact ? '' : section(T('Takasta kullanılır'), bIn.slice(0, 8).map((x) => recipe(x.inputs, x.output, `${x.trader} LL${x.level}`)).join(''), bIn.length)}
+    ${compact ? '' : section(T('Üretilir'), cOut.slice(0, 6).map((x) => recipe(x.inputs.filter((r) => !r.tool), x.output, `${x.station} ${x.level} · ${dur(x.duration)}`)).join(''), cOut.length)}
+    ${compact ? '' : section(T('Üretimde kullanılır'), cIn.slice(0, 6).map((x) => recipe(x.inputs.filter((r) => !r.tool), x.output, `${x.station} ${x.level}`)).join(''), cIn.length)}`;
+}
+
+function renderItemDetail() {
+  $('itemDetail').innerHTML = idb.selected ? itemDetailHtml(idb.selected) : `<p class="muted pad">${T('Soldan bir eşya seç.')}</p>`;
+}
+
+async function changeHave(id, delta) {
+  const next = Math.max(0, Math.min(9999, haveOf(id) + delta));
+  state.progress = await tq.setMeta({ itemHave: { item: id, count: next } });
+  if (page.current === 'items') {
+    // listeyi yeniden sıralamadan sadece satırı ve ayrıntıyı tazele (tıklarken satır kaçmasın)
+    const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
+    if (row && idb.tab === 'need') row.outerHTML = needRow(id, needsOf(id));
+    markSelected();
+    renderItemDetail();
+  }
+}
+
+function openItem(id) {
+  idb.selected = id;
+  if (idb.tab === 'need' && !needsOf(id).total) idb.tab = 'all';
+  if (idb.tab === 'all') $('itemSearch').value = itemOf(id)?.name || '';
+  showPage('items');
+}
+
+// ---------- raid planı (harita sayfası) ----------
+function renderPlanner() {
+  if (!IS_MAIN || !$('planner')) return;
+  const m = state.currentMap;
+  if (!m || !state.tasks.length) {
+    $('planner').hidden = true;
+    return;
+  }
+  const active = state.tasks.filter((t) => state.progress.quests[t.id]?.status === 'started');
+  const objs = [];
+  for (const t of active) {
+    for (const o of t.objectives || []) {
+      if (state.progress.objectives[o.id]) continue;
+      const here = (o.maps || []).some((x) => x.normalizedName === m) || (o.places || []).some((p) => p.map === m) || (!o.maps?.length && t.map?.normalizedName === m);
+      if (here) objs.push({ t, o });
+    }
+  }
+  const keys = [];
+  const bring = [];
+  if (idb.data) {
+    for (const [id, u] of Object.entries(idb.data.uses)) {
+      const k = (u.keyFor || []).find((x) => x.map === m && state.progress.quests[x.task]?.status === 'started');
+      if (k) keys.push({ id, task: k.task, alt: k.alt });
+      for (const q of u.quests || []) {
+        if ((q.kind !== 'plant' && q.kind !== 'mark') || state.progress.quests[q.task]?.status !== 'started' || state.progress.objectives[q.obj]) continue;
+        const t = state.taskById.get(q.task);
+        const o = t?.objectives?.find((x) => x.id === q.obj);
+        if (o && ((o.maps || []).some((x) => x.normalizedName === m) || (o.places || []).some((p) => p.map === m))) bring.push({ id, q, t });
+      }
+    }
+  }
+  $('planner').hidden = false;
+  $('plannerCount').textContent = `· ${T('{n} hedef', { n: objs.length })}${keys.length ? ` · ${T('{n} anahtar', { n: keys.length })}` : ''}${bring.length ? ` · ${T('{n} eşya', { n: bring.length })}` : ''}${typeof sqOthers === 'function' && sqOthers().length ? ' · ' + T('ekip') : ''}`;
+  const mapName = state.apiMaps.find((x) => x.normalizedName === m)?.name || m;
+  let html = '';
+  if (!active.length) html = `<p class="muted small">${T('Aktif görevin yok. Sol panelde <b>Alınabilir</b> sekmesinden görev seç ya da kurulumu tamamla.')}</p>`;
+  else if (!objs.length) html = `<p class="muted small">${T('{map} haritasında aktif görev hedefin yok.', { map: esc(mapName) })}</p>`;
+  else
+    html =
+      `<h4>${T('Bu haritadaki hedefler')}</h4>` +
+      objs
+        .slice(0, 14)
+        .map(({ t, o }) => `<div class="pl-obj" data-goto="${o.id}" data-quest="${t.id}">${esc(o.description)}<small>${esc(t.name)}${o.places?.some((p) => p.map === m) ? ' · ' + T('haritada göster') : ''}</small></div>`)
+        .join('') +
+      (objs.length > 14 ? `<p class="muted small">${T('+{n} hedef daha', { n: objs.length - 14 })}</p>` : '');
+  const team = typeof sqTeamPlanHtml === 'function' ? sqTeamPlanHtml(m) : '';
+  html += team;
+  if (keys.length)
+    html +=
+      `<h4>${T('Yanına al: anahtarlar')}</h4>` +
+      keys.map((k) => `<div class="pl-item" data-item="${k.id}">${itemImg(k.id)}<div class="t">${esc(itemOf(k.id).name)}${k.alt ? ` <span class="muted">${T('(biri yeter)')}</span>` : ''}<small>${esc(state.taskById.get(k.task)?.name || '')}</small></div>${haveOf(k.id) ? `<span class="ok" title="${T('Topladım olarak işaretli')}">✓</span>` : ''}</div>`).join('');
+  if (bring.length)
+    html +=
+      `<h4>${T('Yanına al: yerleştirilecek / işaretleyici')}</h4>` +
+      bring.map((b) => `<div class="pl-item" data-item="${b.id}">${itemImg(b.id)}<div class="t">${esc(itemOf(b.id).name)} × ${b.q.count}<small>${esc(b.t.name)}</small></div></div>`).join('');
+  if (!idb.data && !idb.error) {
+    html += `<p class="muted small">${T('Anahtar ve eşya listesi yükleniyor…')}</p>`;
+    loadItemDb(false);
+  }
+  $('plannerBody').innerHTML = html;
+}
+
+function gotoObjective(objId, reveal = true) {
+  for (const t of state.tasks) {
+    const o = (t.objectives || []).find((x) => x.id === objId);
+    if (!o) continue;
+    const pl = (o.places || []).filter((p) => p.map === state.currentMap);
+    if (pl.length && map) {
+      const pts = pl.map((p) => pos(p.position));
+      if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 3.5));
+      else map.fitBounds(L.latLngBounds(pts).pad(0.4), { maxZoom: 4 });
+    }
+    if (reveal) revealQuest(t.id);
+    return;
+  }
+}
+
+function wireItems() {
+  if (!IS_MAIN) return;
+  $('itemNeedFilter').value = idb.filter;
+  $('itemTabs').onclick = (e) => {
+    const b = e.target.closest('button[data-itab]');
+    if (!b) return;
+    idb.tab = b.dataset.itab;
+    localStorage.setItem('itemTab', idb.tab);
+    renderItems();
+  };
+  $('itemNeedFilter').onchange = (e) => {
+    idb.filter = e.target.value;
+    localStorage.setItem('itemFilter', idb.filter);
+    renderItems();
+  };
+  let t = null;
+  $('itemSearch').oninput = () => {
+    clearTimeout(t);
+    t = setTimeout(renderItems, 120);
+  };
+  const onClick = (e) => {
+    const inc = e.target.closest('[data-inc]');
+    const dec = e.target.closest('[data-dec]');
+    if (inc) return changeHave(inc.dataset.inc, e.shiftKey ? 10 : 1);
+    if (dec) return changeHave(dec.dataset.dec, e.shiftKey ? -10 : -1);
+    const w = e.target.closest('[data-wiki]');
+    if (w) return tq.openExternal(w.dataset.wiki);
+    const q = e.target.closest('[data-quest]');
+    if (q && e.currentTarget.id === 'itemDetail') return revealQuest(q.dataset.quest);
+    const row = e.target.closest('[data-item]');
+    if (row && e.currentTarget.id === 'itemsList') {
+      idb.selected = row.dataset.item;
+      markSelected();
+      renderItemDetail();
+    }
+  };
+  $('itemsList').onclick = onClick;
+  $('itemDetail').onclick = onClick;
+  $('plannerBody').onclick = (e) => {
+    const g = e.target.closest('[data-goto]');
+    if (g) return gotoObjective(g.dataset.goto, !g.dataset.sq);
+    const it = e.target.closest('[data-item]');
+    if (it) openItem(it.dataset.item);
+  };
+  // fiyatlar arka planda hazırlansın (planlayıcı anahtarları için de gerekli)
+  setTimeout(() => loadItemDb(false), 1500);
+}
+wireItems();

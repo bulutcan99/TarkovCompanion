@@ -1,0 +1,64 @@
+'use strict';
+/* global tq, state, $, esc, idb, loadItemDb, itemOf, needsOf, haveOf, bestSell, rub, sqNeedLine, questStatus, showAccel */
+// İmlecin yanındaki küçük bilgi kutusu (view=tip). Tıklamalar içinden geçer; birkaç saniyede kaybolur.
+// Gösterilen: ad, en iyi satış ve hücre başı, gereken sayı (görev/hideout, FiR), ekipte gereken, emin değilse adaylar.
+
+const tipSt = { keys: {} };
+
+function tipHtml(r) {
+  if (!r.id) {
+    const alts = (r.alts || []).map((a) => itemOf(a.id)).filter(Boolean).slice(0, 3);
+    return `<div class="tp bad"><b>${T('Tanınamadı')}</b><div class="tp-sub">${esc(r.error || '')}</div>${alts.length ? `<div class="tp-sub">${T('Belki: {list}', { list: alts.map((a) => esc(a.short || a.name)).join(' · ') })}</div>` : ''}</div>`;
+  }
+  const it = itemOf(r.id);
+  if (!it) return `<div class="tp bad"><b>${T('Eşya verisi yok')}</b></div>`;
+  const n = needsOf(r.id);
+  const have = haveOf(r.id);
+  const left = Math.max(0, n.total - have);
+  const s = bestSell(r.id);
+  const per = s && it.slots ? Math.round(s.price / it.slots) : null;
+  // görev / hideout ayrımı
+  const u = idb.data.uses[r.id] || {};
+  const qOpen = (u.quests || []).filter((q) => {
+    const t = state.taskById.get(q.task);
+    return t && questStatus(t) !== 'completed' && !state.progress.objectives[q.obj] && (q.kind === 'give' || q.kind === 'find' || q.kind === 'plant' || q.kind === 'mark');
+  });
+  const qNames = [...new Set(qOpen.map((q) => state.taskById.get(q.task)?.name).filter(Boolean))];
+  const hl = state.progress.hideout || {};
+  const hOpen = (u.hideout || []).filter((h) => (hl[h.station] ?? 0) < h.level);
+  let verdict;
+  if (left > 0) verdict = `<div class="tp-need">${T('Gerekli:')} <b>${left}</b>${n.fir ? ' <i class="fir">FiR</i>' : ''}${have ? ` <span class="muted">${T('({n} topladın)', { n: have })}</span>` : ''}</div>`;
+  else if (n.total) verdict = `<div class="tp-ok">✓ ${T('Gerekenleri topladın ({have}/{total})', { have, total: n.total })}</div>`;
+  else if (qOpen.length || hOpen.length) verdict = `<div class="tp-need">${T('Gerekli')}</div>`;
+  else verdict = `<div class="tp-sub">${T('Görev / hideout için gerekmiyor')}</div>`;
+  const why = [];
+  if (qNames.length) why.push(T('Görev: {list}', { list: qNames.slice(0, 2).map(esc).join(', ') + (qNames.length > 2 ? ` +${qNames.length - 2}` : '') }));
+  if (hOpen.length) why.push(`Hideout: ${[...new Set(hOpen.map((h) => `${h.name} ${h.level}`))].slice(0, 2).map(esc).join(', ')}${hOpen.length > 2 ? '…' : ''}`);
+  const team = typeof sqNeedLine === 'function' ? sqNeedLine(r.id) : '';
+  const unsure = !r.sure
+    ? `<div class="tp-warn">${T('Emin değilim')}${(r.alts || []).length ? ' · ' + T('belki: {list}', { list: (r.alts || []).slice(0, 2).map((a) => esc(itemOf(a.id)?.short || itemOf(a.id)?.name || '')).join(', ') }) : ''}</div>`
+    : '';
+  const keys = [tipSt.keys.toggleFinder && T('ayrıntı {key}', { key: showAccel(tipSt.keys.toggleFinder) }), tipSt.keys.openLastWiki && `wiki ${showAccel(tipSt.keys.openLastWiki)}`].filter(Boolean).join(' · ');
+  return `<div class="tp${left > 0 || qOpen.length || hOpen.length ? ' need' : ''}">
+    <div class="tp-head">${it.icon ? `<img src="${esc(it.icon)}" alt=""/>` : ''}<div><b>${esc(it.name)}</b><div class="tp-sub">${esc(it.short)}${it.slots ? ' · ' + T('{n} hücre', { n: it.slots }) : ''}${r.via === 'name' ? ' · ' + T('addan okundu') : ''}</div></div></div>
+    <div class="tp-price">${s ? `<b>${rub(s.price)}</b> <span class="muted">${esc(s.how || '')}</span>` : `<span class="muted">${T('Fiyat yok')}</span>`}${per && it.slots > 1 ? ` · <span title="${esc(T('hücre başı'))}">${rub(per)}${T('/hücre')}</span>` : ''}</div>
+    ${verdict}${why.length ? `<div class="tp-sub">${why.join(' · ')}</div>` : ''}${team}${unsure}
+    ${keys ? `<div class="tp-keys">${keys}</div>` : ''}
+    ${r.hideMs ? `<i class="tp-timer" style="animation-duration:${+r.hideMs}ms"></i>` : ''}
+  </div>`;
+}
+
+async function showTipCmd(r) {
+  if (!idb.data) await loadItemDb(false);
+  $('tip').innerHTML = tipHtml(r);
+  requestAnimationFrame(() => tq.tipSize(Math.ceil($('tip').getBoundingClientRect().height) + 2));
+}
+
+function initTip() {
+  tq.getOverlayState().then((s) => (tipSt.keys = s.keys || {}));
+  tq.onOverlayCmd((cmd) => {
+    if (cmd && cmd.cmd === 'showTip') showTipCmd(cmd);
+  });
+  tq.onProgress((p) => (state.progress = p));
+  loadItemDb(false);
+}

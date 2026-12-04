@@ -1,0 +1,19 @@
+{
+  "Güncelleme adresi ayarlanmamış": "Update source is not configured",
+  "Geliştirici sürümü: güncelleme kapalı": "Developer build: updates are off",
+  "Güncellemeler denetleniyor…": "Checking for updates…",
+  "En son sürümü kullanıyorsun": "You're on the latest version",
+  "Yeni sürüm var: v{v}": "New version available: v{v}",
+  "v{v} indiriliyor… %{p}": "Downloading v{v}… {p}%",
+  "v{v} hazır: yeniden başlatınca kurulur": "v{v} is ready: it installs when you restart",
+  "Güncelleme denetlenemedi: {err}": "Couldn't check for updates: {err}",
+  "Güncelle (v{v})": "Update (v{v})",
+  "Güncellemeler": "Updates",
+  "Şimdi denetle": "Check now",
+  "İndir": "Download",
+  "Yeniden başlat ve kur": "Restart and install",
+  "Yeni sürümleri arka planda otomatik indir": "Download new versions automatically in the background",
+  "Uygulama yalnızca GitHub'a en son sürümü sorar; hesabın ya da ilerlemen gönderilmez. Güncelleme oyuna dokunmaz, ilerlemen korunur.": "The app only asks GitHub for the latest version; your account and progress are never sent. Updating doesn't touch the game and keeps your progress.",
+  "Tarkov Companion v{v} indirildi. Şimdi yeniden başlat ya da uygulamayı kapatınca kendiliğinden kurulsun.": "Tarkov Companion v{v} has been downloaded. Restart now, or it installs by itself when you close the app.",
+  "Yeniden başlat": "Restart"
+}

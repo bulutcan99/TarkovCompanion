@@ -1,0 +1,87 @@
+{
+  "name": "tarkov-yardimci",
+  "productName": "Tarkov Companion",
+  "version": "1.0.0",
+  "description": "Free, open-source Escape from Tarkov companion: position from screenshots, quest tracking from logs, maps, items, kits. Reads only files the game writes to disk.",
+  "main": "src/main.js",
+  "private": true,
+  "license": "MIT",
+  "author": "Tarkov Companion contributors",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/parsers.test.js && node test/squad.test.js && node test/ocr.test.js && node test/events.test.js && node test/kits.test.js",
+    "dist": "electron-builder --win nsis",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "build": {
+    "appId": "dev.tarkovcompanion.app",
+    "productName": "Tarkov Companion",
+    "copyright": "MIT License",
+    "asar": false,
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bulutcan99",
+        "repo": "TarkovCompanion",
+        "releaseType": "release"
+      }
+    ],
+    "files": [
+      "src/**/*",
+      "package.json",
+      "LICENSE",
+      "!src/**/*.md"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/assets/icon.png",
+      "artifactName": "TarkovCompanion-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tarkov Companion",
+      "uninstallDisplayName": "Tarkov Companion",
+      "deleteAppDataOnUninstall": false,
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "en_US",
+        "tr_TR"
+      ],
+      "license": "LICENSE",
+      "runAfterFinish": true,
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "menuCategory": false,
+      "differentialPackage": true
+    }
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "electron-updater": "^6.8.11",
+    "leaflet": "^1.9.4",
+    "qrcode": "^1.5.4",
+    "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

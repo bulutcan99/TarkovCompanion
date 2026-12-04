@@ -1,0 +1,1223 @@
+'use strict';
+/* global L, tq */
+// Arayüz. Harita projeksiyonu tarkov.dev'in açık kaynak kodundaki getCRS/applyRotation/pos ile aynıdır
+// (github.com/the-hideout/tarkov-dev src/pages/map/index.jsx).
+
+const $ = (id) => document.getElementById(id);
+// Aynı sayfa üç pencerede açılır: ana pencere, minimap ve GPS (oyunun üstünde duran pencereler)
+const VIEW = window.__TQ_VIEW__ || new URLSearchParams(location.search).get('view') || 'main';
+const IS_MAIN = VIEW === 'main';
+document.body.classList.add('view-' + VIEW);
+const state = {
+  mapsJson: [], // tarkov.dev maps.json grupları
+  apiMaps: [], // API: { id name normalizedName nameId }
+  tasks: [],
+  taskById: new Map(),
+  progress: { quests: {}, objectives: {} },
+  currentMap: null, // normalizedName
+  mapSource: '',
+  lastPos: null,
+  screens: [],
+  tab: 'started',
+  expanded: new Set(),
+};
+
+// Projeksiyon (getCRS, pos, getBounds, floorAt, screenHeading, findInteractiveMap): mapcore.js
+
+// ---------- yardımcılar ----------
+// toast(mesaj, ms) ya da toast(mesaj, { ms, type: 'ok'|'err'|'info'|'quest'|'pos', action: { label, fn } })
+// Üst üste en fazla 4 kart; üzerine gelince süre durur; aynı mesaj tekrar gelirse yenisi açılmaz.
+const TOAST_ICON = { ok: '✓', err: '!', info: 'i', quest: '★', pos: '⌖' };
+function toast(msg, opts = {}) {
+  if (typeof opts === 'number') opts = { ms: opts };
+  const box = $('toast');
+  if (!box) return;
+  box.hidden = false;
+  const type = opts.type || (/indirilemedi|kaydedilemedi|yüklenemedi|hata|yok\b|olmadı|could not|couldn't|failed|error|\bnot (found|saved)\b|\bno \w+ (data|folder)\b/i.test(msg) ? 'err' : /✓|kaydedildi|tamamlandı|\bsaved\b|completed/i.test(msg) ? 'ok' : 'info');
+  const ms = opts.ms || (type === 'err' ? 7000 : 3800);
+  for (const old of box.children) if (old.dataset.msg === msg) old.remove();
+  const el = document.createElement('div');
+  el.className = `tst t-${type}`;
+  el.dataset.msg = msg;
+  el.innerHTML = `<span class="ti">${TOAST_ICON[type] || 'i'}</span><span class="tm"></span>${opts.action ? '<button class="ta"></button>' : ''}<button class="tx" title="${esc(T('Kapat'))}">×</button><i class="tbar" style="animation-duration:${ms}ms"></i>`;
+  el.querySelector('.tm').textContent = msg;
+  if (opts.action) {
+    const b = el.querySelector('.ta');
+    b.textContent = opts.action.label;
+    b.onclick = () => (opts.action.fn(), close());
+  }
+  let timer;
+  const close = () => {
+    clearTimeout(timer);
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 180);
+  };
+  const arm = () => (timer = setTimeout(close, ms));
+  el.querySelector('.tx').onclick = close;
+  el.onmouseenter = () => (clearTimeout(timer), el.classList.add('hold'));
+  el.onmouseleave = () => (el.classList.remove('hold'), arm());
+  box.prepend(el);
+  while (box.children.length > 4) box.lastElementChild.remove();
+  arm();
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const interactiveMapData = (normalizedName) => findInteractiveMap(state.mapsJson, normalizedName);
+
+// ---------- harita ----------
+let map = null;
+let mapData = null;
+let svgRoot = null;
+let playerLayer = null;
+let floorTileLayer = null;
+
+function buildMapSelect() {
+  const sel = $('mapSelect');
+  const names = new Map();
+  for (const m of state.apiMaps) if (interactiveMapData(m.normalizedName)) names.set(m.normalizedName, m.name);
+  if (!names.size) for (const g of state.mapsJson) if (interactiveMapData(g.normalizedName)) names.set(g.normalizedName, g.normalizedName);
+  const sorted = [...names].sort((a, b) => a[1].localeCompare(b[1], LOCALE));
+  sel.innerHTML = sorted.map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  if (state.currentMap) sel.value = state.currentMap;
+}
+
+async function setMap(normalizedName, source) {
+  const md = interactiveMapData(normalizedName);
+  if (!md) {
+    toast(T('"{name}" için etkileşimli harita verisi yok.', { name: normalizedName }));
+    return;
+  }
+  state.currentMap = normalizedName;
+  state.mapSource = source;
+  $('mapSelect').value = normalizedName;
+  $('mapSource').textContent = source;
+  mapData = md;
+  if (IS_MAIN) tq.selectMap(normalizedName); // overlay pencereleri de bu haritaya geçsin
+
+  if (map) map.remove();
+  svgRoot = null;
+  floorTileLayer = null;
+  gpsLine = null;
+  overlayZoomed = false;
+  map = L.map('map', {
+    crs: getCRS(md),
+    zoomSnap: 0.25,
+    minZoom: md.minZoom ?? 1,
+    maxZoom: Math.max(7, md.maxZoom ?? 6),
+    attributionControl: VIEW !== 'gps',
+    zoomControl: false,
+    dragging: VIEW !== 'gps', // GPS haritası döndüğü için sürükleme kapalı
+    scrollWheelZoom: VIEW !== 'gps',
+    doubleClickZoom: VIEW !== 'gps',
+  });
+  if (IS_MAIN) L.control.zoom({ position: 'bottomright', zoomInTitle: T('Yakınlaş'), zoomOutTitle: T('Uzaklaş') }).addTo(map);
+  map.createPane('player').style.zIndex = 700; // ok, yazıların (tooltip 650) üstünde kalsın
+  if (map.attributionControl) {
+    map.attributionControl.setPrefix(false);
+    map.attributionControl.addAttribution(IS_MAIN ? T('Harita: {author} · veri: tarkov.dev', { author: esc(md.author || 'tarkov.dev') }) : 'tarkov.dev');
+  }
+  const bounds = getBounds(md.bounds);
+  map.fitBounds(bounds);
+  // Haritaya özel: ana pencerede son bakılan yer ve yakınlaştırma hatırlanır
+  if (IS_MAIN) {
+    try {
+      const v = JSON.parse(localStorage.getItem(`view:${normalizedName}`) || 'null');
+      if (v && bounds.contains(v.c)) map.setView(v.c, v.z, { animate: false });
+    } catch {}
+    map.on('moveend', () => localStorage.setItem(`view:${normalizedName}`, JSON.stringify({ c: map.getCenter(), z: map.getZoom() })));
+  }
+
+  if (md.svgPath) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const overlay = L.svgOverlay(svg, md.svgBounds ? getBounds(md.svgBounds) : bounds, { className: 'svg-map' });
+    overlay.addTo(map);
+    try {
+      const text = await tq.getAsset(md.svgPath);
+      if (mapData !== md) return; // bu sırada harita değişti
+      svg.innerHTML = text;
+      const inner = svg.children[0];
+      svg.setAttribute('viewBox', inner.getAttribute('viewBox'));
+      for (const g of [...inner.children].filter((c) => c.nodeName === 'g' && c.id)) {
+        if (g.id === md.svgLayer || g.dataset.keepWithGroup === md.svgLayer) g.classList.add('base-layer');
+        else g.classList.add('hidden-layer', 'overlay-layer');
+      }
+      svgRoot = svg;
+    } catch (e) {
+      toast(T('Harita çizimi indirilemedi: {err}', { err: e.message }), 6000);
+    }
+  } else if (md.tilePath) {
+    L.tileLayer(md.tilePath, { tileSize: md.tileSize || 256, bounds, maxNativeZoom: md.maxZoom, maxZoom: 8 }).addTo(map);
+  }
+
+  buildFloorSelect();
+  renderPlayer();
+  renderQuests();
+  loadLayers();
+}
+
+function buildFloorSelect() {
+  const layers = (mapData.layers || []).filter((l) => l.svgLayer || typeof l.tilePath === 'string');
+  $('floorRow').hidden = layers.length === 0;
+  $('floorSelect').hidden = layers.length === 0;
+  $('floorSelect').innerHTML =
+    `<option value="">${esc(T('Zemin'))}</option>` + layers.map((l) => `<option value="${esc(l.name)}">${esc(l.name)}</option>`).join('');
+}
+
+function setFloor(name) {
+  $('floorSelect').value = name || '';
+  const layer = (mapData.layers || []).find((l) => l.name === name);
+  if (floorTileLayer) {
+    floorTileLayer.remove();
+    floorTileLayer = null;
+  }
+  if (svgRoot) {
+    const groups = [...svgRoot.children[0].children].filter((c) => c.nodeName === 'g' && c.id);
+    for (const g of groups) if (g.classList.contains('overlay-layer')) g.classList.toggle('hidden-layer', !layer || g.id !== layer.svgLayer);
+    svgRoot.closest('.svg-map')?.classList.toggle('off-level', !!layer);
+  }
+  if (layer && !layer.svgLayer && typeof layer.tilePath === 'string') {
+    floorTileLayer = L.tileLayer(layer.tilePath, { tileSize: mapData.tileSize || 256, bounds: getBounds(mapData.bounds), maxNativeZoom: mapData.maxZoom, maxZoom: 8 }).addTo(map);
+  }
+  refreshLevels();
+}
+
+// Oyuncunun yüksekliği ve konumuna göre kat seç
+const floorFor = (p) => floorAt(mapData, p);
+
+function arrowIcon(deg) {
+  return L.divIcon({
+    className: 'player-marker',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    html: `<svg width="34" height="34" viewBox="-17 -17 34 34" style="transform: rotate(${deg}deg)">
+      <circle r="7" fill="#d9b45a" stroke="#111" stroke-width="2"/>
+      <path d="M 16 0 L 4 -7 L 7 0 L 4 7 Z" fill="#d9b45a" stroke="#111" stroke-width="1.5"/>
+    </svg>`,
+  });
+}
+
+function renderPlayer() {
+  if (!map || !mapData) return;
+  if (typeof sqDraw === 'function') sqDraw();
+  playerLayer?.remove();
+  playerLayer = null;
+  const s = state.lastPos;
+  const info = $('posInfo');
+  if (!s) return renderGpsTarget();
+  const p = s.position;
+  const deg = screenHeading(map, s);
+  playerLayer = L.marker(pos(p), { icon: arrowIcon(deg), pane: 'player', interactive: false }).addTo(map);
+  const inside = getBounds(mapData.bounds).contains(pos(p));
+  if (IS_MAIN) !overviewMode && map.panTo(pos(p));
+  else if (inside) followPlayer(p, deg);
+  if ($('autoFloor').checked && !$('floorRow').hidden) setFloor(floorFor(p));
+  drawTrail(s, inside);
+  info.className = 'pos' + (inside ? '' : ' warn');
+  info.innerHTML =
+    `<div class="pos-head"><span class="dot"></span><b>${T('Konum')}</b> ${esc(s.takenAt.slice(11))} <span class="muted">· ${T('yön {deg}°', { deg: Math.round(s.yaw) })}</span>` +
+    `<button class="pos-go" data-posgo="1" title="${esc(T('Konumuma git'))}">⌖</button></div>` +
+    (inside ? nearestExtractsHtml(p) : `<div>⚠ ${T('Bu konum seçili haritanın dışında; doğru haritayı seç.')}</div>`);
+  if (typeof renderPlanner === 'function') renderPlanner();
+  renderGpsTarget();
+}
+
+// ---------- oyuncu izi: aynı raid'deki (son 60 dk, harita içinde) ekran görüntüleri ----------
+let trailLayer = null;
+function drawTrail(s, inside) {
+  trailLayer?.remove();
+  trailLayer = null;
+  if (!inside || VIEW === 'gps') return;
+  const b = getBounds(mapData.bounds);
+  const t0 = s.mtime || Date.now();
+  const pts = state.screens
+    .filter((x) => x.position && Math.abs(t0 - (x.mtime || t0)) < 60 * 60 * 1000 && b.contains(pos(x.position)))
+    .sort((a, b2) => (a.mtime || 0) - (b2.mtime || 0));
+  if (pts.length < 2) return;
+  const ll = pts.map((x) => pos(x.position));
+  trailLayer = L.layerGroup([
+    L.polyline(ll, { color: '#d9b45a', weight: 2, opacity: 0.7, dashArray: '4 6', interactive: false }),
+    ...ll.slice(0, -1).map((p, i) =>
+      L.circleMarker(p, { radius: 3, color: '#111', weight: 1, fillColor: '#d9b45a', fillOpacity: 0.85 }).bindTooltip(esc(pts[i].takenAt.slice(11)), { direction: 'top' })
+    ),
+  ]).addTo(map);
+}
+
+// ---------- en yakın çıkışlar (konuma göre, düz mesafe) ----------
+function nearestExtracts(p, n = 3) {
+  const ex = (typeof layerState !== 'undefined' && layerState.data?.extracts) || [];
+  const fac = localStorage.getItem('extractFaction') || 'pmc';
+  const seen = new Map();
+  for (const e of ex) {
+    if (!e.position) continue;
+    if (fac === 'pmc' && e.faction === 'scav') continue;
+    if (fac === 'scav' && e.faction === 'pmc') continue;
+    const d = Math.hypot(e.position.x - p.x, e.position.z - p.z);
+    const prev = seen.get(e.name);
+    if (!prev || d < prev.d) seen.set(e.name, { e, d });
+  }
+  return [...seen.values()].sort((a, b) => a.d - b.d).slice(0, n);
+}
+function nearestExtractsHtml(p) {
+  if (!IS_MAIN) return '';
+  const list = nearestExtracts(p);
+  const fac = localStorage.getItem('extractFaction') || 'pmc';
+  if (!list.length) return '';
+  const me = map.latLngToContainerPoint(pos(p));
+  return `<div class="nx-head"><span class="muted">${T('En yakın çıkış')}</span>
+      <span class="seg mini"><button data-xfac="pmc" class="${fac === 'pmc' ? 'active' : ''}">PMC</button><button data-xfac="scav" class="${fac === 'scav' ? 'active' : ''}">Scav</button></span></div>
+    <ul class="nx">${list
+      .map(({ e, d }) => {
+        const q = map.latLngToContainerPoint(pos(e.position));
+        const a = (Math.atan2(q.y - me.y, q.x - me.x) * 180) / Math.PI;
+        return `<li data-nx="${esc(e.position.x)},${esc(e.position.z)},${esc(e.position.y ?? 0)}" title="${esc(T('Haritada göster'))}"><i class="nx-arrow" style="transform:rotate(${a.toFixed(0)}deg)">➤</i><span class="nx-name">${esc(e.name)}${(e.req || []).length ? `<small class="nx-req">${esc(e.req.map((r) => r.text).join(' · '))}</small>` : ''}</span><b>${Math.round(d)} m</b></li>`;
+      })
+      .join('')}</ul>`;
+}
+
+// ---------- overlay görünümleri (minimap / GPS) ----------
+let overlayZoomed = false;
+let gpsLine = null;
+const OVERLAY_RANGE = { minimap: [150, 200], gps: [75, 120] }; // [kaç metre, kaç piksel yarıçapa sığsın]
+
+// CRS ölçeği: 1 oyun metresi = |transform[0]| · 2^zoom piksel
+function zoomForMeters(meters, pxRadius) {
+  const sx = Math.abs(mapData.transform?.[0] || 1);
+  const z = Math.log2(pxRadius / (meters * sx));
+  return Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), Math.round(z * 4) / 4));
+}
+
+function followPlayer(p, deg) {
+  const [m, px] = OVERLAY_RANGE[VIEW];
+  if (VIEW === 'gps') {
+    map.setView(pos(p), zoomForMeters(m, px), { animate: false });
+    // Baktığın yön hep yukarıyı göstersin: harita, ok -90° olacak şekilde döner
+    $('map').style.transform = `rotate(${-(deg + 90)}deg)`;
+  } else if (overviewMode) {
+    // F8 tüm harita açıkken takip etme
+  } else if (!overlayZoomed) {
+    map.setView(pos(p), zoomForMeters(m, px), { animate: false });
+    overlayZoomed = true;
+  } else {
+    map.panTo(pos(p));
+  }
+}
+
+// F7: oyuncuya yakınlaş (her basışta yakın/orta arası değişir), F8: tüm harita (tekrar basınca geri döner)
+let overviewMode = false;
+let closeZoom = false;
+function overlayCommand(cmd) {
+  if (!map || !mapData || VIEW === 'gps') return;
+  const s = state.lastPos;
+  const half = Math.min(map.getSize().x, map.getSize().y) / 2;
+  if (cmd === 'overview' && !overviewMode) {
+    overviewMode = true;
+    // animate:false — pencere oyunun arkasındayken Windows animasyonu durdurur, yakınlaştırma yarım kalır
+    map.fitBounds(getBounds(mapData.bounds), { animate: false });
+    return;
+  }
+  const wasOverview = overviewMode;
+  overviewMode = false;
+  if (!s) return;
+  if (cmd === 'zoomPlayer' && !wasOverview) closeZoom = !closeZoom;
+  map.setView(pos(s.position), zoomForMeters(closeZoom ? 50 : 150, half), { animate: false });
+  overlayZoomed = true;
+}
+
+// En yakın bitmemiş aktif görev hedefi; yoksa en yakın kendi işaretin
+function gpsTarget(p) {
+  let best = null;
+  const consider = (position, name, detail) => {
+    const d = Math.hypot(position.x - p.x, position.z - p.z);
+    if (!best || d < best.d) best = { position, name, detail, d };
+  };
+  for (const t of state.tasks) {
+    if (state.progress.quests[t.id]?.status !== 'started') continue;
+    for (const o of t.objectives || []) {
+      if (state.progress.objectives[o.id]) continue;
+      for (const pl of o.places || []) if (pl.map === state.currentMap) consider(pl.position, t.name, o.description);
+    }
+  }
+  if (!best) for (const mk of layerState.markers || []) consider(mk.position, mk.name || T('İşaret'), T('Kendi işaretin'));
+  return best;
+}
+
+function ago(ms) {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return T('{n} sn önce', { n: s });
+  if (s < 3600) return T('{n} dk önce', { n: Math.round(s / 60) });
+  return T('{n} sa önce', { n: Math.round(s / 3600) });
+}
+
+let gpsExLayer = null;
+function gpsExtractMark(position) {
+  gpsExLayer?.remove();
+  gpsExLayer = L.polyline([pos(state.lastPos.position), pos(position)], { color: '#7fd67f', weight: 2, opacity: 0.6, dashArray: '2 6', interactive: false }).addTo(map);
+}
+function renderGpsTarget() {
+  if (VIEW !== 'gps' || !map || !mapData) return;
+  gpsLine?.remove();
+  gpsLine = null;
+  gpsExLayer?.remove();
+  gpsExLayer = null;
+  const r = $('gpsReadout');
+  const s = state.lastPos;
+  if (!s) {
+    r.innerHTML = `<div class="muted">${T('Ekran görüntüsü bekleniyor…')}<br><span class="small">${T('Oyunda ekran görüntüsü tuşuna bas.')}</span></div>`;
+    return;
+  }
+  const p = s.position;
+  const age = s.mtime ? `<div class="age">${T('Konum: {ago}', { ago: ago(s.mtime) })}</div>` : '';
+  if (!getBounds(mapData.bounds).contains(pos(p))) {
+    r.innerHTML = `<div class="warn">${T('Son konum bu haritada değil')}</div>${age}`;
+    return;
+  }
+  const t = gpsTarget(p);
+  // En yakın çıkış (PMC/Scav seçimi ana penceredeki gibi)
+  const ex = nearestExtracts(p, 1)[0];
+  const exLine = ex ? `<div class="gx">⇱ ${esc(ex.e.name)} <b>${Math.round(ex.d)} m</b></div>` : '';
+  if (ex) gpsExtractMark(ex.e.position);
+  if (!t) {
+    r.innerHTML = `<div class="muted">${T('Bu haritada aktif görev hedefi yok')}</div>${exLine}${age}`;
+    return;
+  }
+  gpsLine = L.polyline([pos(p), pos(t.position)], { color: '#f2d06b', weight: 3, dashArray: '6 6', interactive: false }).addTo(map);
+  const dy = (t.position.y ?? p.y) - p.y;
+  const h = Math.abs(dy) > 3 ? ` <span class="h">${dy > 0 ? '▲' : '▼'} ${Math.round(Math.abs(dy))} m</span>` : '';
+  r.innerHTML = `<div class="dist">${Math.round(t.d)} m${h}</div><div class="name">${esc(t.name)}</div><div class="detail">${esc(t.detail)}</div>${exLine}${age}`;
+}
+
+window.__overlayInfo = () => ({
+  view: VIEW,
+  map: state.currentMap,
+  zoom: map?.getZoom(),
+  rotation: $('map').style.transform,
+  lastPos: state.lastPos?.fileName,
+  readout: $('gpsReadout')?.innerText,
+  hasLine: !!gpsLine,
+  locked: document.body.classList.contains('locked'),
+  questMarkers: layerState.questCount,
+});
+
+function renderOverlayState(s) {
+  if (!IS_MAIN || !s) return;
+  const k = s.keys || {};
+  $('ovMinimap').classList.toggle('on', s.minimap.open);
+  $('ovMinimap').textContent = `Minimap · ${k.toggleMinimap || '-'}`;
+  $('ovGps').classList.toggle('on', s.gps.open);
+  $('ovGps').textContent = `GPS · ${k.toggleGps || '-'}`;
+  $('ovFinder').classList.toggle('on', !!s.finder?.open);
+  $('ovFinder').title = T('Oyunun üstünde eşya bul penceresi. Kısayol: {key}', { key: showAccel(k.toggleFinder) || '-' });
+  $('ovLock').textContent = s.locked ? '🔒' : '🔓';
+  $('ovLock').classList.toggle('on', !s.locked);
+  $('ovLock').title = T('Kilitliyken tıklamalar oyuna geçer. Taşımak/boyutlandırmak için aç. Kısayol: {key}', { key: k.lock || '-' });
+  $('ovSee').classList.toggle('on', !!s.minimap.seeThrough);
+  $('ovSee').title = T("Minimap'i yarı saydam yap. Kısayol: {key}", { key: k.seeThrough || '-' });
+  if (s.keyErrors?.length && !renderOverlayState.warned) {
+    renderOverlayState.warned = true;
+    toast(T('Kısayol kaydedilemedi: {keys}', { keys: s.keyErrors.join(', ') }), 8000);
+  }
+}
+
+// ---------- görevler ----------
+const MODE_TR = { regular: 'PvP', pve: 'PvE', 'pvp-season': 'PvP Season' };
+const isManualOnlyTrader = (t) => /lightkeeper|btr/i.test(`${t.trader?.normalizedName || ''} ${t.trader?.name || ''}`);
+
+function questStatus(t) {
+  const st = state.progress.quests[t.id]?.status;
+  if (st) return st; // started | completed | failed
+  const lvl = state.progress.level;
+  if (lvl && (t.minPlayerLevel || 0) > lvl) return 'locked';
+  const ok = (t.taskRequirements || []).every((r) => {
+    const s = state.progress.quests[r.task?.id]?.status;
+    const need = r.status || ['complete'];
+    if (need.includes('complete') && s === 'completed') return true;
+    if (need.includes('active') && (s === 'started' || s === 'completed')) return true;
+    if (need.includes('failed') && s === 'failed') return true;
+    return false;
+  });
+  return ok ? 'available' : 'locked';
+}
+const STATUS_TR = { started: T('Aktif'), completed: T('Tamamlandı'), failed: T('Başarısız'), available: T('Alınabilir'), locked: T('Kilitli') };
+
+function onCurrentMap(t) {
+  const m = state.currentMap;
+  if (!m) return true;
+  return t.map?.normalizedName === m || (t.objectives || []).some((o) => (o.maps || []).some((x) => x.normalizedName === m));
+}
+
+function renderQuests() {
+  const list = $('questList');
+  if (!state.tasks.length) {
+    list.innerHTML = '';
+    return;
+  }
+  const q = lc($('questSearch').value.trim());
+  const thisMap = $('thisMapOnly').checked;
+  const counts = { started: 0, available: 0, completed: 0, all: state.tasks.length };
+  const rows = [];
+  for (const t of state.tasks) {
+    const st = questStatus(t);
+    if (st in counts) counts[st]++;
+    if (state.tab !== 'all' && st !== state.tab) continue;
+    if (thisMap && !onCurrentMap(t)) continue;
+    if (q && !lc(`${t.name} ${t.trader?.name}`).includes(q)) continue;
+    rows.push([t, st]);
+  }
+  for (const b of document.querySelectorAll('#questTabs button')) {
+    const n = counts[b.dataset.tab];
+    b.innerHTML = `${b.textContent.replace(/\s*\d+$/, '')}<span class="n">${n}</span>`;
+  }
+  rows.sort((a, b) => (a[0].trader?.name || '').localeCompare(b[0].trader?.name || '', LOCALE) || (a[0].minPlayerLevel || 0) - (b[0].minPlayerLevel || 0));
+  list.innerHTML = questListHtml(rows, q || thisMap) || emptyQuestHtml(q, thisMap);
+  renderQuestMarkers();
+  renderGpsTarget();
+  if (typeof renderPlanner === 'function') renderPlanner();
+  if (typeof onQuestsChanged === 'function') onQuestsChanged(); // pages.js: görev ağacı / tüccarlar
+}
+
+// Görevleri tüccara göre grupla; "Alınabilir" sekmesinde en üstte önerilenler
+const collapsedTraders = new Set(JSON.parse(localStorage.getItem('collapsedTraders') || '[]'));
+function traderImg(name) {
+  const tr = typeof page !== 'undefined' && page.traders?.list?.find((x) => x.name === name || x.normalizedName === String(name || '').toLowerCase());
+  return tr?.imageLink ? `<img class="tav" src="${esc(tr.imageLink)}" alt="" loading="lazy"/>` : `<span class="tav ph">${esc(String(name || '?').slice(0, 1))}</span>`;
+}
+function questListHtml(rows, filtered) {
+  if (!rows.length) return '';
+  let html = '';
+  if (state.tab === 'available' && !filtered && typeof suggestions === 'function') {
+    const sug = suggestions(4);
+    if (sug.length)
+      html += `<li class="qgroup sug-head"><span class="star">★</span><b>${T('Önerilen')}</b><span class="muted small">${T('çok görev açan, Kappa, aynı harita')}</span></li>` +
+        sug.map((s) => questHtml(s.t, 'available', s.reasons.join(' · '))).join('');
+  }
+  const groups = new Map();
+  for (const [t, st] of rows) {
+    const k = t.trader?.name || '?';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push([t, st]);
+  }
+  let shown = 0;
+  for (const [name, list] of groups) {
+    const closed = collapsedTraders.has(name) && !filtered;
+    html += `<li class="qgroup ${closed ? 'closed' : ''}" data-tgroup="${esc(name)}">${traderImg(name)}<b>${esc(name)}</b><span class="n">${list.length}</span><span class="chev">▾</span></li>`;
+    if (closed) continue;
+    for (const [t, st] of list) {
+      if (shown++ > 400) break;
+      html += questHtml(t, st);
+    }
+  }
+  return html;
+}
+function emptyQuestHtml(q, thisMap) {
+  if (q) return `<li class="empty"><b>${T('“{q}” için görev yok', { q: esc(q) })}</b><span>${T('Aramayı değiştir ya da <b>Tümü</b> sekmesine bak.')}</span></li>`;
+  if (thisMap) return `<li class="empty"><b>${T('Bu haritada görev yok')}</b><span>${T('“bu harita” kutusunu kaldırınca tüm haritalar görünür.')}</span></li>`;
+  if (state.tab === 'started')
+    return `<li class="empty"><b>${T('Aktif görevin yok')}</b><span>${T('Oyunda aldığın görevler loglardan kendiliğinden buraya düşer. Daha önce aldıklarını bir kere seçmen gerekiyor.')}</span><button data-wizard="1" class="primary">${T('Devam eden görevlerimi seç')}</button></li>`;
+  if (state.tab === 'completed') return `<li class="empty"><b>${T('Henüz tamamlanan görev yok')}</b><span>${T('Bitirdiğin görevler burada toplanır.')}</span></li>`;
+  return `<li class="empty"><b>${T('Bu sekmede görev yok')}</b></li>`;
+}
+
+function questHtml(t, st, why) {
+  const rec = state.progress.quests[t.id];
+  const open = state.expanded.has(t.id);
+  const objList = t.objectives || [];
+  const doneN = objList.filter((o) => state.progress.objectives[o.id]).length;
+  // Ağırlıklı ilerleme: isteğe bağlı hedefler sayılmaz, sayaçlı hedefler (2/5 kill) kısmen sayılır
+  const req = objList.filter((o) => !o.optional);
+  const pct = req.length
+    ? Math.round(
+        (req.reduce((s, o) => {
+          if (state.progress.objectives[o.id]) return s + 1;
+          const n = state.progress.objCounts?.[o.id] || 0;
+          return s + (o.count > 1 ? Math.min(1, n / o.count) : 0);
+        }, 0) /
+          req.length) *
+          100
+      )
+    : 0;
+  const pctTxt = LANG === 'tr' ? `%${pct}` : `${pct}%`;
+  const rw = t.rewards || {};
+  const rwItems = (rw.items || []).map((r) => {
+    const it = typeof itemOf === 'function' ? itemOf(r.id) : null;
+    if (r.id === '5449016a4bdc2d6f028b456f') return `${fmtNum(r.count)} ₽`;
+    if (r.id === '5696686a4bdc2da3298b456a') return `${fmtNum(r.count)} $`;
+    if (r.id === '569668774bdc2da2298b4568') return `${fmtNum(r.count)} €`;
+    return it ? `${r.count > 1 ? r.count + '× ' : ''}${it.short || it.name}` : null;
+  }).filter(Boolean);
+  const rewards = [t.experience ? `${fmtNum(t.experience)} XP` : null, ...(rw.standing || []).filter((s) => s.value).map((s) => `${s.trader} ${s.value > 0 ? '+' : ''}${s.value}`), ...rwItems].filter(Boolean);
+  const objs = open
+    ? `<ul class="obj">${objList
+        .map((o) => {
+          const done = !!state.progress.objectives[o.id];
+          const n = state.progress.objCounts?.[o.id] || 0;
+          const counter = o.count > 1 && !['traderLevel', 'skill', 'experience', 'traderStanding'].includes(o.type)
+            ? `<span class="ctr"><button data-cdec="${esc(o.id)}" data-max="${o.count}">−</button><b>${done ? o.count : n}/${o.count}</b><button data-cinc="${esc(o.id)}" data-max="${o.count}">+</button></span>`
+            : '';
+          const here = (o.places || []).some((p) => p.map === state.currentMap);
+          return `<li class="${done ? 'done' : ''}"><input type="checkbox" data-obj="${esc(o.id)}" ${done ? 'checked' : ''}/><span>${esc(o.description)}${o.optional ? ` <i class="opt">${T('(isteğe bağlı)')}</i>` : ''}${here ? ` <button class="goto" data-goto="${esc(o.id)}" title="${esc(T('Haritada göster'))}">◎</button>` : ''}</span>${counter}</li>`;
+        })
+        .join('')}</ul>
+      ${rewards.length ? `<div class="rewards"><span class="muted">${T('Ödül:')}</span> ${rewards.map((r) => `<span>${esc(r)}</span>`).join('')}</div>` : ''}
+      <div class="actions">
+        ${st !== 'started' ? `<button data-set="started" data-id="${t.id}">${T('Aktif yap')}</button>` : ''}
+        ${st !== 'completed' ? `<button data-set="completed" data-id="${t.id}">${T('Tamamlandı')}</button>` : ''}
+        ${rec ? `<button data-set="" data-id="${t.id}">${T('Sıfırla')}</button>` : ''}
+        ${t.wikiLink ? `<button data-wiki="${esc(t.wikiLink)}">Wiki</button>` : ''}
+      </div>`
+    : '';
+  const note = isManualOnlyTrader(t)
+    ? `<div class="warnnote">${T('Bu tüccarın görevleri raid içinde loglara her zaman yazılmıyor; gerekirse elle işaretle.')}</div>`
+    : '';
+  const badge = rec?.source === 'log' ? `<span class="badge log" title="${esc(T('Loglardan otomatik'))}">${STATUS_TR[st]} · log</span>` : `<span class="badge">${STATUS_TR[st]}</span>`;
+  return `<li class="quest s-${st}" data-id="${t.id}">
+    <div class="top" data-toggle="${t.id}">
+      <div><div class="name">${esc(t.name)}${newTag(t)}</div>
+      <div class="meta">${why ? '' : T('Sv {n}', { n: t.minPlayerLevel ?? '-' })}${why ? esc(t.trader?.name) + ' · ' + T('Sv {n}', { n: t.minPlayerLevel ?? '-' }) : ''}${t.map ? ` · <span class="mapchip${t.map.normalizedName === state.currentMap ? ' here' : ''}">${esc(t.map.name)}</span>` : ''}${t.kappaRequired ? ' · <span class="kappa">Kappa</span>' : ''}${st === 'started' && objList.length ? ` · <span class="ocount" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))}">${pctTxt}</span>` : ''}</div>${why ? `<div class="why">★ ${esc(why)}</div>` : ''}</div>
+      ${badge}
+    </div>${st === 'started' && req.length ? `<div class="qbar" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))} · ${pctTxt}"><i style="width:${pct}%"></i></div>` : ''}${open ? note : ''}${objs}</li>`;
+}
+
+// ---------- yeni açılan görevler ----------
+// Bir görev bitince (ya da alınınca) ona bağlı görevlerden hangilerinin açıldığını bulur.
+// Sadece tarkov.dev'deki görev ön koşullarına bakar; sunucu değişkenine bağlı açılışlar tahmin edilemez.
+const NEW_TTL = 24 * 3600e3;
+const newTasks = new Map(Object.entries(JSON.parse(localStorage.getItem('newTasks') || '{}')).filter(([, v]) => Date.now() - v.at < NEW_TTL));
+function saveNewTasks() {
+  localStorage.setItem('newTasks', JSON.stringify(Object.fromEntries(newTasks)));
+}
+function reqMet(r) {
+  const s = state.progress.quests[r.task?.id]?.status;
+  const need = r.status || ['complete'];
+  return (need.includes('complete') && s === 'completed') || (need.includes('active') && (s === 'started' || s === 'completed')) || (need.includes('failed') && s === 'failed');
+}
+const hoursTr = (sec) => (sec >= 3600 ? T('{n} saat', { n: Math.round(sec / 3600) }) : T('{n} dk', { n: Math.max(1, Math.round(sec / 60)) }));
+function unlockedBy(questId) {
+  const out = [];
+  for (const t of state.tasks) {
+    if (state.progress.quests[t.id]?.status) continue;
+    const reqs = t.taskRequirements || [];
+    if (!reqs.some((r) => r.task?.id === questId) || !reqs.every(reqMet)) continue;
+    const lvl = state.progress.level;
+    const levelLock = lvl && (t.minPlayerLevel || 0) > lvl ? t.minPlayerLevel : null;
+    out.push({ t, levelLock, delay: t.delayMin ? (t.delayMin === t.delayMax ? hoursTr(t.delayMin) : `${hoursTr(t.delayMin)}–${hoursTr(t.delayMax)}`) : null });
+  }
+  return out;
+}
+function announceUnlocks(questId) {
+  const list = unlockedBy(questId);
+  if (!list.length) return;
+  for (const u of list) newTasks.set(u.t.id, { at: Date.now(), from: questId });
+  saveNewTasks();
+  const label = (u) => `${u.t.name}${u.levelLock ? ' ' + T("(Sv {n}'de)", { n: u.levelLock }) : u.delay ? ' ' + T('(~{time} sonra)', { time: u.delay }) : ''}`;
+  const names = list.slice(0, 3).map(label).join(', ') + (list.length > 3 ? ` +${list.length - 3}` : '');
+  toast(list.length > 1 ? T('Yeni açılan görevler: {names}', { names }) : T('Yeni açılan görev: {names}', { names }), {
+    ms: 10000,
+    type: 'quest',
+    action: typeof revealQuest === 'function' ? { label: T('Göster'), fn: () => revealQuest(list[0].t.id) } : null,
+  });
+}
+function newTag(t) {
+  const n = newTasks.get(t.id);
+  if (!n) return '';
+  if (state.progress.quests[t.id]?.status) {
+    newTasks.delete(t.id);
+    saveNewTasks();
+    return '';
+  }
+  const from = state.taskById.get(n.from)?.name;
+  const d = t.delayMin ? ' · ' + T('tüccarda ~{time} sonra görünür', { time: hoursTr(t.delayMin) }) : '';
+  return `<span class="newtag" title="${esc(from ? T('“{name}” bitince açıldı', { name: from }) + d : T('Yeni açıldı'))}">${T('yeni')}</span>`;
+}
+
+// ---------- zincir: bir görevi aktif/tamamlandı yapınca öncekileri bul ----------
+// "complete" istenen ön koşullar tamamlandı sayılır; sadece "active" istenenler en az aktif olmalı.
+function prerequisiteChanges(taskId) {
+  const want = new Map(); // id -> 'completed' | 'started'
+  const visit = (id) => {
+    const t = state.taskById.get(id);
+    if (!t) return;
+    for (const r of t.taskRequirements || []) {
+      const rid = r.task?.id;
+      if (!rid || !state.taskById.has(rid)) continue;
+      const need = r.status || ['complete'];
+      if (need.includes('failed') && !need.includes('complete')) continue; // başarısızlık dalı: dokunma
+      const target = need.includes('complete') ? 'completed' : 'started';
+      if (want.get(rid) === 'completed') continue;
+      want.set(rid, target);
+      visit(rid);
+    }
+  };
+  visit(taskId);
+  const changes = [];
+  for (const [id, target] of want) {
+    const cur = state.progress.quests[id]?.status;
+    if (cur === 'completed' || cur === 'failed') continue;
+    if (target === 'started' && cur === 'started') continue;
+    changes.push({ id, status: target });
+  }
+  return changes;
+}
+
+async function setQuestWithChain(id, status) {
+  const t = state.taskById.get(id);
+  const chain = prerequisiteChanges(id);
+  if (!chain.length) {
+    state.progress = await tq.setQuests([{ id, status }]);
+    if (status === 'completed') announceUnlocks(id);
+    return renderAll();
+  }
+  const names = chain
+    .map((c) => ({ ...c, t: state.taskById.get(c.id) }))
+    .sort((a, b) => (a.t.trader?.name || '').localeCompare(b.t.trader?.name || '', LOCALE) || (a.t.minPlayerLevel || 0) - (b.t.minPlayerLevel || 0))
+    .map((c) => `<li>${esc(c.t.name)} <span class="muted">(${esc(c.t.trader?.name)}) → ${STATUS_TR[c.status]}</span></li>`)
+    .join('');
+  const choice = await modal(
+    T('“{name}” {status} olarak işaretlensin', { name: esc(t?.name), status: lc(STATUS_TR[status]) }),
+    `<p>${T('Bu görevi alabilmek için önceki <b>{n}</b> görevin bitmiş olması gerekiyor. Bunları da işaretleyeyim mi?', { n: chain.length })}</p><ul class="chain">${names}</ul>
+     <p class="muted">${T('Yanlış olursa her görevi sonradan tek tek “Sıfırla” ile geri alabilirsin.')}</p>`,
+    [
+      { id: 'cancel', label: T('Vazgeç') },
+      { id: 'only', label: T('Sadece bu görev') },
+      { id: 'all', label: T('Evet, {n} görevi işaretle', { n: chain.length + 1 }), primary: true },
+    ]
+  );
+  if (choice === 'cancel' || !choice) return;
+  const list = choice === 'all' ? [...chain, { id, status }] : [{ id, status }];
+  state.progress = await tq.setQuests(list);
+  toast(T('{n} görev güncellendi', { n: list.length }));
+  if (status === 'completed') announceUnlocks(id);
+  renderAll();
+}
+
+// ---------- pencere (modal) ----------
+function modal(title, bodyHtml, buttons) {
+  return new Promise((resolve) => {
+    $('modalTitle').innerHTML = title;
+    $('modalBody').innerHTML = bodyHtml;
+    $('modalButtons').innerHTML = buttons
+      .map((b) => `<button data-choice="${b.id}" class="${b.primary ? 'primary' : b.danger ? 'danger' : ''}">${esc(b.label)}</button>`)
+      .join('');
+    $('modal').hidden = false;
+    const done = (v) => {
+      $('modal').hidden = true;
+      $('modalButtons').onclick = null;
+      document.onkeydown = null;
+      resolve(v);
+    };
+    $('modalButtons').onclick = (e) => e.target.dataset.choice && done(e.target.dataset.choice);
+    document.onkeydown = (e) => e.key === 'Escape' && done(null);
+  });
+}
+
+// ---------- kısayol yakalama ----------
+const showAccel = (a) => String(a || '').replace('CommandOrControl', 'Ctrl');
+const FREE_KEYS = ['Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Pause', 'Scrolllock'];
+function accelFromEvent(e) {
+  const mods = [];
+  if (e.ctrlKey) mods.push('CommandOrControl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  const c = e.code;
+  let k = null;
+  if (/^F([1-9]|1\d|2[0-4])$/.test(e.key)) k = e.key;
+  else if (/^Key[A-Z]$/.test(c)) k = c.slice(3);
+  else if (/^Digit\d$/.test(c)) k = c.slice(5);
+  else if (/^Numpad\d$/.test(c)) k = 'num' + c.slice(6);
+  else k = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause', ScrollLock: 'Scrolllock' }[c] || null;
+  if (!k) return null; // sadece Ctrl/Alt/Shift basıldı, devamını bekle
+  if (!mods.length && !/^F\d+$|^num\d$/.test(k) && !FREE_KEYS.includes(k)) return { error: T('Harf, rakam ve ok tuşlarını oyun kullanıyor: Ctrl, Alt veya Shift ile birlikte bas.') };
+  return { accel: [...mods, k].join('+') };
+}
+function wireHotkeyInputs() {
+  for (const el of document.querySelectorAll('.hk')) {
+    el.onfocus = () => {
+      tq.pauseHotkeys(true); // yakalarken F10 gibi tuşları Windows yutmasın
+      el.dataset.prev = el.value;
+      el.value = '';
+      el.placeholder = T('Tuşa bas…');
+    };
+    el.onblur = () => {
+      if (!el.value) el.value = showAccel(el.dataset.accel);
+      el.placeholder = T('kapalı');
+    };
+    el.onkeydown = (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // Escape pencereyi kapatmasın
+      if (e.key === 'Escape') return el.blur();
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        el.dataset.accel = '';
+        el.value = '';
+        return el.blur();
+      }
+      const r = accelFromEvent(e);
+      if (!r) return;
+      if (r.error) return toast(r.error, 5000);
+      el.dataset.accel = r.accel;
+      el.value = showAccel(r.accel);
+      el.blur();
+    };
+  }
+}
+
+// ---------- telefon ----------
+function renderPhoneBtn(s) {
+  $('ovPhone').classList.toggle('on', !!s?.running);
+  $('ovPhone').title = s?.running ? T('Telefon haritası açık (port {port}, bağlı: {n})', { port: s.port, n: s.clients }) : T('Telefon haritası kapalı');
+}
+async function openPhone() {
+  let s = await tq.phoneStatus();
+  for (;;) {
+    renderPhoneBtn(s);
+    const body = s.running
+      ? s.urls.length
+        ? `<p>${T('Telefonun bu bilgisayarla <b>aynı ağda</b> (aynı modem/Wi-Fi) olmalı. Telefon kamerasıyla okut:')}</p>
+           <img class="qr" src="${s.qr}" alt="QR"/>
+           <div class="urls">${s.urls.map((u) => `<div><code>${esc(u.url)}</code> <span class="muted">${esc(u.name)}</span></div>`).join('')}</div>
+           <p class="muted">${T('Bağlı telefon: {n}. Adresteki anahtarı bilmeyen açamaz; telefon sadece görür, hiçbir şeyi değiştiremez.', { n: s.clients })}
+           ${T("Windows Güvenlik Duvarı izin sorarsa <b>Özel ağlar</b>'a izin ver. Açılmazsa listedeki diğer adresi dene.")}</p>`
+        : `<p>${T('Sunucu açık ama bu bilgisayarın ağ adresi bulunamadı. Wi-Fi/kablo bağlı mı?')}</p>`
+      : `<p>${T('Kapalı. Açınca bu bilgisayar <b>sadece ev ağında</b>, gizli anahtarlı küçük bir sayfa sunar: haritan, konumun, yönün, çıkışlar ve aktif görev hedeflerin telefonda görünür, her ekran görüntüsünde güncellenir.')}</p>
+         ${s.error ? `<p class="bad">${T('Açılamadı: {err}', { err: esc(s.error) })}</p>` : ''}`;
+    const choice = await modal(
+      T('Telefon haritası'),
+      body,
+      s.running
+        ? [
+            { id: 'newkey', label: T('Yeni anahtar') },
+            { id: 'off', label: T('Kapat') },
+            { id: 'close', label: T('Tamam'), primary: true },
+          ]
+        : [
+            { id: 'close', label: T('Vazgeç') },
+            { id: 'on', label: T('Aç'), primary: true },
+          ]
+    );
+    if (choice === 'on') s = await tq.phoneToggle(true);
+    else if (choice === 'off') s = await tq.phoneToggle(false);
+    else if (choice === 'newkey') {
+      s = await tq.phoneNewKey();
+      toast(T('Yeni anahtar: eski QR kodları artık çalışmaz.'));
+    } else return renderPhoneBtn(await tq.phoneStatus());
+  }
+}
+
+// Yeni wipe / prestige: önce yedek, sonra sadece etkin modun ilerlemesi sıfırlanır
+async function confirmProgressReset() {
+  const mode = MODE_TR[state.progress.mode] || state.progress.mode;
+  const nQ = Object.values(state.progress.quests || {}).filter((q) => q.status === 'completed').length;
+  const choice = await modal(
+    T('İlerlemeyi sıfırla'),
+    `<p>${T('<b>{mode}</b> modundaki görev durumları, hedef işaretleri, hideout seviyeleri ve topladığın eşya sayıları silinir ({n} tamamlanmış görev).', { mode: esc(mode), n: nQ })}</p>
+     <p class="muted">${T('Diğer modlar, raid geçmişi, işaretlerin ve ayarlar değişmez. Önce otomatik yedek alınır; yanlışlıkla yaptıysan <b>Ayarlar → İçe aktar</b> ile yedek klasöründen geri yükleyebilirsin.')}</p>
+     <p class="muted">${T('Bu andan önceki log olayları (görev başladı/bitti) artık bu moda işlenmez.')}</p>
+     <label class="check"><input type="checkbox" id="rsKeepLevel"/> ${T('Oyuncu seviyemi koru')}</label>`,
+    [
+      { id: 'cancel', label: T('Vazgeç') },
+      { id: 'reset', label: T('Yedekle ve sıfırla'), danger: true },
+    ]
+  );
+  if (choice !== 'reset') return;
+  const r = await tq.progressReset({ keepLevel: !!$('rsKeepLevel')?.checked });
+  if (r.ok) toast(T('{mode} ilerlemesi sıfırlandı. Yedek alındı.', { mode }), { type: 'ok', ms: 6000 });
+}
+
+async function openSettings() {
+  const s = await tq.getSettings();
+  const ov = await tq.getOverlayState();
+  const info = (i) => `<span class="${i.ok ? 'ok' : 'bad'}">${i.ok ? '✓' : '✗'} ${esc(i.text)}</span>`;
+  const modeOpts = [['auto', s.logMode ? T('Otomatik (loglardan: {mode})', { mode: MODE_TR[s.logMode] }) : T('Otomatik (loglardan)')], ['regular', 'PvP'], ['pvp-season', 'PvP Season'], ['pve', 'PvE']]
+    .map(([v, l]) => `<option value="${v}" ${s.gameMode === v ? 'selected' : ''}>${esc(l)}</option>`)
+    .join('');
+  const tab = openSettings.tab || 'general';
+  const body = `
+    <div class="tabs seg set-tabs">
+      <button data-settab="general" class="${tab === 'general' ? 'active' : ''}">${T('Genel')}</button>
+      <button data-settab="keys" class="${tab === 'keys' ? 'active' : ''}">${T('Kısayollar')}</button>
+      <button data-settab="about" class="${tab === 'about' ? 'active' : ''}">${T('Gizlilik ve hakkında')}</button>
+    </div>
+    <div class="set-pane" data-pane="general" ${tab === 'general' ? '' : 'hidden'}>
+    <div class="field"><label>Language / Dil</label><select id="setUiLang"><option value="en" ${LANG === 'en' ? 'selected' : ''}>English</option><option value="tr" ${LANG === 'tr' ? 'selected' : ''}>Türkçe</option></select></div>
+    <div class="field"><label>${T('Oyun modu (görev listesi ve ilerleme her mod için ayrı)')}</label><select id="setMode">${modeOpts}</select></div>
+    <div class="field"><label>${T('Log klasörü (salt okunur)')}</label>
+      <div class="line"><input type="text" id="setLogs" value="${esc(s.logsDir)}"/><button data-browse="setLogs">${T('Seç…')}</button></div>${info(s.info.logs)}</div>
+    <div class="field"><label>${T('Ekran görüntüsü klasörü (salt okunur)')}</label>
+      <div class="line"><input type="text" id="setShots" value="${esc(s.screenshotsDir)}"/><button data-browse="setShots">${T('Seç…')}</button></div>${info(s.info.shots)}</div>
+    <p class="muted">BSG Launcher: …\\Battlestate Games\\Escape from Tarkov\\Logs · Steam: …\\steamapps\\common\\Escape from Tarkov\\build\\logs<br>
+    ${T('OneDrive "Belgeler" yedeği açıksa ekran görüntüleri buluta taşınıp okunamayabilir.')}</p>
+    <div class="field"><label>${T('Kurulum')}</label><div class="line"><button data-rewizard="1">${T('Kurulum sihirbazını yeniden aç')}</button></div></div>
+    <div class="field"><label>${T('İlerleme ve yedekler')}</label>
+      <div class="line"><button data-prog="export">${T('Dışa aktar…')}</button><button data-prog="import">${T('İçe aktar…')}</button><button data-prog="folder">${T('Yedek klasörü')}</button></div>
+      <p class="muted">${T('Her gün ilk açılışta otomatik yedek alınır (son 10 gün). İçe aktarmadan ve sıfırlamadan önce de yedek alınır.')}</p>
+      <div class="line"><button data-prog="reset" class="danger">${T('Yeni wipe / prestige: {mode} ilerlemesini sıfırla…', { mode: esc(MODE_TR[s.activeMode] || s.activeMode) })}</button></div></div>
+    </div>
+    <div class="set-pane" data-pane="keys" ${tab === 'keys' ? '' : 'hidden'}>
+    <div class="field"><label>${T('Kısayollar (kutuya tıkla, yeni tuşa bas · Sil/Backspace = kapalı)')}</label>
+      <div class="hotkeys">${Object.keys(ov.defaults)
+        .map((k) => `<span>${esc(ov.labels[k])}</span><input type="text" class="hk" readonly data-hk="${k}" data-accel="${esc(ov.keys[k] || '')}" value="${esc(showAccel(ov.keys[k]))}" placeholder="${esc(T('kapalı'))}"/>`)
+        .join('')}</div>
+      <button data-hkreset="1">${T('Varsayılan tuşlar')}</button>
+      <p class="muted">${T('Not: Buraya atadığın tuş oyuna gitmez, Windows onu bu uygulamaya verir. Oyunda kullandığın bir tuşu seçme.')}</p></div>
+    <div class="field"><label>${T('Tanıma sonucu nerede görünsün?')}</label>
+      <select id="setScanDisplay"><option value="tip" ${s.scanDisplay !== 'window' ? 'selected' : ''}>${T('İmlecin yanında küçük kutu (birkaç saniyede kaybolur)')}</option><option value="window" ${s.scanDisplay === 'window' ? 'selected' : ''}>${T('Eşya bul penceresinde (ayrıntılı)')}</option></select></div>
+    <div class="field"><label>${T('Fareyle tanıma')}</label>
+      <label class="check"><input type="checkbox" id="setShiftClick" ${s.shiftClick !== false ? 'checked' : ''}/> ${T('Oyunda <b>Shift + sol tık</b> yaptığım eşyayı tanı')}</label>
+      ${s.clickHook?.error ? `<span class="bad">✗ ${T('Fare kancası başlatılamadı: {err}', { err: esc(s.clickHook.error) })}</span>` : s.clickHook?.running ? `<span class="ok">✓ ${T('Çalışıyor')}</span>` : s.clickHook?.starting ? `<span class="muted">${T('Başlatılıyor…')}</span>` : ''}
+      <p class="muted">${T("Sadece Tarkov penceresi öndeyken tepki verir. Tıklamayı sadece dinler; engellemez, değiştirmez, oyuna hiçbir şey göndermez, oyunun belleğine dokunmaz. Açık kaynak RatScanner ile aynı yöntem. Görev Yöneticisi'nde <b>TarkovYardimciFare.exe</b> olarak görünür; kapatınca o da kapanır.")}</p></div>
+    </div>
+    <div class="set-pane about" data-pane="about" ${tab === 'about' ? '' : 'hidden'}>
+      <div class="about-head"><img src="../assets/icon-64.png" alt="" width="40" height="40" /><div><b>Tarkov Companion</b> <span class="muted">v${esc(s.appVersion || '')}</span>
+        <div class="muted small">${T('Ücretsiz, açık kaynak (MIT). Battlestate Games ile bağlantılı değildir.')}</div></div></div>
+      ${typeof updateSectionHtml === 'function' ? updateSectionHtml(s) : ''}
+      <ul class="trust">
+        <li>${T("<b>Oyuna dokunmaz.</b> Oyun işlemine, belleğe, ağ trafiğine ya da BattlEye'a erişmez; enjeksiyon ve girdi otomasyonu yoktur. Shift+Click tanıma fareyi sadece dinler, oyuna hiçbir girdi göndermez.")}</li>
+        <li>${T('<b>Sadece okur.</b> Oyunun diske yazdığı log ve ekran görüntüsü dosyalarını okur, onlara hiçbir şey yazmaz.')}</li>
+        <li>${T('<b>Hesap bilgisi göndermez.</b> İnternete yalnızca herkese açık görev, harita ve eşya verisi (tarkov.dev) ve yeni sürüm denetimi (GitHub) için çıkar; hesabın, adın ya da ilerlemen gönderilmez.')}</li>
+        <li>${T('<b>İlerlemen bu bilgisayarda kalır.</b> Görevler, sayaçlar ve hideout bilgisi uygulama klasöründe JSON olarak tutulur.')}</li>
+        <li>${T('<b>Telefon haritası sadece ev ağında.</b> Açarsan gizli anahtarlı, salt görüntüleme bir sayfa sunar; kapalıyken hiçbir bağlantı kabul etmez.')}</li>
+        <li>${T('<b>Ücretsiz ve açık kaynak.</b> Veri: tarkov.dev (açık, ücretsiz) · harita çizimleri: topluluk haritaları (yazarı haritanın sağ alt köşesinde).')}</li>
+      </ul>
+    </div>`;
+  const p = modal(T('Ayarlar'), body, [
+    { id: 'detect', label: T('Klasörleri otomatik bul') },
+    { id: 'cancel', label: T('Vazgeç') },
+    { id: 'save', label: T('Kaydet'), primary: true },
+  ]);
+  if (typeof renderUpdateBox === 'function') renderUpdateBox();
+  $('modalBody').onclick = async (e) => {
+    if (typeof updateClick === 'function' && updateClick(e)) return;
+    if (e.target.dataset.settab) {
+      openSettings.tab = e.target.dataset.settab;
+      for (const b of document.querySelectorAll('[data-settab]')) b.classList.toggle('active', b === e.target);
+      for (const p of document.querySelectorAll('.set-pane')) p.hidden = p.dataset.pane !== openSettings.tab;
+      return;
+    }
+    if (e.target.dataset.rewizard) {
+      document.querySelector('#modalButtons [data-choice="cancel"]')?.click();
+      sessionStorage.removeItem('wizardShown');
+      return setTimeout(() => runWizard(), 50);
+    }
+    const prog = e.target.dataset.prog;
+    if (prog === 'export') {
+      const r = await tq.progressExport();
+      if (r.ok) toast(T('İlerleme kaydedildi: {file}', { file: r.file }), { type: 'ok', ms: 6000 });
+      return;
+    }
+    if (prog === 'import') {
+      const r = await tq.progressImport();
+      if (r.ok) toast(T('İlerleme içe aktarıldı (önceki hâli yedeklendi)'), { type: 'ok', ms: 6000 });
+      else if (r.error) toast(r.error, { type: 'err' });
+      return;
+    }
+    if (prog === 'folder') return tq.openBackups();
+    if (prog === 'reset') {
+      document.querySelector('#modalButtons [data-choice="cancel"]')?.click();
+      return setTimeout(confirmProgressReset, 50);
+    }
+    if (e.target.dataset.hkreset) {
+      for (const el of document.querySelectorAll('.hk')) {
+        el.dataset.accel = ov.defaults[el.dataset.hk];
+        el.value = showAccel(el.dataset.accel);
+      }
+      return;
+    }
+    const target = e.target.dataset.browse;
+    if (!target) return;
+    const picked = await tq.browseFolder($(target).value);
+    if (picked) $(target).value = picked;
+  };
+  wireHotkeyInputs();
+  const choice = await p;
+  tq.pauseHotkeys(false);
+  const patch = { gameMode: $('setMode')?.value, logsDir: $('setLogs')?.value, screenshotsDir: $('setShots')?.value, shiftClick: !!$('setShiftClick')?.checked, scanDisplay: $('setScanDisplay')?.value, uiLang: $('setUiLang')?.value };
+  if ($('setAutoUpdate')) patch.autoUpdate = $('setAutoUpdate').checked;
+  const hk = {};
+  for (const el of document.querySelectorAll('.hk')) hk[el.dataset.hk] = el.dataset.accel;
+  const used = Object.values(hk).filter(Boolean);
+  if (new Set(used).size !== used.length) toast(T('Aynı tuş iki işe atanmış; kısayollar kaydedilmedi.'), { type: 'err', ms: 6000 });
+  else patch.hotkeys = hk;
+  $('modalBody').onclick = null;
+  if (choice === 'detect') {
+    const d = await tq.detectFolders();
+    await tq.setSettings({ ...patch, ...(d.logsDir ? { logsDir: d.logsDir } : {}), ...(d.screenshotsDir ? { screenshotsDir: d.screenshotsDir } : {}) });
+    toast(T('Bulunan: {logs} · {shots}', { logs: d.logsDir || T('log klasörü yok'), shots: d.screenshotsDir || T('ekran görüntüsü klasörü yok') }), 6000);
+    return openSettings();
+  }
+  if (choice === 'save') {
+    await tq.setSettings(patch);
+    toast(T('Ayarlar kaydedildi'), { type: 'ok' });
+  }
+}
+
+// ---------- mod ve kurulum ----------
+function renderModeAndSetup() {
+  const p = state.progress;
+  $('modeBadge').textContent = MODE_TR[p.mode] || p.mode || '';
+  $('modeBadge').title = T('Etkin mod: {mode}', { mode: MODE_TR[p.mode] || p.mode }) + (p.logMode ? ' · ' + T('Loglarda son mod: {mode}', { mode: MODE_TR[p.logMode] }) : '');
+  if (document.activeElement !== $('levelInput')) $('levelInput').value = p.level || '';
+  $('setupCard').hidden = !!p.setupDone;
+}
+
+function renderAll() {
+  renderModeAndSetup();
+  renderQuests();
+}
+
+async function applyProgress(p) {
+  const modeChanged = state.mode && p.mode !== state.mode;
+  state.progress = p;
+  state.mode = p.mode;
+  state.logMode = p.logMode;
+  if (modeChanged) {
+    toast(T('Oyun modu: {mode} — görevler yükleniyor', { mode: MODE_TR[p.mode] }));
+    await loadTasks(false);
+  }
+  renderAll();
+}
+
+async function loadTasks(force) {
+  $('questStatus').textContent = T("Görevler tarkov.dev'den yükleniyor…");
+  try {
+    const r = await tq.getTasks({ force });
+    state.apiMaps = r.data.maps || [];
+    state.tasks = r.data.tasks || [];
+    state.taskById = new Map(state.tasks.map((t) => [t.id, t]));
+    $('questStatus').textContent =
+      T('{mode}: {n} görev — kaynak: {src}', { mode: MODE_TR[r.mode] || r.mode, n: state.tasks.length, src: r.data.source || 'tarkov.dev' }) +
+      (r.fromCache ? ' ' + T('(önbellekten)') : '') +
+      (r.stale ? ' — ' + T('tarkov.dev şu an erişilemiyor, eski veri gösteriliyor.') : '');
+    if (r.data.note) $('questStatus').title = r.data.note;
+  } catch (e) {
+    $('questStatus').innerHTML = `${T('Görevler yüklenemedi: {err}', { err: esc(e.message) })} <button id="retryTasks">${T('Tekrar dene')}</button>`;
+    $('retryTasks').onclick = () => loadTasks(true);
+    setTimeout(() => !state.tasks.length && loadTasks(true), 60000);
+  }
+  buildMapSelect();
+  renderQuests();
+}
+
+// ---------- olaylar ----------
+function mapFromRaid(ev) {
+  const api =
+    state.apiMaps.find((m) => m.scenePath && m.scenePath === ev.scene) ||
+    state.apiMaps.find((m) => (m.nameId || '').toLowerCase() === ev.nameId.toLowerCase());
+  return api?.normalizedName || ev.guess;
+}
+
+function handleRaidMap(ev) {
+  state.lastRaid = ev;
+  if (!state.ready) return; // init() bitince son raid'i kendisi uygular
+  if (!IS_MAIN) return; // overlay'ler haritayı ana pencereden alır (map-select)
+  applyRaidMap(ev);
+}
+function applyRaidMap(ev) {
+  const name = mapFromRaid(ev);
+  if (name) setMap(name, T('Loglardan algılandı: {id} ({time})', { id: ev.nameId, time: ev.time }));
+  else $('mapSource').textContent = T('Loglarda bilinmeyen harita: {id} — elle seç.', { id: ev.nameId });
+}
+
+function renderShots() {
+  $('shotList').innerHTML = state.screens
+    .slice(0, 30)
+    .map((s, i) => `<li data-shot="${i}">${esc(s.takenAt)} — x ${s.position.x.toFixed(0)}, z ${s.position.z.toFixed(0)}</li>`)
+    .join('');
+}
+
+function wire() {
+  $('mapSelect').onchange = (e) => setMap(e.target.value, T('Elle seçildi'));
+  $('floorSelect').onchange = (e) => {
+    $('autoFloor').checked = false;
+    setFloor(e.target.value);
+  };
+  $('questSearch').oninput = renderQuests;
+  $('thisMapOnly').onchange = renderQuests;
+  $('questTabs').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.tab = b.dataset.tab;
+    for (const x of document.querySelectorAll('#questTabs button')) x.classList.toggle('active', x === b);
+    renderQuests();
+  };
+  $('questList').onclick = async (e) => {
+    const el = e.target;
+    const grp = el.closest('[data-tgroup]');
+    if (grp) {
+      const k = grp.dataset.tgroup;
+      collapsedTraders.has(k) ? collapsedTraders.delete(k) : collapsedTraders.add(k);
+      localStorage.setItem('collapsedTraders', JSON.stringify([...collapsedTraders]));
+      return renderQuests();
+    }
+    if (el.dataset.wizard && typeof runWizard === 'function') return runWizard();
+    if (el.dataset.cinc || el.dataset.cdec) {
+      const id = el.dataset.cinc || el.dataset.cdec;
+      const max = +el.dataset.max;
+      const cur = state.progress.objectives[id] ? max : state.progress.objCounts?.[id] || 0;
+      const n = Math.max(0, Math.min(max, cur + (el.dataset.cinc ? 1 : -1)));
+      state.progress = await tq.setObjective(id, n >= max, n);
+      if (n >= max) toast(T('Hedef tamamlandı ✓'));
+      return renderQuests();
+    }
+    if (el.dataset.goto) return typeof gotoObjective === 'function' && gotoObjective(el.dataset.goto, false);
+    if (el.dataset.toggle || el.closest('[data-toggle]')) {
+      const id = (el.dataset.toggle ? el : el.closest('[data-toggle]')).dataset.toggle;
+      state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
+      renderQuests();
+    } else if (el.dataset.set !== undefined && el.dataset.id) {
+      if (el.dataset.set) await setQuestWithChain(el.dataset.id, el.dataset.set);
+      else {
+        state.progress = await tq.setQuests([{ id: el.dataset.id, status: null }]);
+        renderQuests();
+      }
+    } else if (el.dataset.obj) {
+      state.progress = await tq.setObjective(el.dataset.obj, el.checked);
+      renderQuests();
+    } else if (el.dataset.wiki) {
+      tq.openExternal(el.dataset.wiki);
+    }
+  };
+  $('posInfo').onclick = (e) => {
+    const el = e.target.closest('[data-posgo],[data-xfac],[data-nx]');
+    if (!el || !map) return;
+    if (el.dataset.posgo && state.lastPos) {
+      overviewMode = false;
+      map.setView(pos(state.lastPos.position), Math.max(map.getZoom(), zoomForMeters(120, Math.min(map.getSize().x, map.getSize().y) / 2)), { animate: true });
+    } else if (el.dataset.xfac) {
+      localStorage.setItem('extractFaction', el.dataset.xfac);
+      renderPlayer();
+    } else if (el.dataset.nx) {
+      const [x, z, y] = el.dataset.nx.split(',').map(Number);
+      map.panTo(pos({ x, y, z }));
+    }
+  };
+  $('shotList').onclick = (e) => {
+    const i = e.target.dataset.shot;
+    if (i === undefined) return;
+    state.lastPos = state.screens[+i];
+    renderPlayer();
+  };
+
+  tq.onPosition((s) => {
+    state.screens = [s, ...state.screens].slice(0, 50);
+    state.lastPos = s;
+    renderShots();
+    renderPlayer();
+    if (IS_MAIN) toast(T('Konum güncellendi') + (s.mapName ? ' · ' + s.mapName : ''), { type: 'pos', ms: 2500 });
+  });
+  tq.onMapSelect((name) => {
+    if (IS_MAIN) return;
+    state.pendingMap = name;
+    if (state.ready && VIEW !== 'finder' && name !== state.currentMap) setMap(name, T('Ana pencereden'));
+  });
+  tq.onMarkers(({ map: m, list }) => {
+    if (m !== state.currentMap || !layerState.groups.custom) return;
+    layerState.markers = list;
+    drawCustomMarkers();
+    renderGpsTarget();
+  });
+  tq.onOverlayLock((v) => document.body.classList.toggle('locked', !!v));
+  tq.onOverlayState(renderOverlayState);
+  tq.onOverlayCmd(overlayCommand);
+  if (IS_MAIN) {
+    $('ovPhone').onclick = openPhone;
+    tq.phoneStatus().then(renderPhoneBtn);
+    $('ovMinimap').onclick = async () => renderOverlayState(await tq.toggleOverlay('minimap'));
+    $('ovGps').onclick = async () => renderOverlayState(await tq.toggleOverlay('gps'));
+    $('ovFinder').onclick = async () => renderOverlayState(await tq.toggleOverlay('finder'));
+    $('ovLock').onclick = async () => renderOverlayState(await tq.lockOverlays(!(await tq.getOverlayState()).locked));
+    $('ovSee').onclick = async () => renderOverlayState(await tq.seeThroughOverlay('minimap'));
+    tq.getOverlayState().then(renderOverlayState);
+  } else {
+    tq.getOverlayState().then((s) => document.body.classList.toggle('locked', !!s.locked));
+    if (VIEW === 'gps') setInterval(renderGpsTarget, 30000); // "x dk önce" güncel kalsın
+  }
+  tq.onScreens((list) => {
+    state.screens = list;
+    renderShots();
+  });
+  tq.onRaidMap(handleRaidMap);
+  tq.onProgress(applyProgress);
+  tq.onMode(applyProgress);
+  $('settingsBtn').onclick = openSettings;
+  const setSide = (collapsed) => {
+    document.body.classList.toggle('side-collapsed', collapsed);
+    localStorage.setItem('sideCollapsed', collapsed ? '1' : '0');
+    setTimeout(() => map?.invalidateSize(), 50);
+  };
+  setSide(localStorage.getItem('sideCollapsed') === '1');
+  $('sideToggle').onclick = () => setSide(!document.body.classList.contains('side-collapsed'));
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key.toLowerCase() === 'b') setSide(!document.body.classList.contains('side-collapsed'));
+  });
+  $('setupWizardBtn').onclick = () => runWizard();
+  $('setupDoneBtn').onclick = async () => {
+    state.progress = await tq.setMeta({ setupDone: true });
+    renderAll();
+  };
+  $('levelInput').onchange = async (e) => {
+    const v = parseInt(e.target.value, 10);
+    state.progress = await tq.setMeta({ level: Number.isInteger(v) && v >= 1 && v <= 100 ? v : null });
+    renderAll();
+  };
+  tq.onQuestEvent(async (ev) => {
+    if (!IS_MAIN) return;
+    const t = state.taskById.get(ev.questId);
+    toast(T('Görev {status}: {name}', { status: STATUS_TR[ev.status] ? lc(STATUS_TR[ev.status]) : ev.status, name: t ? t.name : ev.questId }), {
+      ms: 6000,
+      type: ev.status === 'failed' ? 'err' : 'quest',
+      action: t && typeof revealQuest === 'function' ? { label: T('Göster'), fn: () => revealQuest(t.id) } : null,
+    });
+    // Bu görev hangi görevlerin kilidini açtı? (güncel ilerlemeyle hesapla)
+    state.progress = await tq.getProgress();
+    announceUnlocks(ev.questId);
+    renderQuests();
+  });
+}
+
+async function init() {
+  // i18n.js sabit HTML'i DOMContentLoaded'da çevirir; JS'in yazdığı (zaten çevrilmiş) metinler ondan sonra gelsin
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  wire();
+  const p = await tq.getProgress();
+  state.progress = p;
+  state.mode = p.mode;
+  state.logMode = p.logMode;
+  renderModeAndSetup();
+  if (VIEW !== 'finder' && VIEW !== 'tip') try {
+    state.mapsJson = (await tq.getMapsJson()).data;
+  } catch (e) {
+    toast(T('Harita verisi (maps.json) indirilemedi: {err}', { err: e.message }), 8000);
+  }
+  await loadTasks(false);
+  // Sonraki betikler (items, finder, squadui…) henüz yüklenmemiş olabilir: önbellek hızlıysa yarış olur
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  if (VIEW === 'finder') {
+    state.ready = true;
+    return initFinder(); // finder.js: harita yok, sadece eşya arama
+  }
+  if (VIEW === 'tip') {
+    state.ready = true;
+    return initTip(); // tip.js: imlecin yanındaki bilgi kutusu
+  }
+  const st = await tq.getState();
+  if (st.lastScreens?.length) {
+    state.screens = st.lastScreens;
+    renderShots();
+  }
+  state.ready = true;
+  const raid = state.lastRaid || st.lastRaid;
+  // Son ekran görüntüsü son raid'den sonra çekildiyse (yani bu raid'e aitse) hemen göster
+  const latest = state.screens[0];
+  if (latest && !state.lastPos && raid && latest.mtime >= Date.parse(raid.time.replace(' ', 'T'))) state.lastPos = latest;
+  if (!IS_MAIN && !state.lastPos && latest) state.lastPos = latest; // overlay: en son konumu göster (GPS "x dk önce" yazar)
+  const fromMain = !IS_MAIN && (state.pendingMap || st.selectedMap);
+  if (fromMain) setMap(fromMain, T('Ana pencereden'));
+  else if (raid) applyRaidMap(raid);
+  else if (!state.currentMap) setMap('customs', T('Varsayılan — loglarda raid bulunamadı, elle seçebilirsin.'));
+  if (typeof initSession === 'function') initSession(); // session.js: raid süresi, sesli uyarılar
+  if (IS_MAIN && typeof initIntel === 'function') initIntel(); // intel.js
+  if (IS_MAIN && typeof initKitsUi === 'function') initKitsUi(); // kitsui.js: kit kontrolü
+  if (IS_MAIN && typeof initUpdateUi === 'function') tq.getSettings().then(initUpdateUi); // updateui.js
+  if (IS_MAIN && !st.selftest) maybeRunWizard(); // wizard.js
+}
+
+init();

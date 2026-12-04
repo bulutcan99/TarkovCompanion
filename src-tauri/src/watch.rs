@@ -1,0 +1,439 @@
+//! Ekran görüntüsü ve log izleyicileri (main.js "ekran görüntüsü izleyici", "log izleyici", "raid geçmişi").
+//! Oyunun dosyaları yalnızca SALT OKUNUR açılır; kaldığı yerden okunur.
+use crate::emit;
+use crate::state::{self, ST};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tc_core::{mtime_ms, now_ms, read_json, user_dir, write_json, J};
+use tc_logs::{merge_raids, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name, RaidTracker, Session, MAX_RAIDS};
+
+#[derive(Default)]
+struct W {
+    // ekran görüntüleri
+    last_screens: Vec<Value>, // en yeni başta, en çok 50
+    shots_ok: bool,
+    seen: HashSet<String>,
+    // loglar
+    offsets: HashMap<PathBuf, u64>,
+    last_raid: Option<Value>,
+    log_status: (Option<String>, bool),
+    game_running: bool,
+    trackers: HashMap<String, RaidTracker>,
+    raid_store: Option<Vec<Value>>,
+    selected_map: Option<String>,
+}
+static WS: Lazy<Mutex<W>> = Lazy::new(|| Mutex::new(W::default()));
+static GEN: AtomicU64 = AtomicU64::new(0);
+static INITIAL: Lazy<tokio::sync::watch::Sender<bool>> = Lazy::new(|| tokio::sync::watch::channel(true).0);
+static SESSION: Lazy<Session> = Lazy::new(|| {
+    Session::new(user_dir().join("session.json"), crate::core_emit(), Box::new(|map: &str| crate::services::raid_minutes(map)))
+});
+static RAID_SAVE: AtomicU64 = AtomicU64::new(0);
+
+fn raids_file() -> PathBuf {
+    user_dir().join("raids.json")
+}
+
+pub fn is_position_shot(name: &str) -> bool {
+    parse_screenshot_name(name).is_some()
+}
+
+/// İlk log taraması bitmeden mod bilinmez: moda bağlı istekler bunu bekler
+pub async fn initial_scan_done() {
+    let mut rx = INITIAL.subscribe();
+    let _ = tokio::time::timeout(Duration::from_secs(60), rx.wait_for(|done| *done)).await;
+}
+
+pub fn stop() {
+    GEN.fetch_add(1, Ordering::SeqCst);
+    SESSION.flush();
+}
+
+pub fn restart() {
+    let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    {
+        let mut w = WS.lock();
+        w.seen.clear();
+        w.last_screens.clear();
+        w.offsets.clear();
+        w.trackers.clear();
+        if w.raid_store.is_none() {
+            w.raid_store = Some(read_json(&raids_file()).and_then(|d| d.get("raids").and_then(Value::as_array).cloned()).unwrap_or_default());
+        }
+    }
+    {
+        let mut st = ST.lock();
+        st.mode_timeline.clear();
+        st.log_mode = None;
+    }
+    let _ = INITIAL.send(false);
+    tauri::async_runtime::spawn(async move {
+        scan_screenshots(true);
+        scan_logs(true).await;
+        let _ = INITIAL.send(true);
+        // raid zamanlayıcısı harita sürelerini bilsin (arka planda, önbellekten)
+        tauri::async_runtime::spawn(async {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            crate::services::prefetch_intel().await;
+        });
+        let mut tick = 0u64;
+        while GEN.load(Ordering::SeqCst) == gen {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+            tick += 1;
+            if GEN.load(Ordering::SeqCst) != gen {
+                break;
+            }
+            // ekran görüntüleri: saniyede bir (fs olayı yerine hafif yoklama), loglar: 2 sn'de bir
+            scan_screenshots(false);
+            if tick % 2 == 0 {
+                scan_logs(false).await;
+            }
+        }
+    });
+}
+
+// ---------- ekran görüntüleri (yalnızca ADLARI; menü görüntüleri kit kontrolüne) ----------
+fn scan_screenshots(initial: bool) {
+    let dir = state::shots_dir();
+    let names: Vec<String> = match std::fs::read_dir(&dir) {
+        Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect(),
+        Err(_) => {
+            WS.lock().shots_ok = false;
+            return;
+        }
+    };
+    let mut fresh = vec![];
+    let mut menu = vec![];
+    {
+        let mut w = WS.lock();
+        w.shots_ok = true;
+        for name in names {
+            if !w.seen.insert(name.clone()) {
+                continue;
+            }
+            match parse_screenshot_name(&name) {
+                Some(mut p) => {
+                    p["mtime"] = json!(mtime_ms(&dir.join(&name)).unwrap_or(0));
+                    fresh.push(p);
+                }
+                None => {
+                    if !initial && crate::services::is_menu_shot(&name) {
+                        menu.push(name); // menüde alındı: kit kontrolü
+                    }
+                }
+            }
+        }
+    }
+    if !menu.is_empty() && current_raid().is_none() {
+        emit("kit-shot", json!({ "names": menu, "at": now_ms() }), None);
+    }
+    if fresh.is_empty() {
+        return;
+    }
+    let mt = |v: &Value| v.get("mtime").and_then(Value::as_i64).unwrap_or(0);
+    let screens = {
+        let mut w = WS.lock();
+        let mut all = fresh.clone();
+        all.extend(w.last_screens.drain(..));
+        all.sort_by_key(|v| std::cmp::Reverse(mt(v)));
+        all.truncate(50);
+        w.last_screens = all.clone();
+        all
+    };
+    if initial {
+        emit("screens", screens, None);
+    } else {
+        fresh.sort_by_key(mt);
+        for f in fresh {
+            emit("position", f, None);
+        }
+        crate::services::squad_update(); // ekip açıksa yeni konumu paylaş
+    }
+}
+
+// ---------- loglar ----------
+/// Dosyanın yeni kısmını oku (tam satırlar); salt okunur
+fn read_new(file: &Path) -> String {
+    let start = WS.lock().offsets.get(file).copied().unwrap_or(0);
+    let Ok(mut fh) = std::fs::OpenOptions::new().read(true).open(file) else { return String::new() };
+    let size = fh.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = if size < start { 0 } else { start };
+    if size == start {
+        return String::new();
+    }
+    let mut buf = Vec::with_capacity((size - start) as usize);
+    if fh.seek(SeekFrom::Start(start)).is_err() || fh.take(size - start).read_to_end(&mut buf).is_err() {
+        return String::new();
+    }
+    // son satır yarım olabilir
+    let Some(last_nl) = buf.iter().rposition(|&b| b == b'\n') else { return String::new() };
+    WS.lock().offsets.insert(file.to_path_buf(), start + last_nl as u64 + 1);
+    String::from_utf8_lossy(&buf[..=last_nl]).into_owned()
+}
+
+fn mode_at(time: &str) -> Option<String> {
+    ST.lock().mode_at(time)
+}
+
+/// Görev olayı ilerlemeye işlenir (elle yapılan daha yeni değişiklik ezilmez)
+fn apply_quest_event(ev: &Value, live: bool) -> bool {
+    let time = ev.s("time").unwrap_or("");
+    let quest = ev.s("questId").unwrap_or("").to_string();
+    let ev_time = chrono::NaiveDateTime::parse_from_str(&time.replace(' ', "T"), "%Y-%m-%dT%H:%M:%S%.f")
+        .ok()
+        .and_then(|t| t.and_local_timezone(chrono::Local).earliest())
+        .map(|t| t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        .unwrap_or_default();
+    let mut st = ST.lock();
+    let mode = st.mode_at(time).unwrap_or_else(|| st.active_mode());
+    let active = st.active_mode();
+    let m = st.mode_data(&mode);
+    if let Some(r) = m.get("resetAt").and_then(Value::as_str) {
+        if ev_time.as_str() < r {
+            return false; // yeni wipe / prestige: eski log olayları sayılmaz
+        }
+    }
+    if let Some(cur) = m["quests"].get(&quest) {
+        let ct = cur.s("time").unwrap_or("");
+        if !ct.is_empty() && ct >= ev_time.as_str() && (cur.s("source") == Some("manual") || ct > ev_time.as_str()) {
+            return false;
+        }
+    }
+    m["quests"][&quest] = json!({ "status": ev.get("status").cloned().unwrap_or(Value::Null), "source": "log", "time": ev_time });
+    drop(st);
+    if live && mode == active {
+        emit("quest-event", ev.clone(), None);
+    }
+    true
+}
+
+/// Oyun hâlâ açık mı? Backend logu raid'de bile ~2,5 dakikada bir keepalive yazar.
+fn game_running_in(dir: &Path, files: &[String]) -> bool {
+    files
+        .iter()
+        .find(|f| is_log(f, "backend"))
+        .and_then(|b| mtime_ms(&dir.join(b)))
+        .map_or(false, |m| now_ms() - m < 5 * 60 * 1000)
+}
+/// "<ön ek> <tür>_<sayı>.log"
+fn is_log(f: &str, kind: &str) -> bool {
+    let Some(rest) = f.strip_suffix(".log") else { return false };
+    let Some(i) = rest.rfind(&format!(" {kind}_")) else { return false };
+    let n = &rest[i + kind.len() + 2..];
+    !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && rest[..i].len() + kind.len() + 2 + n.len() == rest.len()
+}
+
+async fn scan_logs(initial: bool) {
+    let logs = state::logs_dir();
+    let mut folders: Vec<String> = match std::fs::read_dir(&logs) {
+        Ok(r) => r
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().map_or(false, |t| t.is_dir()))
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("log_"))
+            .collect(),
+        Err(_) => {
+            WS.lock().log_status = (None, false);
+            return;
+        }
+    };
+    folders.sort();
+    let last = folders.last().cloned();
+    WS.lock().log_status = (last.clone(), true);
+    // ilk tarama: tüm geçmiş. Canlıda son iki klasör: oyun yeniden açılınca eskisinin sonu da okunsun
+    let targets: Vec<String> = if initial { folders.clone() } else { folders.iter().rev().take(2).rev().cloned().collect() };
+    let prev_active = ST.lock().active_mode();
+    let raids_before = current_raid().map(|v| v.to_string());
+    let mut changed = false;
+    let mut finished = vec![];
+    for folder in targets {
+        let dir = logs.join(&folder);
+        let mut files: Vec<String> = match std::fs::read_dir(&dir) {
+            Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect(),
+            Err(_) => continue,
+        };
+        files.sort();
+        let pick = |kind: &str| -> Vec<PathBuf> { files.iter().filter(|f| is_log(f, kind)).map(|f| dir.join(f)).collect() };
+        // Sıra önemli: önce mod (backend), sonra harita (application), sonra görev olayları (push)
+        for full in pick("backend") {
+            for ev in parse_backend_log(&read_new(&full)) {
+                let mut st = ST.lock();
+                let (t, m) = (ev.s("time").unwrap_or("").to_string(), ev.s("mode").unwrap_or("").to_string());
+                st.mode_timeline.push((t, m));
+                st.mode_timeline.sort_by(|a, b| a.0.cmp(&b.0));
+                st.log_mode = st.mode_timeline.last().map(|x| x.1.clone());
+            }
+        }
+        WS.lock().trackers.entry(folder.clone()).or_insert_with(|| RaidTracker::new(Some(Box::new(|t: &str| mode_at(t)))));
+        for full in pick("application") {
+            for ev in parse_application_log(&read_new(&full)) {
+                let time = ev.s("time").unwrap_or("").to_string();
+                let m = mode_at(&time);
+                SESSION.ingest(&ev, !initial, m.as_deref());
+                let done = WS.lock().trackers.get_mut(&folder).and_then(|t| t.feed(&ev));
+                if let Some(d) = done {
+                    finished.push(d);
+                }
+                if ev.s("kind") != Some("raid-map") {
+                    continue;
+                }
+                let mut lr = ev.clone();
+                lr["mode"] = json!(m);
+                WS.lock().last_raid = Some(lr.clone());
+                if !initial {
+                    emit("raid-map", lr, None);
+                }
+            }
+        }
+        // Eski oturum ya da kapanmış oyun: süren raid bitişi bilinmeden kaydedilir
+        let is_last = Some(&folder) == last.as_ref();
+        let running = is_last && game_running_in(&dir, &files);
+        if is_last {
+            WS.lock().game_running = running;
+        }
+        if !is_last || !running {
+            if let Some(d) = WS.lock().trackers.get_mut(&folder).and_then(|t| t.close()) {
+                finished.push(d);
+            }
+        }
+        // bazı sürümler dosyayı "notifications_" diye adlandırıyor
+        let mut push = pick("push-notifications");
+        push.extend(pick("notifications"));
+        for full in push {
+            for ev in parse_push_log(&read_new(&full)) {
+                if ev.s("kind") == Some("quest") {
+                    changed = apply_quest_event(&ev, !initial) || changed;
+                } else {
+                    let m = mode_at(ev.s("time").unwrap_or(""));
+                    SESSION.ingest(&ev, !initial, m.as_deref());
+                }
+            }
+        }
+        // ping / paket kaybı: sadece son klasör
+        if is_last {
+            for full in pick("network-connection") {
+                for ev in parse_network_log(&read_new(&full)) {
+                    SESSION.ingest(&ev, !initial, None);
+                }
+            }
+        }
+    }
+    if changed {
+        let mut st = ST.lock();
+        state::progress_changed(&mut st, None);
+    }
+    add_raids(&finished);
+    if !initial && (!finished.is_empty() || current_raid().map(|v| v.to_string()) != raids_before) {
+        emit("raids", raids_payload(), None);
+    }
+    let p = ST.lock().progress_payload();
+    if initial || p["mode"].as_str() != Some(prev_active.as_str()) {
+        emit("mode", p, None);
+    }
+    if initial {
+        if let Some(lr) = WS.lock().last_raid.clone() {
+            emit("raid-map", lr, None);
+        }
+    }
+}
+
+// ---------- raid geçmişi (raids.json; loglar silinse de kalır) ----------
+fn add_raids(list: &[Value]) {
+    if list.is_empty() {
+        return;
+    }
+    {
+        let mut w = WS.lock();
+        let store = w.raid_store.take().unwrap_or_default();
+        w.raid_store = Some(merge_raids(&store, list, MAX_RAIDS));
+    }
+    let g = RAID_SAVE.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if RAID_SAVE.load(Ordering::SeqCst) == g {
+            let raids = WS.lock().raid_store.clone().unwrap_or_default();
+            let _ = write_json(&raids_file(), &json!({ "version": 1, "raids": raids }));
+        }
+    });
+}
+pub fn current_raid() -> Option<Value> {
+    WS.lock().trackers.values().find_map(|t| t.current())
+}
+pub fn raids_payload() -> Value {
+    let raids = WS.lock().raid_store.clone().unwrap_or_default();
+    json!({ "raids": raids, "current": current_raid(), "mode": ST.lock().active_mode() })
+}
+pub fn session_summary() -> Value {
+    SESSION.summary()
+}
+
+// ---------- durum ----------
+pub fn set_selected_map(m: Option<String>) {
+    WS.lock().selected_map = m;
+}
+pub fn last_screens() -> Vec<Value> {
+    WS.lock().last_screens.clone()
+}
+pub fn last_raid() -> Option<Value> {
+    WS.lock().last_raid.clone()
+}
+/// Şu anki harita: elle seçilen, yoksa son raid'in haritası
+pub fn current_map_name() -> String {
+    let w = WS.lock();
+    w.selected_map
+        .clone()
+        .or_else(|| w.last_raid.as_ref().and_then(|r| r.s("guess")).map(String::from))
+        .unwrap_or_else(|| "customs".into())
+}
+pub fn game_running() -> bool {
+    WS.lock().game_running
+}
+pub fn state_payload() -> Value {
+    let w = WS.lock();
+    let selftest = std::env::var("TQ_SELFTEST").is_ok() && std::env::var("TQ_SELFTEST_WIZARD").is_err();
+    json!({
+        "lastScreens": w.last_screens,
+        "lastRaid": w.last_raid,
+        "logStatus": { "folder": w.log_status.0, "ok": w.log_status.1 },
+        "selectedMap": w.selected_map,
+        "selftest": selftest,
+    })
+}
+pub fn status_payload() -> Value {
+    let raid = current_raid();
+    let (mode, log_mode) = {
+        let st = ST.lock();
+        (st.active_mode(), st.log_mode.clone())
+    };
+    let w = WS.lock();
+    json!({
+        "logsOk": w.log_status.1 && w.log_status.0.is_some(),
+        "logsFolder": w.log_status.0,
+        "shotsOk": w.shots_ok,
+        "shots": w.last_screens.len(),
+        "lastShot": w.last_screens.first().and_then(|s| s.get("mtime").cloned()),
+        "gameRunning": w.game_running,
+        "raid": raid,
+        "mode": mode,
+        "logMode": log_mode,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_log;
+    #[test]
+    fn log_names() {
+        assert!(is_log("2026.12.03_19-40-01_0.16.0.1 backend_000.log", "backend"));
+        assert!(is_log("x push-notifications_1.log", "push-notifications"));
+        assert!(!is_log("x push-notifications_1.log", "notifications"));
+        assert!(is_log("x notifications_1.log", "notifications"));
+        assert!(!is_log("x backend_.log", "backend"));
+    }
+}

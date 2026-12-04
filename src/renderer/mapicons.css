@@ -1,0 +1,17 @@
+/* Harita katmanı ikonları (layers.js: miSvg/miIcon). style.css'teki eski .lm kurallarını geçersiz kılar. */
+.lm.lmi { display: block; background: none; border: 0; font-size: 0; line-height: 0; text-shadow: none; color: inherit; }
+.lm.lmi span { display: none; } /* eski nokta/elmas span stilleri devre dışı */
+.lm.lmi svg.mi { display: block; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9)); pointer-events: auto; }
+.lm.lmi:hover svg.mi { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px rgba(255, 255, 255, 0.55)); }
+.lm.lmi.quest svg.mi { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 4px rgba(245, 207, 74, 0.55)); }
+.lm.lmi.quest.possible svg.mi { filter: drop-shadow(0 0 1.5px #000); }
+
+/* geçiş etiketi kenarlığı artık mor (ikonla aynı) */
+.leaflet-tooltip.tt-transit { border-color: #5d4785; }
+.leaflet-tooltip.tt-custom { border-color: #a8466f; }
+
+/* katman paneli: her satırda o katmanın ikonu */
+.layer-panel label svg.mi { flex: none; overflow: visible; }
+.layer-panel .mi-kinds { display: flex; gap: 4px; margin: 0 0 3px 20px; }
+.layer-panel .mi-kinds span { display: inline-flex; cursor: help; }
+.layer-panel .mi-kinds svg.mi { overflow: visible; }

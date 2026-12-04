@@ -1,0 +1,137 @@
+// Tauri köprüsü: arayüzün kullandığı window.tq API'sini Rust arka ucuna bağlar.
+// Electron'da preload.js zaten window.tq tanımlar; bu dosya o zaman hiçbir şey yapmaz.
+(() => {
+  if (window.tq || !window.__TAURI__) return;
+  // Self-test için arayüz hataları toplanır (Electron'da konsol mesajları terminale yazılıyordu)
+  window.__tqErrors = [];
+  const note = (m) => window.__tqErrors.length < 50 && window.__tqErrors.push(String(m).slice(0, 400));
+  window.addEventListener('error', (e) => note(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+  window.addEventListener('unhandledrejection', (e) => note('promise: ' + (e.reason?.message || e.reason)));
+  const ce = console.error.bind(console);
+  console.error = (...a) => (note(a.map(String).join(' ')), ce(...a));
+  const { invoke } = window.__TAURI__.core;
+  const { listen } = window.__TAURI__.event;
+  // Rust tarafındaki tek komut: ipc(channel, arg). Kanal adları Electron'dakilerle aynı.
+  const call = (channel, arg) =>
+    invoke('ipc', { channel, arg: arg === undefined ? null : arg }).catch((e) => {
+      throw new Error(typeof e === 'string' ? e : e?.message || String(e));
+    });
+  const on = (channel) => (cb) => {
+    let off = null;
+    let dead = false;
+    listen(channel, (ev) => cb(ev.payload)).then((u) => (dead ? u() : (off = u)));
+    return () => (dead = true) && off && off();
+  };
+  // Rust ikili veriyi base64 metin (ya da sayı dizisi) olarak yollar; arayüz Uint8Array bekler
+  const bytes = (b) => {
+    if (b == null) return b;
+    if (typeof b === 'string') {
+      const s = atob(b);
+      const out = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+      return out;
+    }
+    return Array.isArray(b) ? Uint8Array.from(b) : b;
+  };
+  window.tq = {
+    // Rust, sayfa yüklenmeden önce window.__TQ_I18N__ değişkenini koyar
+    i18n: window.__TQ_I18N__ || { lang: 'en', dict: {} },
+    getTasks: (o) => call('data:tasks', o),
+    getStatus: () => call('status:get'),
+    scanIcons: (ids) => call('scan:icons', ids).then((list) => (list || []).map((x) => ({ ...x, buf: bytes(x.buf) }))),
+    scanIndexLoad: () => call('scan:indexLoad'),
+    scanIndexSave: (d) => call('scan:indexSave', d),
+    scanResult: (r) => call('scan:result', r),
+    onScanImage: (cb) => on('scan-image')((p) => cb({ ...p, data: bytes(p.data) })),
+    squadState: () => call('squad:state'),
+    squadHost: () => call('squad:host'),
+    squadJoin: (code) => call('squad:join', code),
+    squadLeave: () => call('squad:leave'),
+    squadProfile: (p) => call('squad:profile', p),
+    squadProfileGet: () => call('squad:profileGet'),
+    squadNeeds: (l) => call('squad:needs', l),
+    squadQuests: (l) => call('squad:quests', l),
+    scanHistory: () => call('scan:history'),
+    scanHistoryClear: () => call('scan:historyClear'),
+    onScanHistory: on('scan-history'),
+    questShots: (o) => call('ocr:questShots', o),
+    getSession: () => call('session:get'),
+    getIntel: (o) => call('data:intel', o),
+    onSession: on('session'),
+    onGameEvent: on('game-event'),
+    onOcrProgress: on('ocr-progress'),
+    kitsGet: () => call('kits:get'),
+    kitsSave: (d) => call('kits:save', d),
+    kitShots: (o) => call('kits:shots', o),
+    // Rust baytları base64 döndürür; arayüz Uint8Array bekler
+    kitShotBytes: (f) => call('kits:shotBytes', f).then(bytes),
+    kitLayout: (f) => call('kits:layout', f),
+    onKitShot: on('kit-shot'),
+    onUpdateStatus: on('update-status'),
+    updateCheck: () => call('update:check'),
+    updateDownload: () => call('update:download'),
+    updateInstall: () => call('update:install'),
+    tipSize: (h) => call('tip:size', h),
+    progressExport: () => call('progress:export'),
+    progressImport: () => call('progress:import'),
+    progressReset: (o) => call('progress:reset', o),
+    progressBackups: () => call('progress:backups'),
+    openBackups: () => call('progress:openBackups'),
+    onSquad: on('squad'),
+    statsFindAid: () => call('stats:findAid'),
+    statsSettings: (p) => call('stats:settings', p),
+    statsGet: (o) => call('stats:get', o),
+    getMapsJson: () => call('data:mapsJson'),
+    getAsset: (url) => call('data:asset', url),
+    getMapLayers: (map) => call('data:mapLayers', map),
+    getTraders: (o) => call('data:traders', o),
+    getHideout: (o) => call('data:hideout', o),
+    getRaids: () => call('raids:get'),
+    getItems: (o) => call('data:items', o),
+    addTimer: (t) => call('timers:add', t),
+    removeTimer: (id) => call('timers:remove', id),
+    getMarkers: (map) => call('markers:get', map),
+    setMarkers: (map, list) => call('markers:set', { map, list }),
+    getSettings: () => call('settings:get'),
+    setSettings: (p) => call('settings:set', p),
+    browseFolder: (cur) => call('settings:browse', cur),
+    detectFolders: () => call('settings:detect'),
+    getProgress: () => call('progress:get'),
+    setQuests: (l) => call('progress:setQuests', l),
+    setObjective: (id, done, count) => call('progress:setObjective', { id, done, count }),
+    setMeta: (m) => call('progress:setMeta', m),
+    getState: () => call('state:get'),
+    openExternal: (url) => call('app:openExternal', url),
+    onPosition: on('position'),
+    onScreens: on('screens'),
+    onRaidMap: on('raid-map'),
+    onProgress: on('progress'),
+    onQuestEvent: on('quest-event'),
+    onMode: on('mode'),
+    selectMap: (name) => call('map:select', name),
+    onMapSelect: on('map-select'),
+    toggleOverlay: (k) => call('overlay:toggle', k),
+    lockOverlays: (v) => call('overlay:lock', v),
+    seeThroughOverlay: (k) => call('overlay:seeThrough', k),
+    getOverlayState: () => call('overlay:state'),
+    onOverlayState: on('overlay-state'),
+    onOverlayLock: on('overlay-lock'),
+    onMarkers: on('markers'),
+    onRaids: on('raids'),
+    onOverlayCmd: on('overlay-cmd'),
+    pauseHotkeys: (v) => call('hotkeys:pause', v),
+    phoneStatus: () => call('phone:status'),
+    phoneToggle: (v) => call('phone:toggle', v),
+    phoneNewKey: () => call('phone:newKey'),
+  };
+  // https bağlantıları varsayılan tarayıcıda açılsın (Electron'daki setWindowOpenHandler)
+  const origOpen = window.open;
+  window.open = (url, ...rest) => (typeof url === 'string' && url.startsWith('https://') ? (call('app:openExternal', url), null) : origOpen.call(window, url, ...rest));
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="https://"]');
+    if (a && (a.target === '_blank' || !a.closest('.leaflet-container'))) {
+      e.preventDefault();
+      call('app:openExternal', a.href);
+    }
+  });
+})();

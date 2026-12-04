@@ -1,0 +1,407 @@
+//! main.js'teki tarkov.dev işleyicilerinin karşılıkları (data:tasks, data:mapsJson, data:mapLayers, data:traders,
+//! data:hideout, data:items, data:intel, itemNameCandidates, slotCandidates, taskNameCandidates).
+//! Önbellek dosya adları ve azami yaşları main.js ile aynıdır; böylece önbellek klasörü iki sürümde de geçerli kalır.
+use crate::js::{self, arr, entries, nullish, to_str, truthy, values};
+use crate::maplayers::get_text;
+use crate::{extradata, hideout, itemdb, maplayers, tarkovdata};
+use anyhow::{anyhow, Result};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
+use tc_core::{cached_fetch, now_ms, Cached, HOUR};
+
+pub const MAPS_JSON_URL: &str = "https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json";
+const MIN30: i64 = 30 * 60_000;
+
+// ---------- bellek önbelleği (JS'teki Map<key, { at, promise }>) ----------
+type Cell = Arc<tokio::sync::OnceCell<Arc<Value>>>;
+struct Memo(Lazy<Mutex<HashMap<String, (i64, Cell)>>>);
+impl Memo {
+    const fn new() -> Self {
+        Memo(Lazy::new(|| Mutex::new(HashMap::new())))
+    }
+    /// ttl = None: süresiz. Aynı anda gelen çağrılar aynı işi paylaşır; hata olursa kayıt silinir.
+    async fn get<F, Fut>(&self, key: &str, force: bool, ttl: Option<i64>, build: F) -> Result<Arc<Value>>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<Value>>,
+    {
+        let cell = {
+            let mut m = self.0.lock();
+            match m.get(key) {
+                Some((at, c)) if !force && ttl.map_or(true, |t| now_ms() - at < t) => c.clone(),
+                _ => {
+                    let c: Cell = Arc::new(tokio::sync::OnceCell::new());
+                    m.insert(key.to_string(), (now_ms(), c.clone()));
+                    c
+                }
+            }
+        };
+        match cell.get_or_try_init(|| async { build().await.map(Arc::new) }).await {
+            Ok(v) => Ok(v.clone()),
+            Err(e) => {
+                let mut m = self.0.lock();
+                if m.get(key).map_or(false, |(_, c)| Arc::ptr_eq(c, &cell)) {
+                    m.remove(key);
+                }
+                Err(e)
+            }
+        }
+    }
+    fn clear(&self) {
+        self.0.lock().clear();
+    }
+}
+static LAYER_RAW: Memo = Memo::new();
+static HIDEOUT_MEM: Memo = Memo::new();
+static ITEMS_MEM: Memo = Memo::new();
+static INTEL_MEM: Memo = Memo::new();
+static NAME_CANDS: Memo = Memo::new();
+static SLOT_CANDS: Memo = Memo::new();
+static RAID_MIN: Lazy<Mutex<HashMap<String, Value>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// Dil değişince (main.js: layerRaw.clear(), nameCands = null) — burada tüm bellek önbellekleri temizlenir.
+pub fn clear_memory() {
+    for m in [&LAYER_RAW, &HIDEOUT_MEM, &ITEMS_MEM, &INTEL_MEM, &NAME_CANDS, &SLOT_CANDS] {
+        m.clear();
+    }
+}
+
+/// `cachedFetch(file, () => getText(path), maxAge)` + JSON çözümleme (büyük dosyalar için ayrı iş parçacığında)
+async fn raw_json(file: String, path: String, max_age: i64) -> Result<Value> {
+    let c = cached_fetch(&file, max_age, move || async move { get_text(&path).await }).await?;
+    parse_blocking(c.data).await
+}
+async fn parse_blocking(s: String) -> Result<Value> {
+    tokio::task::spawn_blocking(move || serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).map_err(anyhow::Error::from)).await?
+}
+fn age(force: bool, max: i64) -> i64 {
+    if force {
+        0
+    } else {
+        max
+    }
+}
+/// `{ ...r, <extra> , data }`: Cached alanları + ek alanlar, `data` ayrıştırılmış JSON
+fn cached_with(r: Cached, data: Value, extra: &[(&str, Value)]) -> Value {
+    let mut o = Map::new();
+    o.insert("data".into(), data);
+    o.insert("fromCache".into(), json!(r.from_cache));
+    if r.stale {
+        o.insert("stale".into(), json!(true));
+    }
+    if let Some(e) = r.error {
+        o.insert("error".into(), json!(e));
+    }
+    for (k, v) in extra {
+        o.insert((*k).into(), v.clone());
+    }
+    Value::Object(o)
+}
+
+/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; önbellek `tasks-v5-<mode>-<lang>.json`, 6 saat
+pub async fn tasks(mode: &str, lang: &str, force: bool) -> Result<Value> {
+    let key = format!("tasks-v5-{mode}-{lang}.json");
+    let (m, l) = (mode.to_string(), lang.to_string());
+    let r = cached_fetch(&key, age(force, 6 * HOUR), move || async move { Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, &l).await?)?) }).await?;
+    let data = parse_blocking(r.data.clone()).await?;
+    Ok(cached_with(r, data, &[("mode", json!(mode))]))
+}
+
+/// data:mapsJson — `{ data, fromCache, stale?, error? }`; önbellek `maps.json`, 24 saat
+pub async fn maps_json() -> Result<Value> {
+    let r = cached_fetch("maps.json", 24 * HOUR, || async {
+        let res = tc_core::HTTP.get(MAPS_JSON_URL).send().await?;
+        if !res.status().is_success() {
+            return Err(anyhow!("maps.json HTTP {}", res.status().as_u16()));
+        }
+        Ok(res.text().await?)
+    })
+    .await?;
+    let data = parse_blocking(r.data.clone()).await?;
+    Ok(cached_with(r, data, &[]))
+}
+
+/// `loadLayerRaw(mode)`: `{ maps, mapsL, itemsL }`; önbellek `raw-<mode>-{maps,maps_<lang>,items_<lang>}.json`, 24 saat.
+/// Bellekte süresiz tutulur (mode|lang başına); `clear_memory` ile temizlenir.
+pub async fn layer_raw(mode: &str, lang: &str) -> Result<Arc<Value>> {
+    LAYER_RAW
+        .get(&format!("{mode}|{lang}"), false, None, || async {
+            let get = |name: String| raw_json(format!("raw-{mode}-{name}.json"), format!("{mode}/{name}"), 24 * HOUR);
+            let (maps, maps_l, items_l) = tokio::try_join!(get("maps".into()), get(format!("maps_{lang}")), get(format!("items_{lang}")))?;
+            Ok(json!({ "maps": maps, "mapsL": maps_l, "itemsL": items_l }))
+        })
+        .await
+}
+
+/// data:mapLayers — `buildLayers` sonucu ya da `null`
+pub async fn map_layers(mode: &str, lang: &str, normalized_name: &str) -> Result<Value> {
+    let raw = layer_raw(mode, lang).await?;
+    Ok(maplayers::build_layers(&raw, normalized_name))
+}
+
+/// data:traders — `{ mode, list, fromCache, stale, fetchedAt }`; önbellek `traders-<mode>.json` (10 dk) + `traders-<mode>-<lang>.json` (24 saat)
+pub async fn traders(mode: &str, lang: &str, force: bool) -> Result<Value> {
+    let p = format!("{mode}/traders");
+    let raw = cached_fetch(&format!("traders-{mode}.json"), age(force, 10 * 60_000), move || async move { get_text(&p).await }).await?;
+    let p = format!("{mode}/traders_{lang}");
+    let tl = cached_fetch(&format!("traders-{mode}-{lang}.json"), 24 * HOUR, move || async move { get_text(&p).await }).await?;
+    let tlv: Value = serde_json::from_str(&tl.data)?;
+    let names = js::data(&tlv);
+    let rv: Value = serde_json::from_str(&raw.data)?;
+    let list: Vec<Value> = values(js::data(&rv))
+        .into_iter()
+        .map(|t| {
+            let levels: Vec<Value> = arr(t.get("levels"))
+                .iter()
+                .map(|l| {
+                    js::Obj::new()
+                        .opt("level", l.get("level"))
+                        .opt("requiredPlayerLevel", l.get("requiredPlayerLevel"))
+                        .opt("requiredReputation", l.get("requiredReputation"))
+                        .opt("requiredCommerce", l.get("requiredCommerce"))
+                        .build()
+                })
+                .collect();
+            js::Obj::new()
+                .opt("id", t.get("id"))
+                .opt("name", nullish(js::get(names, &to_str(t.get("name"))), t.get("normalizedName")))
+                .opt("normalizedName", t.get("normalizedName"))
+                .opt("imageLink", t.get("imageLink"))
+                .opt("currency", t.get("currency"))
+                .opt("resetTime", t.get("resetTime"))
+                .set("levels", levels)
+                .build()
+        })
+        .collect();
+    Ok(json!({ "mode": mode, "list": list, "fromCache": raw.from_cache, "stale": raw.stale, "fetchedAt": now_ms() }))
+}
+
+fn hget(mode: &str, name: String, force: bool, max_age: i64) -> impl Future<Output = Result<Value>> {
+    raw_json(format!("hideout-{mode}-{name}.json"), format!("{mode}/{name}"), age(force, max_age))
+}
+fn wrap(mode: &str, built: Value, pre: &[(&str, Value)]) -> Value {
+    let mut o = Map::new();
+    o.insert("mode".into(), json!(mode));
+    for (k, v) in pre {
+        o.insert((*k).into(), v.clone());
+    }
+    if let Value::Object(b) = built {
+        o.extend(b);
+    }
+    o.insert("fetchedAt".into(), json!(now_ms()));
+    Value::Object(o)
+}
+
+/// data:hideout — `{ mode, stations, crafts, items, flea, fetchedAt }`; önbellek `hideout-<mode>-<ad>.json`
+/// (items 3 saat, diğerleri 24 saat); sonuç bellekte 30 dk (mode|lang başına).
+pub async fn hideout(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
+    HIDEOUT_MEM
+        .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
+            let d = 24 * HOUR;
+            let (h, hl, c, it, il, t, tl) = tokio::try_join!(
+                hget(mode, "hideout".into(), force, d),
+                hget(mode, format!("hideout_{lang}"), force, d),
+                hget(mode, "crafts".into(), force, d),
+                hget(mode, "items".into(), force, 3 * HOUR),
+                hget(mode, format!("items_{lang}"), force, d),
+                hget(mode, "traders".into(), force, d),
+                hget(mode, format!("traders_{lang}"), force, d),
+            )?;
+            let built = tokio::task::spawn_blocking(move || {
+                hideout::build_hideout(&hideout::HideoutInput {
+                    hideout: &h,
+                    hideout_l: &hl,
+                    crafts: &c,
+                    items: &it,
+                    items_l: &il,
+                    traders: &t,
+                    traders_l: &tl,
+                })
+            })
+            .await?;
+            Ok(wrap(mode, built, &[]))
+        })
+        .await
+}
+
+/// data:items — `{ mode, items, uses, barters, offers, crafts, flea, fetchedAt }`; hideout ile aynı önbellek dosyaları
+/// (items 3 saat, tasks 6 saat, diğerleri 24 saat); sonuç bellekte 30 dk (mode|lang başına).
+pub async fn item_db(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
+    ITEMS_MEM
+        .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
+            let d = 24 * HOUR;
+            let (items, items_l, traders, traders_l, tasks, tasks_l, hideout, hideout_l, crafts, barters, maps, maps_l) = tokio::try_join!(
+                hget(mode, "items".into(), force, 3 * HOUR),
+                hget(mode, format!("items_{lang}"), force, d),
+                hget(mode, "traders".into(), force, d),
+                hget(mode, format!("traders_{lang}"), force, d),
+                hget(mode, "tasks".into(), force, 6 * HOUR),
+                hget(mode, format!("tasks_{lang}"), force, d),
+                hget(mode, "hideout".into(), force, d),
+                hget(mode, format!("hideout_{lang}"), force, d),
+                hget(mode, "crafts".into(), force, d),
+                hget(mode, "barters".into(), force, d),
+                hget(mode, "maps".into(), force, d),
+                hget(mode, format!("maps_{lang}"), force, d),
+            )?;
+            let built = tokio::task::spawn_blocking(move || {
+                itemdb::build_item_db(&itemdb::ItemDbInput {
+                    items: &items,
+                    items_l: &items_l,
+                    traders: &traders,
+                    traders_l: &traders_l,
+                    tasks: &tasks,
+                    tasks_l: &tasks_l,
+                    hideout: &hideout,
+                    hideout_l: &hideout_l,
+                    crafts: &crafts,
+                    barters: &barters,
+                    maps: &maps,
+                    maps_l: &maps_l,
+                })
+            })
+            .await?;
+            Ok(wrap(mode, built, &[]))
+        })
+        .await
+}
+
+fn note_raid_minutes(maps_raw: &Value) {
+    let d = match maps_raw.get("data") {
+        Some(d @ (Value::Object(_) | Value::Array(_))) => d,
+        _ => maps_raw,
+    };
+    let mut rm = RAID_MIN.lock();
+    for m in values(d.get("maps")) {
+        if truthy(m.get("normalizedName")) && truthy(m.get("raidDuration")) {
+            rm.insert(to_str(m.get("normalizedName")), m["raidDuration"].clone());
+        }
+    }
+}
+/// Raid süresi (dakika), son `intel` yüklemesinden (main.js raidMinByMap)
+pub fn raid_minutes(map: &str) -> Option<Value> {
+    RAID_MIN.lock().get(map).cloned()
+}
+
+/// data:intel — `{ mode, bosses, ammo, fetchedAt }`; önbellek `intel-<mode>-maps.json` (3 saat), `raw-<mode>-maps_<lang>.json` (24 saat),
+/// `hideout-<mode>-items.json` (3 saat), `hideout-<mode>-items_<lang>.json` (24 saat); bellekte 30 dk (mode|lang).
+pub async fn intel(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
+    INTEL_MEM
+        .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
+            let d = 24 * HOUR;
+            let (maps, maps_l, items, items_l) = tokio::try_join!(
+                raw_json(format!("intel-{mode}-maps.json"), format!("{mode}/maps"), age(force, 3 * HOUR)),
+                raw_json(format!("raw-{mode}-maps_{lang}.json"), format!("{mode}/maps_{lang}"), age(force, d)),
+                raw_json(format!("hideout-{mode}-items.json"), format!("{mode}/items"), age(force, 3 * HOUR)),
+                raw_json(format!("hideout-{mode}-items_{lang}.json"), format!("{mode}/items_{lang}"), age(force, d)),
+            )?;
+            note_raid_minutes(&maps);
+            let (bosses, ammo) = tokio::task::spawn_blocking(move || (extradata::bosses_from_raw(&maps, &maps_l), extradata::ammo_from_raw(&items, &items_l))).await?;
+            Ok(json!({ "mode": mode, "bosses": bosses, "ammo": ammo, "fetchedAt": now_ms() }))
+        })
+        .await
+}
+
+/// itemNameCandidates — `[{ key, names: [name, short] }]` (eşya veritabanından)
+pub async fn item_name_candidates(mode: &str, lang: &str) -> Result<Arc<Value>> {
+    NAME_CANDS
+        .get(&format!("{mode}|{lang}"), false, None, || async {
+            let db = item_db(mode, lang, false).await?;
+            let list: Vec<Value> = entries(db.get("items"))
+                .into_iter()
+                .map(|(key, it)| {
+                    let names: Vec<Value> = [it.get("name"), it.get("short")].into_iter().filter(|v| truthy(*v)).map(|v| v.unwrap().clone()).collect();
+                    json!({ "key": key, "names": names })
+                })
+                .collect();
+            Ok(Value::Array(list))
+        })
+        .await
+}
+
+/// slotCandidates(all) — kit kontrolü için kısa adlar (dil İngilizce değilse İngilizce kısa adlar da)
+pub async fn slot_candidates(mode: &str, lang: &str, all: bool) -> Result<Value> {
+    let v = SLOT_CANDS
+        .get(&format!("{mode}|{lang}"), false, None, || async {
+            let db = item_db(mode, lang, false).await?;
+            let mut en: HashMap<String, Value> = HashMap::new();
+            if lang != "en" {
+                let r = tokio::try_join!(hget(mode, "items".into(), false, 24 * HOUR), hget(mode, "items_en".into(), false, 24 * HOUR));
+                if let Ok((raw, loc)) = r {
+                    let l = js::data(&loc);
+                    for (id, it) in entries(js::at(raw.get("data"), "items")) {
+                        let s = js::get(l, &to_str(it.get("shortName")));
+                        if truthy(s) {
+                            en.insert(id, s.unwrap().clone());
+                        }
+                    }
+                }
+            }
+            let mut list = Vec::new();
+            let mut everything = Vec::new();
+            for (key, it) in entries(db.get("items")) {
+                let mut names: Vec<Value> = Vec::new();
+                for n in [it.get("short"), en.get(&key)] {
+                    if truthy(n) && !names.contains(n.unwrap()) {
+                        names.push(n.unwrap().clone());
+                    }
+                }
+                if names.is_empty() {
+                    continue;
+                }
+                let e = json!({ "key": key, "names": names });
+                everything.push(e.clone());
+                let ty: Vec<&Value> = arr(it.get("types")).iter().filter(|t| *t != "noFlea").collect();
+                if ty.is_empty() || ty.iter().any(|t| *t == "gun" || *t == "wearable" || *t == "container") {
+                    list.push(e);
+                }
+            }
+            Ok(json!({ "list": list, "all": everything }))
+        })
+        .await?;
+    Ok(v.get(if all { "all" } else { "list" }).cloned().unwrap_or(json!([])))
+}
+
+/// taskNameCandidates — `[{ key, names }]` (görev adları; dil İngilizce değilse İngilizce adlar da)
+pub async fn task_name_candidates(mode: &str, lang: &str) -> Result<Value> {
+    let t = tasks(mode, lang, false).await?;
+    let mut by_id: Vec<(Value, Vec<Value>)> = Vec::new();
+    for x in arr(t.get("data").and_then(|d| d.get("tasks"))) {
+        let id = x.get("id").cloned().unwrap_or(Value::Null);
+        let name = x.get("name").cloned().unwrap_or(Value::Null);
+        match by_id.iter_mut().find(|(k, _)| *k == id) {
+            Some((_, v)) => *v = vec![name], // new Map(): son kayıt kazanır
+            None => by_id.push((id, vec![name])),
+        }
+    }
+    if lang != "en" {
+        let m = mode.to_string();
+        let r = cached_fetch(&format!("tasks-v5-{mode}-en.json"), 6 * HOUR, move || async move {
+            Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, "en").await?)?)
+        })
+        .await;
+        if let Ok(r) = r {
+            if let Ok(v) = serde_json::from_str::<Value>(&r.data) {
+                for x in arr(v.get("tasks")) {
+                    let id = x.get("id").cloned().unwrap_or(Value::Null);
+                    let name = x.get("name").cloned().unwrap_or(Value::Null);
+                    if let Some((_, names)) = by_id.iter_mut().find(|(k, _)| *k == id) {
+                        if !names.contains(&name) {
+                            names.push(name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(Value::Array(
+        by_id
+            .into_iter()
+            .map(|(k, names)| json!({ "key": k, "names": names.into_iter().filter(|n| truthy(Some(n))).collect::<Vec<_>>() }))
+            .collect(),
+    ))
+}

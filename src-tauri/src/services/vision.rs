@@ -1,0 +1,121 @@
+//! OCR, kit kontrolü, eşya tanıma (tc-vision) → IPC. OCR/yakalama engelleyicidir: spawn_blocking içinde.
+//! Ekran yakalamaları yalnızca bellekte işlenir; oyunun ekran görüntüleri salt okunur açılır.
+use super::data;
+use crate::state::{self, ST};
+use crate::{app, emit_to};
+use anyhow::{anyhow, Result};
+use base64::Engine;
+use once_cell::sync::Lazy;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri_plugin_dialog::DialogExt;
+use tc_core::{cache_dir, user_dir, J, T};
+use tc_vision::{Candidate, Kits, Scanner};
+
+static KITS: Lazy<Kits> = Lazy::new(|| Kits::new(user_dir().join("kits.json")));
+static SCANNER: Lazy<Scanner> = Lazy::new(|| Scanner::new(crate::core_emit()));
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+fn cands(v: &Value) -> Vec<Candidate> {
+    serde_json::from_value(v.clone()).unwrap_or_default()
+}
+fn shots_dir() -> Option<PathBuf> {
+    Some(state::shots_dir()).filter(|p| p.is_dir())
+}
+fn b64(b: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(b)
+}
+
+/// Dosya seçici (çoklu, resim); en çok `max` dosya
+async fn pick_images(title: String, max: usize) -> Option<Vec<PathBuf>> {
+    let mut d = app().dialog().file().set_title(title).add_filter(T!("Resim"), &["png", "jpg", "jpeg", "bmp"]);
+    if let Some(s) = shots_dir() {
+        d = d.set_directory(s);
+    }
+    let r = tokio::task::spawn_blocking(move || d.blocking_pick_files()).await.ok()??;
+    Some(r.into_iter().filter_map(|p| p.into_path().ok()).take(max).collect())
+}
+
+/// F3 / Shift+Click: imlecin çevresini (bellekte) yakala, simgeden tanı; emin değilse adından dene
+pub async fn scan_now() {
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let r = SCANNER
+        .scan_now(|| async {
+            match data::item_name_candidates().await {
+                Ok(v) => cands(&v),
+                Err(_) => vec![],
+            }
+        })
+        .await;
+    BUSY.store(false, Ordering::SeqCst);
+    if let Some(r) = r {
+        super::on_scan_result(r);
+    }
+}
+
+pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>> {
+    let r: Result<Value> = async {
+        Ok(match ch {
+            // ---------- eşya tanıma ----------
+            "scan:icons" => serde_json::to_value(tc_vision::icons(&cache_dir(), a).await)?,
+            "scan:indexLoad" => tc_vision::index_load(&cache_dir()),
+            "scan:indexSave" => json!(tc_vision::index_save(&cache_dir(), a)?),
+            "scan:result" => {
+                SCANNER.handle_result(a);
+                Value::Null
+            }
+
+            // ---------- kit kontrolü ----------
+            "kits:get" => KITS.get(),
+            "kits:save" => KITS.save(a),
+            "kits:shots" => {
+                let picked = if a.b("pick") { Some(pick_images(T!("Envanter ekran görüntülerini seç"), 12).await.unwrap_or_default()) } else { None };
+                let since = a.n("since").unwrap_or(0.0);
+                let dir = shots_dir();
+                serde_json::to_value(KITS.shots(dir.as_deref(), since, picked))?
+            }
+            "kits:shotBytes" => {
+                let f = a.as_str().unwrap_or("").to_string();
+                let dir = shots_dir();
+                let b = tokio::task::spawn_blocking(move || KITS.shot_bytes(&f, dir.as_deref())).await??;
+                json!(b64(&b))
+            }
+            "kits:layout" => {
+                let f = a.as_str().unwrap_or("").to_string();
+                let slot = cands(&data::slot_candidates(false).await?);
+                let all = cands(&data::slot_candidates(true).await?);
+                let dir = shots_dir();
+                let lay = tokio::task::spawn_blocking(move || KITS.layout(&f, dir.as_deref(), &slot, &all)).await??;
+                serde_json::to_value(lay)?
+            }
+
+            // ---------- ekran görüntüsünden görev listesi (kurulum) ----------
+            "ocr:questShots" => {
+                let picked = if a.b("pick") { Some(pick_images(T!("Görevler ekranının ekran görüntülerini seç"), 12).await.unwrap_or_default()) } else { None };
+                let since = a.n("since").unwrap_or(0.0);
+                let files = tc_vision::quest_shot_files(shots_dir().as_deref(), since, picked);
+                if files.is_empty() {
+                    return Ok(json!({ "files": 0, "found": [] }));
+                }
+                let c = cands(&data::task_name_candidates().await?);
+                let label = sender.to_string();
+                let res = tokio::task::spawn_blocking(move || tc_vision::quest_shots(&files, &c, |done, total| emit_to(&label, "ocr-progress", json!({ "done": done, "total": total })))).await?;
+                serde_json::to_value(res)?
+            }
+            _ => return Err(anyhow!("__none__")),
+        })
+    }
+    .await;
+    match r {
+        Err(e) if e.to_string() == "__none__" => None,
+        other => Some(other),
+    }
+}
+
+#[allow(dead_code)]
+fn _lang() -> String {
+    ST.lock().active_mode()
+}

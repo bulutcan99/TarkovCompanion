@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tarkov Companion",
+  "mainBinaryName": "Tarkov Companion",
+  "version": "1.1.0",
+  "identifier": "dev.tarkovcompanion.app",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Tarkov Companion contributors",
+    "copyright": "MIT License",
+    "category": "Game",
+    "shortDescription": "Escape from Tarkov companion",
+    "longDescription": "Free, open-source Escape from Tarkov companion. Reads only files the game writes to disk; never touches the game process, memory, network or BattlEye.",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Turkish"],
+        "displayLanguageSelector": true,
+        "sidebarImage": "../build/installerSidebar.bmp",
+        "headerImage": "../build/installerHeader.bmp",
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": ""
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMzMzM3NkQ3OTQwQzYyNkYKUldSdllneVUxM1l6TThrMXpQQURXd2VqMFBTTERoMzVna0dNNVJQY3cyV0ZLcU5pZjROYzJWblkK",
+      "endpoints": ["https://github.com/bulutcan99/TarkovCompanion/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

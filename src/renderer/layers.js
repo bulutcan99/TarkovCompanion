@@ -1,0 +1,573 @@
+'use strict';
+/* global L, tq, map, mapData, state, pos, esc, toast, floorFor, modal, $, IS_MAIN */
+// Harita katmanları: çıkış, geçiş, spawn, kilit, tehlike, konteyner, sabit silah, şalter, görev hedefleri, kendi işaretlerin.
+// Aç/kapa seçimi harita başına saklanır (localStorage).
+
+const LAYER_DEFS = [
+  ['extracts', T('Çıkışlar'), true],
+  ['transits', T('Geçişler'), true],
+  ['quests', T('Aktif görev hedefleri'), true],
+  ['custom', T('Kendi işaretlerim'), true],
+  ['hazards', T('Tehlikeli bölgeler'), true],
+  ['locks', T('Kilitli kapılar (anahtar)'), false],
+  ['spawns', T('Oyuncu spawn noktaları'), false],
+  ['containers', T('Konteynerler'), false],
+  ['loose', T('Yerdeki eşyalar'), false],
+  ['stationary', T('Sabit silahlar'), false],
+  ['switches', T('Şalterler'), false],
+];
+const FACTION_COLOR = { pmc: '#6fbf73', scav: '#6aa7d6', both: '#e4e2dc', shared: '#e6c84a' }; // ortak/co-op sarı (mor = geçişler)
+
+const layerState = {
+  data: null,
+  groups: {},
+  control: null,
+  canvas: null,
+  levelItems: [], // { layer, position, kind: 'path'|'icon' }
+  markers: [],
+};
+
+function layerPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(`layers:${state.currentMap}`)) || {};
+  } catch {
+    return {};
+  }
+}
+function saveLayerPrefs(p) {
+  localStorage.setItem(`layers:${state.currentMap}`, JSON.stringify(p));
+}
+function isOn(key) {
+  const p = layerPrefs();
+  return key in p ? !!p[key] : LAYER_DEFS.find((d) => d[0] === key)[2];
+}
+
+// ---------- işaret ikonları ----------
+// Her katman türü kendi şekli + rengi + simgesiyle çizilir (hepsi elle çizilmiş SVG yolları, 24×24 kutu;
+// dış dosya/yazı tipi yok). Az sayıdaki işaretler DOM (divIcon + satır içi SVG), binlerce olabilenler
+// (spawn, konteyner, yerdeki eşya) aynı yollarla tek bir canvas'a çizilir.
+const MI_OUT = '#0b0d10'; // koyu dış çizgi: koyu haritada da her renk seçilsin
+function miStar(cx, cy, R, r) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const k = i % 2 ? r : R;
+    d += `${i ? 'L' : 'M'}${(cx + k * Math.cos(a)).toFixed(2)} ${(cy + k * Math.sin(a)).toFixed(2)}`;
+  }
+  return d + 'Z';
+}
+const MI_SHAPE = {
+  circle: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z',
+  rsquare: 'M6.5 2h11A4.5 4.5 0 0 1 22 6.5v11a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 2 17.5v-11A4.5 4.5 0 0 1 6.5 2Z',
+  tile: 'M4.5 2.5h15a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z',
+  diamond: 'M12 1.5 22.5 12 12 22.5 1.5 12Z',
+  triangle: 'M12 1.6c.6 0 1.1.3 1.4.8l9.4 16.7c.6 1.1-.2 2.5-1.4 2.5H2.6c-1.2 0-2-1.4-1.4-2.5L10.6 2.4c.3-.5.8-.8 1.4-.8Z',
+  hexagon: 'M12 1.5 21.1 6.75v10.5L12 22.5 2.9 17.25V6.75Z',
+  shield: 'M12 1.6 20.6 4.8v6.6c0 5.3-3.7 9.4-8.6 11-4.9-1.6-8.6-5.7-8.6-11V4.8Z',
+  pin: 'M12 1.2a8.2 8.2 0 0 1 8.2 8.2c0 5.8-8.2 13.4-8.2 13.4S3.8 15.2 3.8 9.4A8.2 8.2 0 0 1 12 1.2Z',
+  star: miStar(12, 12.9, 11.6, 5),
+};
+// Simgeler: { d, rule?, stroke? (çizgi kalınlığı), color? }
+const MI_GLYPH = {
+  // çıkış: kapı + dışarı ok
+  exit: [{ d: 'M5.5 4.5h8v15h-8Z M10.6 11.2h1.6v1.6h-1.6Z', rule: 'evenodd' }, { d: 'M14.2 10.3h2.6V7.6l3.9 4.4-3.9 4.4v-2.7h-2.6Z' }],
+  // geçiş: iki yönlü ok
+  swap: [{ d: 'M4.8 6.6h9.4V3.9l5 4.3-5 4.3V9.8H4.8Z' }, { d: 'M19.2 14.2H9.8v-2.7l-5 4.3 5 4.3v-2.7h9.4Z' }],
+  bang: [{ d: 'M10.5 7.6h3l-.55 7.4h-1.9Z M10.6 16.6h2.8v2.7h-2.8Z' }],
+  padlock: [{ d: 'M8.2 11.2V8.6a3.8 3.8 0 0 1 7.6 0v2.6h-2.2V8.6a1.6 1.6 0 0 0-3.2 0v2.6Z' }, { d: 'M6.6 11h10.8v8.6H6.6Z M11.2 13.4h1.6v3.8h-1.6Z', rule: 'evenodd' }],
+  bolt: [{ d: 'M13.4 2.6 5.8 13.6h5.1l-1.4 7.8 8.7-11.6h-5.3Z' }],
+  crosshair: [{ d: 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0 M12 3.6v4 M12 16.4v4 M3.6 12h4 M16.4 12h4', stroke: 2.1 }, { d: 'M10.7 12a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0Z' }],
+  person: [{ d: 'M12 4.2a3.4 3.4 0 1 1 0 6.8a3.4 3.4 0 1 1 0-6.8Z M5.3 19.8c0-4.3 3-7 6.7-7s6.7 2.7 6.7 7Z' }],
+  pinhole: [{ d: 'M9 9.4a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z' }],
+  // konteyner türleri
+  // sandık: kapaklı kutu + kilit dili
+  crate: [{ d: 'M4 9.6h16v10H4Z M6.1 11.7v5.8h11.8v-5.8Z', rule: 'evenodd' }, { d: 'M4 4.6h16v4H4Z M10.4 8.6h3.2v4.4h-3.2Z' }],
+  bullet: [{ d: 'M8.2 9.5c0-3 1.2-5.4 2.3-6.3 1.1.9 2.3 3.3 2.3 6.3Z M8.2 10.5h4.6v8.2H8.2Z M7.6 19.4h5.8v1.8H7.6Z M13.6 11.2c0-2.4.9-4.4 1.8-5.1.9.7 1.8 2.7 1.8 5.1Z M13.6 12h3.6v6.7h-3.6Z M13.9 19.4h3v1.8h-3Z' }],
+  medcross: [{ d: 'M9.6 4.4h4.8v5.2h5.2v4.8h-5.2v5.2H9.6v-5.2H4.4V9.6h5.2Z' }],
+  dial: [{ d: 'M12 4.4a7.6 7.6 0 1 1 0 15.2a7.6 7.6 0 1 1 0-15.2Z M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z', rule: 'evenodd' }, { d: 'M10.4 10.4h3.2v3.2h-3.2Z' }],
+  shirt: [{ d: 'M8.6 4.2 3.8 7.4l2.1 3.7 2.1-1.2v9.9h8V9.9l2.1 1.2 2.1-3.7-4.8-3.2c-.6 1.5-2 2.3-3.4 2.3s-2.8-.8-3.4-2.3Z' }],
+  wrench: [{ d: 'M15 3.2a5.2 5.2 0 0 0-4.8 7.2l-6.4 6.4a1.9 1.9 0 0 0 2.7 2.7l6.4-6.4a5.2 5.2 0 0 0 7.2-4.8l-3 3-2.7-.7-.7-2.7 3-3a5 5 0 0 0-1.7-.7Z' }],
+  // zula: "X" işareti (gömülü/saklı)
+  xmark: [{ d: 'M6 5.5 18.5 18 M18 5.5 5.5 18', stroke: 3.4 }],
+};
+
+function miGlyphSvg(name, ink) {
+  return (MI_GLYPH[name] || [])
+    .map((p) =>
+      p.stroke
+        ? `<path d="${p.d}" fill="none" stroke="${p.color || ink}" stroke-width="${p.stroke}" stroke-linecap="round"/>`
+        : `<path d="${p.d}" fill="${p.color || ink}"${p.rule ? ` fill-rule="${p.rule}"` : ''}/>`
+    )
+    .join('');
+}
+function miShapeSvg(s) {
+  return `<path d="${MI_SHAPE[s.shape]}" fill="${s.fill}" fill-opacity="${s.fillOpacity ?? 1}" stroke="${s.stroke || MI_OUT}" stroke-width="${s.sw || 1.6}" stroke-linejoin="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`;
+}
+// spec: { shape, fill, ink, glyph, stroke?, sw?, dash?, fillOpacity?, corner?: { fill, ink, glyph } }
+function miSvg(spec, size) {
+  let body = miShapeSvg(spec) + miGlyphSvg(spec.glyph, spec.ink);
+  if (spec.corner) {
+    const c = spec.corner;
+    body += `<g transform="translate(13.2 -2.2) scale(.5)">${miShapeSvg({ shape: 'circle', fill: c.fill, sw: 3 })}${miGlyphSvg(c.glyph, c.ink || MI_OUT)}</g>`;
+  }
+  return `<svg class="mi" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${body}</svg>`;
+}
+// DOM işareti (az sayıdakiler için)
+function miIcon(spec, size, cls = '') {
+  const pin = spec.shape === 'pin';
+  return L.divIcon({ className: `lm lmi ${cls}`, html: miSvg(spec, size), iconSize: [size, size], iconAnchor: [size / 2, pin ? size * 0.95 : size / 2] });
+}
+
+// Canvas çizimi (yoğun katmanlar): aynı yollar Path2D ile
+const miPathCache = new Map();
+function miPath(d) {
+  let p = miPathCache.get(d);
+  if (!p) miPathCache.set(d, (p = new Path2D(d)));
+  return p;
+}
+function miDrawShape(ctx, s, alpha) {
+  const p = miPath(MI_SHAPE[s.shape]);
+  ctx.globalAlpha = alpha * (s.fillOpacity ?? 1);
+  ctx.fillStyle = s.fill;
+  ctx.fill(p);
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = s.sw || 1.6;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = s.stroke || MI_OUT;
+  ctx.setLineDash(s.dash ? s.dash.split(/[ ,]+/).map(Number) : []);
+  ctx.stroke(p);
+  ctx.setLineDash([]);
+}
+function miDrawGlyph(ctx, name, ink) {
+  for (const g of MI_GLYPH[name] || []) {
+    const p = miPath(g.d);
+    if (g.stroke) {
+      ctx.lineWidth = g.stroke;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = g.color || ink;
+      ctx.stroke(p);
+    } else {
+      ctx.fillStyle = g.color || ink;
+      ctx.fill(p, g.rule || 'nonzero');
+    }
+  }
+}
+function miDraw(ctx, spec, x, y, size, alpha) {
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 24, size / 24);
+  miDrawShape(ctx, spec, alpha);
+  miDrawGlyph(ctx, spec.glyph, spec.ink);
+  ctx.restore();
+}
+// CircleMarker'ın tıklama/tooltip/setStyle davranışı aynen kalır; sadece çizimi ikonla değişir
+const MiCanvasMarker = L.CircleMarker.extend({
+  _updatePath() {
+    const r = this._renderer;
+    if (!r._ctx) return L.CircleMarker.prototype._updatePath.call(this); // SVG yedeği: düz daire
+    if (!r._drawing || this._empty()) return;
+    miDraw(r._ctx, this.options.mi, this._point.x, this._point.y, this.options.miSize, this.options.opacity ?? 1);
+  },
+});
+function miPoint(latlng, spec, size) {
+  return new MiCanvasMarker(latlng, {
+    renderer: layerState.canvas || undefined,
+    radius: size / 2,
+    weight: 1,
+    opacity: 1,
+    fillOpacity: 1,
+    color: spec.fill,
+    fillColor: spec.fill,
+    mi: spec,
+    miSize: size,
+  });
+}
+
+// Tür → görünüm
+const INK = '#14171b';
+const MI = {
+  extract: (color, cond) => ({ shape: 'rsquare', fill: color, ink: INK, glyph: 'exit', corner: cond ? { fill: '#f0913a', glyph: 'bang' } : null }),
+  transit: { shape: 'circle', fill: '#a97ee6', ink: INK, glyph: 'swap' },
+  hazard: { shape: 'triangle', fill: '#e8503a', ink: '#fff', glyph: 'bang' },
+  lock: (power) => ({ shape: 'shield', fill: '#e2a93b', ink: INK, glyph: 'padlock', corner: power ? { fill: '#3fd0e0', glyph: 'bolt' } : null }),
+  spawn: (color) => ({ shape: 'circle', fill: '#15181c', stroke: color, sw: 2.4, ink: color, glyph: 'person' }),
+  stationary: { shape: 'hexagon', fill: '#1a1c20', stroke: '#ff5a4a', sw: 2.2, ink: '#ff5a4a', glyph: 'crosshair' },
+  switch: { shape: 'circle', fill: '#3fd0e0', ink: INK, glyph: 'bolt' },
+  quest: { shape: 'star', fill: '#f5cf4a', ink: INK, glyph: null, sw: 1.5 },
+  questPossible: { shape: 'star', fill: '#f5cf4a', fillOpacity: 0.3, stroke: '#f5cf4a', sw: 1.8, dash: '2.6 1.8', ink: INK, glyph: null },
+  custom: { shape: 'pin', fill: '#f0609e', ink: INK, glyph: 'pinhole' },
+  loose: (color) => ({ shape: 'diamond', fill: color, ink: INK, glyph: null, sw: 2.2 }),
+};
+// Konteyner: koyu kare + türüne göre renkli simge (ad/normalizedName anahtar kelimeleriyle)
+const CONTAINER_KINDS = [
+  ['weapon', /weapon|ammo|grenade/, 'bullet', '#cfd86a', T('Silah / mühimmat')],
+  ['medical', /med/, 'medcross', '#ff5c5c', T('Tıbbi')],
+  ['money', /safe|cash|register/, 'dial', '#f5cf4a', T('Kasa / yazar kasa')],
+  ['body', /body|jacket|dead-scav/, 'shirt', '#b8c4cc', T('Ceset / ceket')],
+  ['tech', /tool|technical|pc-block/, 'wrench', '#6fb6ff', T('Alet / teknik')],
+  ['cache', /cache|stash|barrel/, 'xmark', '#d79a5e', T('Zula')],
+  ['crate', /.*/, 'crate', '#d9b45a', T('Diğer (sandık, çanta, çekmece…)')],
+];
+const containerKindCache = new Map();
+function containerKind(type) {
+  let k = containerKindCache.get(type);
+  if (!k) containerKindCache.set(type, (k = CONTAINER_KINDS.find((c) => c[1].test(String(type || '').toLowerCase()))));
+  return k;
+}
+function containerSpec(kind) {
+  return { shape: 'tile', fill: '#1b1e23', stroke: kind[3], sw: 1.8, ink: kind[3], glyph: kind[2] };
+}
+const HAZARD_LABEL = { minefield: T('Mayın tarlası'), sniper: T('Keskin nişancı bölgesi'), hazard: T('Tehlike') };
+// Katman panelindeki örnek ikonlar
+const LAYER_LEGEND = {
+  extracts: () => MI.extract(FACTION_COLOR.pmc),
+  transits: () => MI.transit,
+  quests: () => MI.quest,
+  custom: () => MI.custom,
+  hazards: () => MI.hazard,
+  locks: () => MI.lock(false),
+  spawns: () => MI.spawn(FACTION_COLOR.pmc),
+  containers: () => containerSpec(CONTAINER_KINDS[CONTAINER_KINDS.length - 1]),
+  loose: () => MI.loose('#7fd67f'),
+  stationary: () => MI.stationary,
+  switches: () => MI.switch,
+};
+function track(layer, position, kind) {
+  if (position) layerState.levelItems.push({ layer, position, kind });
+  return layer;
+}
+function polygon(outline, style) {
+  return L.polygon(outline.map(pos), { ...style, interactive: false });
+}
+
+// Harita her değiştiğinde çağrılır (setMap sonrası)
+async function loadLayers() {
+  const mapAtStart = state.currentMap;
+  layerState.control?.remove();
+  layerState.groups = {};
+  layerState.levelItems = [];
+  // yoğun ikon katmanları (harita başına yeni). Kendi panesinde: leaflet.css canvas'ı SVG harita çiziminin altına koyuyor
+  if (!map.getPane('miPane')) map.createPane('miPane').style.zIndex = 450; // çizimlerin üstü, DOM ikonların (600) altı
+  layerState.canvas = L.canvas({ padding: 0.3, tolerance: 2, pane: 'miPane' });
+  for (const [key] of LAYER_DEFS) layerState.groups[key] = L.layerGroup();
+  buildLayerControl();
+  if (IS_MAIN) map.on('contextmenu', onMapRightClick);
+
+  let data = null;
+  try {
+    data = await tq.getMapLayers(mapAtStart);
+  } catch (e) {
+    toast(T('Harita katmanları yüklenemedi: {err}', { err: e.message }), 6000);
+  }
+  if (state.currentMap !== mapAtStart) return; // bu sırada harita değişti
+  layerState.data = data;
+  if (data) drawStaticLayers(data);
+  await loadCustomMarkers();
+  renderQuestMarkers();
+  for (const [key] of LAYER_DEFS) if (isOn(key)) layerState.groups[key].addTo(map);
+  refreshLevels();
+  buildLayerControl(); // sayılarla yeniden
+  if (IS_MAIN && state.lastPos) renderPlayer(); // en yakın çıkışlar artık hesaplanabilir
+}
+
+// Çıkış gereksinimi rozetleri (ödeme, eşya, co-op, özel); ayrıntı title'da
+const REQ_ICON = { pay: '₽', item: '🔑', coop: '🤝', known: '⚠' };
+function extractReqBadges(e) {
+  return (e.req || []).map((r) => `<span class="xreq" title="${esc(r.text)}">${REQ_ICON[r.kind] || '!'} ${esc(r.kind === 'pay' || r.kind === 'item' ? r.text.replace(/^[^:]+:\s*/, '') : '')}</span>`).join('');
+}
+
+function hazardTip(h) {
+  const kind = HAZARD_LABEL[h.type] || h.type || '';
+  return h.name && h.name !== kind ? `${esc(h.name)} <span class="tt-muted">(${esc(kind)})</span>` : esc(h.name || kind);
+}
+
+function drawStaticLayers(d) {
+  const g = layerState.groups;
+  // Aynı ad + aynı yerdeki PMC/Scav çıkışlarını tek işarette birleştir
+  const merged = [];
+  for (const e of d.extracts) {
+    const same = merged.find((m) => m.name === e.name && Math.hypot(m.position.x - e.position.x, m.position.z - e.position.z) < 25);
+    if (same) {
+      if (same.faction !== e.faction) same.faction = 'both';
+    } else merged.push({ ...e });
+  }
+  for (const e of merged) {
+    const c = FACTION_COLOR[e.faction] || FACTION_COLOR.shared;
+    if (e.outline) g.extracts.addLayer(track(polygon(e.outline, { color: c, weight: 1, fillOpacity: 0.15 }), e.position, 'path'));
+    g.extracts.addLayer(
+      track(
+        L.marker(pos(e.position), { icon: miIcon(MI.extract(c, (e.req || []).length > 0), 22, 'extract') }).bindTooltip(
+          `${esc(e.name)} <span class="tt-muted">(${e.faction === 'pmc' ? 'PMC' : e.faction === 'scav' ? 'Scav' : e.faction === 'both' ? 'PMC + Scav' : T('Ortak')})</span>${extractReqBadges(e)}`,
+          { permanent: true, direction: 'right', className: 'tt-extract', offset: [12, 0] }
+        ),
+        e.position,
+        'icon'
+      )
+    );
+  }
+  for (const t of d.transits) {
+    if (t.outline) g.transits.addLayer(track(polygon(t.outline, { color: MI.transit.fill, weight: 1, fillOpacity: 0.15 }), t.position, 'path'));
+    g.transits.addLayer(
+      track(
+        L.marker(pos(t.position), { icon: miIcon(MI.transit, 22, 'transit') }).bindTooltip(esc(t.name), { permanent: true, direction: 'right', className: 'tt-transit', offset: [12, 0] }),
+        t.position,
+        'icon'
+      )
+    );
+  }
+  for (const h of d.hazards) {
+    if (h.outline) g.hazards.addLayer(track(polygon(h.outline, { color: MI.hazard.fill, weight: 1, dashArray: '4 3', fillOpacity: 0.12 }), h.position, 'path'));
+    g.hazards.addLayer(track(L.marker(pos(h.position), { icon: miIcon(MI.hazard, 20, 'hazard') }).bindTooltip(hazardTip(h)), h.position, 'icon'));
+  }
+  for (const l of d.locks) {
+    g.locks.addLayer(
+      track(
+        L.marker(pos(l.position), { icon: miIcon(MI.lock(l.needsPower), 19, 'lock') }).bindTooltip(`${esc(l.name)}${l.needsPower ? ' · ' + T('elektrik gerekli') : ''}`),
+        l.position,
+        'icon'
+      )
+    );
+  }
+  for (const s of d.spawns) {
+    const c = s.sides.includes('pmc') || s.sides.includes('all') ? FACTION_COLOR.pmc : FACTION_COLOR.scav;
+    g.spawns.addLayer(
+      track(
+        miPoint(pos(s.position), MI.spawn(c), 14).bindTooltip(T('Spawn: {sides}', { sides: s.sides.join(', ') })),
+        s.position,
+        'path'
+      )
+    );
+  }
+  drawContainersOnly();
+  drawLooseOnly();
+  for (const s of d.stationary) {
+    g.stationary.addLayer(track(L.marker(pos(s.position), { icon: miIcon(MI.stationary, 20, 'stationary') }).bindTooltip(esc(s.name)), s.position, 'icon'));
+  }
+  for (const s of d.switches) {
+    g.switches.addLayer(track(L.marker(pos(s.position), { icon: miIcon(MI.switch, 19, 'switch') }).bindTooltip(esc(s.name)), s.position, 'icon'));
+  }
+}
+
+// ---------- yerdeki eşyalar (filtreli; hepsi binlerce nokta olabilir) ----------
+const LOOSE_FILTERS = [
+  ['needed', T('Bana gerekenler')],
+  ['keys', T('Anahtarlar')],
+  ['valuable', T('Değerli (≥ {n} ₽)', { n: fmtNum(50000) })],
+  ['all', T('Tümü (ilk {n})', { n: 1500 })],
+];
+function looseMatch(id, f) {
+  const it = typeof itemOf === 'function' ? itemOf(id) : null;
+  if (!it) return false;
+  if (f === 'all') return true;
+  if (f === 'keys') return (it.types || []).includes('keys');
+  if (f === 'valuable') return (it.flea || it.sell?.price || 0) >= 50000;
+  const n = typeof needsOf === 'function' ? needsOf(id) : null;
+  return !!n && n.total > (typeof haveOf === 'function' ? haveOf(id) : 0);
+}
+function drawLooseOnly() {
+  const g = layerState.groups.loose;
+  const d = layerState.data;
+  if (!g || !d?.loose) return;
+  layerState.levelItems = layerState.levelItems.filter((i) => !g.hasLayer(i.layer));
+  g.clearLayers();
+  if (typeof idb === 'undefined' || !idb.data) {
+    // eşya verisi gelince yeniden çiz
+    if (typeof loadItemDb === 'function') loadItemDb(false).then(() => {
+        if (layerState.data !== d || !idb.data) return;
+        drawLooseOnly();
+        buildLayerControl();
+        refreshLevels();
+      });
+    return;
+  }
+  const f = layerPrefs().looseFilter || 'needed';
+  let n = 0;
+  const looseSpecs = {};
+  for (const l of d.loose) {
+    if (n >= 1500) break;
+    const hit = l.items.filter((id) => looseMatch(id, f));
+    if (!hit.length) continue;
+    n++;
+    const names = hit.slice(0, 8).map((id) => esc(itemOf(id).name)).join('<br>') + (hit.length > 8 ? `<br>${T('+{n} daha', { n: hit.length - 8 })}` : '');
+    const col = f === 'keys' ? '#e8be5a' : f === 'needed' ? '#7fd67f' : '#d9a0ff';
+    const spec = looseSpecs[col] || (looseSpecs[col] = MI.loose(col));
+    g.addLayer(track(miPoint(pos(l.position), spec, 11).bindTooltip(names), l.position, 'path'));
+  }
+  layerState.looseCount = n;
+}
+
+// ---------- aktif görev hedefleri ----------
+function renderQuestMarkers() {
+  const g = layerState.groups.quests;
+  if (!g || !map) return;
+  g.clearLayers();
+  layerState.levelItems = layerState.levelItems.filter((i) => !i.quest);
+  let n = 0;
+  for (const t of state.tasks) {
+    if (state.progress.quests[t.id]?.status !== 'started') continue;
+    for (const o of t.objectives || []) {
+      if (state.progress.objectives[o.id]) continue;
+      for (const pl of o.places || []) {
+        if (pl.map !== state.currentMap) continue;
+        n++;
+        const tip = `<b>${esc(t.name)}</b><br>${esc(o.description)}${pl.possible ? `<br><i>${T('olası yer')}</i>` : ''}`;
+        if (pl.outline && pl.outline.length > 2) {
+          const poly = polygon(pl.outline, { color: '#f2d06b', weight: 2, fillOpacity: 0.18 });
+          g.addLayer(poly);
+          layerState.levelItems.push({ layer: poly, position: pl.position, kind: 'path', quest: true });
+        }
+        const mk = L.marker(pos(pl.position), { icon: miIcon(pl.possible ? MI.questPossible : MI.quest, pl.possible ? 20 : 24, pl.possible ? 'quest possible' : 'quest') }).bindTooltip(tip);
+        g.addLayer(mk);
+        layerState.levelItems.push({ layer: mk, position: pl.position, kind: 'icon', quest: true });
+      }
+    }
+  }
+  layerState.questCount = n;
+  const cnt = layerState.control?.getContainer().querySelector('input[data-layer="quests"]')?.parentElement.querySelector('.n');
+  if (cnt) cnt.textContent = n;
+  refreshLevels();
+}
+
+// ---------- kendi işaretlerin ----------
+async function loadCustomMarkers() {
+  layerState.markers = await tq.getMarkers(state.currentMap);
+  drawCustomMarkers();
+}
+function drawCustomMarkers() {
+  const g = layerState.groups.custom;
+  g.clearLayers();
+  for (const m of layerState.markers) {
+    const mk = L.marker(pos(m.position), { icon: miIcon(MI.custom, 24, 'custom') })
+      .bindTooltip(esc(m.name || T('İşaret')), { permanent: true, direction: 'top', className: 'tt-custom', offset: [0, -22] })
+      .on('click', () => editCustomMarker(m));
+    g.addLayer(mk);
+  }
+}
+async function onMapRightClick(e) {
+  // pos() = [z, x] olduğundan latlng doğrudan oyun koordinatıdır (dönüşü CRS yapar)
+  const position = { x: e.latlng.lng, y: state.lastPos?.position.y ?? 0, z: e.latlng.lat };
+  const name = await askName(T('Yeni işaret'), '');
+  if (name === null) return;
+  layerState.markers.push({ id: Date.now().toString(36), name, position });
+  layerState.markers = await tq.setMarkers(state.currentMap, layerState.markers);
+  drawCustomMarkers();
+}
+async function editCustomMarker(m) {
+  const choice = await modal(T('İşaret: {name}', { name: esc(m.name || '') }), `<div class="field"><label>${T('Ad')}</label><input type="text" id="mkName" value="${esc(m.name)}"/></div>`, [
+    { id: 'delete', label: T('Sil') },
+    { id: 'cancel', label: T('Vazgeç') },
+    { id: 'save', label: T('Kaydet'), primary: true },
+  ]);
+  if (choice === 'delete') layerState.markers = layerState.markers.filter((x) => x.id !== m.id);
+  else if (choice === 'save') m.name = $('mkName').value.trim();
+  else return;
+  layerState.markers = await tq.setMarkers(state.currentMap, layerState.markers);
+  drawCustomMarkers();
+}
+async function askName(title, value) {
+  const p = modal(title, `<div class="field"><label>${T('Ad (boş bırakabilirsin)')}</label><input type="text" id="mkName" value="${esc(value)}"/></div>`, [
+    { id: 'cancel', label: T('Vazgeç') },
+    { id: 'save', label: T('Ekle'), primary: true },
+  ]);
+  setTimeout(() => $('mkName')?.focus(), 30);
+  $('mkName').onkeydown = (e) => e.key === 'Enter' && document.querySelector('#modalButtons .primary').click();
+  const c = await p;
+  return c === 'save' ? $('mkName').value.trim().slice(0, 80) : null;
+}
+
+// ---------- kat uyumu: seçili katta olmayan işaretleri soluklaştır ----------
+function refreshLevels() {
+  if (!mapData || !map) return;
+  const hasFloors = (mapData.layers || []).length > 0;
+  const sel = $('floorSelect').value || '';
+  for (const it of layerState.levelItems) {
+    const on = !hasFloors || floorFor(it.position) === sel;
+    if (it.kind === 'path') {
+      if (it.fill === undefined) it.fill = it.layer.options.fillOpacity ?? 0.2;
+      it.layer.setStyle({ opacity: on ? 1 : 0.25, fillOpacity: on ? it.fill : 0.04 });
+    } else {
+      it.layer.setOpacity(on ? 1 : 0.3);
+    }
+  }
+}
+
+// ---------- aç/kapa paneli ----------
+function buildLayerControl() {
+  layerState.control?.remove();
+  if (!IS_MAIN) return; // overlay'lerde panel yok; seçimler ana pencereyle aynı (localStorage ortak)
+  const d = layerState.data;
+  const count = (key) => {
+    if (key === 'quests') return layerState.questCount ?? 0;
+    if (key === 'custom') return layerState.markers.length;
+    if (key === 'loose') return layerState.looseCount ?? 0;
+    return d?.[key]?.length ?? 0;
+  };
+  const Ctl = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      const div = L.DomUtil.create('div', 'layer-panel');
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      const types = d ? [...new Map(d.containers.map((c) => [c.type, c.name])).entries()].sort((a, b) => a[1].localeCompare(b[1], LOCALE)) : [];
+      const curType = layerPrefs().containerType || '';
+      div.innerHTML =
+        `<details ${localStorage.getItem('layerPanelOpen') === '0' ? '' : 'open'}><summary>${T('Katmanlar')}</summary>` +
+        LAYER_DEFS.map(
+          ([k, label]) =>
+            `<label><input type="checkbox" data-layer="${k}" ${isOn(k) ? 'checked' : ''}/> ${miSvg(LAYER_LEGEND[k](), 16)} ${label} <span class="n">${count(k)}</span></label>` +
+            (k === 'containers' && d?.containers?.length
+              ? `<div class="mi-kinds">${CONTAINER_KINDS.map((c) => `<span title="${esc(c[4])}">${miSvg(containerSpec(c), 15)}</span>`).join('')}</div>`
+              : '')
+        ).join('') +
+        (types.length
+          ? `<select id="containerType"><option value="">${T('Tüm konteynerler')}</option>${types.map(([t, n]) => `<option value="${esc(t)}" ${t === curType ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+          : '') +
+        (d?.loose?.length
+          ? `<select id="looseFilter">${LOOSE_FILTERS.map(([k, n]) => `<option value="${k}" ${(layerPrefs().looseFilter || 'needed') === k ? 'selected' : ''}>${T('Yerdeki: {f}', { f: n })}</option>`).join('')}</select>`
+          : '') +
+        `<div class="hint">${T('Sağ tık: kendi işaretini ekle')}</div></details>`;
+      div.querySelector('details').ontoggle = (e) => localStorage.setItem('layerPanelOpen', e.target.open ? '1' : '0');
+      div.onchange = (e) => {
+        const k = e.target.dataset.layer;
+        const prefs = layerPrefs();
+        if (k) {
+          prefs[k] = e.target.checked;
+          saveLayerPrefs(prefs);
+          e.target.checked ? layerState.groups[k].addTo(map) : layerState.groups[k].remove();
+          refreshLevels();
+        } else if (e.target.id === 'looseFilter') {
+          prefs.looseFilter = e.target.value;
+          prefs.loose = true;
+          saveLayerPrefs(prefs);
+          drawLooseOnly();
+          layerState.groups.loose.addTo(map);
+          buildLayerControl();
+          refreshLevels();
+        } else if (e.target.id === 'containerType') {
+          prefs.containerType = e.target.value;
+          if (e.target.value) prefs.containers = true;
+          saveLayerPrefs(prefs);
+          layerState.levelItems = layerState.levelItems.filter((i) => !layerState.groups.containers.hasLayer(i.layer));
+          layerState.groups.containers.clearLayers();
+          drawContainersOnly();
+          if (prefs.containers) layerState.groups.containers.addTo(map);
+          buildLayerControl();
+          refreshLevels();
+        }
+      };
+      return div;
+    },
+  });
+  layerState.control = new Ctl().addTo(map);
+}
+function drawContainersOnly() {
+  const d = layerState.data;
+  if (!d) return;
+  const typeFilter = layerPrefs().containerType || '';
+  for (const c of d.containers) {
+    if (typeFilter && c.type !== typeFilter) continue;
+    layerState.groups.containers.addLayer(
+      track(miPoint(pos(c.position), containerSpec(containerKind(c.type)), 15).bindTooltip(esc(c.name)), c.position, 'path')
+    );
+  }
+}

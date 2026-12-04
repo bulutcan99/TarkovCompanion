@@ -1,0 +1,28 @@
+# Dependencies / build output
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Local notes / generated reports
+research_notes/
+reports/
+
+# Logs / temp
+*.log
+*.tmp
+
+# Secrets (signing keys must never be committed)
+.env*
+*.key
+*.pem
+*.pfx
+*.p12
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
