@@ -456,12 +456,17 @@ function renderQuests() {
   const thisMap = $('thisMapOnly').checked;
   const counts = { started: 0, available: 0, completed: 0, all: state.tasks.length };
   const rows = [];
+  let hiddenN = 0;
   for (const t of state.tasks) {
     const st = questStatus(t);
     if (st in counts) counts[st]++;
     if (state.tab !== 'all' && st !== state.tab) continue;
     if (thisMap && !onCurrentMap(t)) continue;
     if (q && !lc(`${t.name} ${t.trader?.name}`).includes(q)) continue;
+    if (questHidden.has(t.id) && !state.showHidden && !q) {
+      hiddenN++;
+      continue;
+    }
     rows.push([t, st]);
   }
   for (const b of document.querySelectorAll('#questTabs button')) {
@@ -469,14 +474,32 @@ function renderQuests() {
     b.innerHTML = `${b.textContent.replace(/\s*\d+$/, '')}<span class="n">${n}</span>`;
   }
   rows.sort((a, b) => (a[0].trader?.name || '').localeCompare(b[0].trader?.name || '', LOCALE) || (a[0].minPlayerLevel || 0) - (b[0].minPlayerLevel || 0));
-  list.innerHTML = questListHtml(rows, q || thisMap) || emptyQuestHtml(q, thisMap);
+  const hiddenLine = hiddenN || state.showHidden ? `<li class="qhidden"><button data-showhidden="1">${state.showHidden ? T('Gizli görevleri sakla') : T('{n} gizli görev · göster', { n: hiddenN })}</button></li>` : '';
+  list.innerHTML = (questListHtml(rows, q || thisMap) || emptyQuestHtml(q, thisMap)) + hiddenLine;
   renderQuestMarkers();
   renderGpsTarget();
   if (typeof renderPlanner === 'function') renderPlanner();
   if (typeof onQuestsChanged === 'function') onQuestsChanged(); // pages.js: quest tree / traders
 }
 
-// Group quests by trader; recommended ones go on top in the "Available" tab
+// Favourite and hidden quests (this computer only), and how the list is grouped
+const questFav = new Set(JSON.parse(localStorage.getItem('questFav') || '[]'));
+const questHidden = new Set(JSON.parse(localStorage.getItem('questHidden') || '[]'));
+const saveQuestMarks = () => {
+  localStorage.setItem('questFav', JSON.stringify([...questFav]));
+  localStorage.setItem('questHidden', JSON.stringify([...questHidden]));
+};
+state.groupBy = localStorage.getItem('questGroup') || 'trader';
+state.showHidden = false;
+// Maps where a quest still has work to do (unfinished objectives), else all its maps
+function questWorkMaps(t) {
+  const s = new Set();
+  for (const o of t.objectives || []) if (!o.optional && !state.progress.objectives[o.id]) for (const m of o.maps || []) s.add(m.name);
+  if (!s.size && t.map?.name) s.add(t.map.name);
+  return [...s];
+}
+
+// Group quests by trader (or map); recommended ones go on top in the "Available" tab
 const collapsedTraders = new Set(JSON.parse(localStorage.getItem('collapsedTraders') || '[]'));
 function traderImg(name) {
   const tr = typeof page !== 'undefined' && page.traders?.list?.find((x) => x.name === name || x.normalizedName === String(name || '').toLowerCase());
@@ -491,16 +514,23 @@ function questListHtml(rows, filtered) {
       html += `<li class="qgroup sug-head"><span class="star">★</span><b>${T('Önerilen')}</b><span class="muted small">${T('çok görev açan, Kappa, aynı harita')}</span></li>` +
         sug.map((s) => questHtml(s.t, 'available', s.reasons.join(' · '))).join('');
   }
+  const favs = rows.filter(([t]) => questFav.has(t.id));
+  if (favs.length) html += `<li class="qgroup fav-head"><span class="star">★</span><b>${T('Favoriler')}</b><span class="n">${favs.length}</span></li>` + favs.map(([t, st]) => questHtml(t, st)).join('');
   const groups = new Map();
+  const byMap = state.groupBy === 'map';
   for (const [t, st] of rows) {
-    const k = t.trader?.name || '?';
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push([t, st]);
+    const keys = byMap ? (questWorkMaps(t).length ? questWorkMaps(t) : [T('Haritasız')]) : [t.trader?.name || '?'];
+    for (const k of keys) {
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push([t, st]);
+    }
   }
+  const ordered = byMap ? [...groups].sort((x, y) => y[1].length - x[1].length) : [...groups];
   let shown = 0;
-  for (const [name, list] of groups) {
+  for (const [name, list] of ordered) {
     const closed = collapsedTraders.has(name) && !filtered;
-    html += `<li class="qgroup ${closed ? 'closed' : ''}" data-tgroup="${esc(name)}">${traderImg(name)}<b>${esc(name)}</b><span class="n">${list.length}</span><span class="chev">▾</span></li>`;
+    const icon = byMap ? `<span class="tav ph">◎</span>` : traderImg(name);
+    html += `<li class="qgroup ${closed ? 'closed' : ''}" data-tgroup="${esc(name)}">${icon}<b>${esc(name)}</b><span class="n">${list.length}</span><span class="chev">▾</span></li>`;
     if (closed) continue;
     for (const [t, st] of list) {
       if (shown++ > 400) break;
@@ -564,18 +594,54 @@ function questHtml(t, st, why) {
         ${st !== 'completed' ? `<button data-set="completed" data-id="${t.id}">${T('Tamamlandı')}</button>` : ''}
         ${rec ? `<button data-set="" data-id="${t.id}">${T('Sıfırla')}</button>` : ''}
         ${t.wikiLink ? `<button data-wiki="${esc(t.wikiLink)}">Wiki</button>` : ''}
+        <button data-hide="${t.id}">${questHidden.has(t.id) ? T('Göster') : T('Gizle')}</button>
       </div>`
     : '';
   const note = isManualOnlyTrader(t)
     ? `<div class="warnnote">${T('Bu tüccarın görevleri raid içinde loglara her zaman yazılmıyor; gerekirse elle işaretle.')}</div>`
     : '';
+  const opens = typeof graph !== 'undefined' && typeof buildGraph === 'function' ? (buildGraph(), graph.unlocks.get(t.id) || 0) : 0;
+  const fav = questFav.has(t.id);
+  const helps = open ? helpsUnlockHtml(t) : '';
   const badge = rec?.source === 'log' ? `<span class="badge log" title="${esc(T('Loglardan otomatik'))}">${STATUS_TR[st]} · log</span>` : `<span class="badge">${STATUS_TR[st]}</span>`;
   return `<li class="quest s-${st}" data-id="${t.id}">
     <div class="top" data-toggle="${t.id}">
-      <div><div class="name">${esc(t.name)}${newTag(t)}</div>
-      <div class="meta">${why ? '' : T('Sv {n}', { n: t.minPlayerLevel ?? '-' })}${why ? esc(t.trader?.name) + ' · ' + T('Sv {n}', { n: t.minPlayerLevel ?? '-' }) : ''}${t.map ? ` · <span class="mapchip${t.map.normalizedName === state.currentMap ? ' here' : ''}">${esc(t.map.name)}</span>` : ''}${t.kappaRequired ? ' · <span class="kappa">Kappa</span>' : ''}${st === 'started' && objList.length ? ` · <span class="ocount" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))}">${pctTxt}</span>` : ''}</div>${why ? `<div class="why">★ ${esc(why)}</div>` : ''}</div>
+      <div><div class="name"><button class="qstar${fav ? ' on' : ''}" data-fav="${t.id}" title="${esc(fav ? T('Favorilerden çıkar') : T('Favorilere ekle'))}">${fav ? '★' : '☆'}</button>${esc(t.name)}${newTag(t)}</div>
+      <div class="meta">${metaHtml(t, st, why, objList, doneN, pctTxt, opens)}</div>${why ? `<div class="why">★ ${esc(why)}</div>` : ''}</div>
       ${badge}
-    </div>${st === 'started' && req.length ? `<div class="qbar" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))} · ${pctTxt}"><i style="width:${pct}%"></i></div>` : ''}${open ? note : ''}${objs}</li>`;
+    </div>${st === 'started' && req.length ? `<div class="qbar" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))} · ${pctTxt}"><i style="width:${pct}%"></i></div>` : ''}${open ? note : ''}${objs}${helps}</li>`;
+}
+
+// The small grey line under a quest's name: trader (in mixed lists), level, map, Kappa, how many quests it opens, progress
+function metaHtml(t, st, why, objList, doneN, pctTxt, opens) {
+  const parts = [];
+  if (why || state.groupBy === 'map') parts.push(esc(t.trader?.name || ''));
+  if (t.minPlayerLevel) parts.push(T('Sv {n}', { n: t.minPlayerLevel }));
+  if (t.map) parts.push(`<span class="mapchip${t.map.normalizedName === state.currentMap ? ' here' : ''}">${esc(t.map.name)}</span>`);
+  if (t.kappaRequired) parts.push('<span class="kappa">Kappa</span>');
+  if (opens && st !== 'completed') parts.push(`<span class="opens" title="${esc(T('Bitince açılan görevler (dolaylı dahil)'))}">${T('{n} açar', { n: opens })}</span>`);
+  if (st === 'started' && objList.length) parts.push(`<span class="ocount" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))}">${pctTxt}</span>`);
+  return parts.filter(Boolean).join(' · ');
+}
+
+// "Helps unlock": quests that need this one, and whether anything else still blocks them
+function helpsUnlockHtml(t) {
+  if (typeof graph === 'undefined') return '';
+  const kids = (graph.children.get(t.id) || []).map((id) => state.taskById.get(id)).filter(Boolean);
+  if (!kids.length) return '';
+  const lvl = state.progress.level;
+  const rows = kids.map((k) => {
+    const st = questStatus(k);
+    const others = (k.taskRequirements || []).filter((r) => r.task?.id !== t.id && state.taskById.has(r.task?.id) && !reqMet(r));
+    const lvlBlock = lvl && (k.minPlayerLevel || 0) > lvl;
+    const state_ = st === 'completed' || st === 'started' ? st : others.length || lvlBlock ? 'blocked' : 'ready';
+    const why = state_ === 'blocked'
+      ? [...others.slice(0, 2).map((r) => state.taskById.get(r.task.id)?.name), lvlBlock ? T('Sv {n}', { n: k.minPlayerLevel }) : null, others.length > 2 ? `+${others.length - 2}` : null].filter(Boolean).join(', ')
+      : '';
+    const pill = state_ === 'ready' ? `<span class="pill ok">${T('hazır')}</span>` : state_ === 'blocked' ? `<span class="pill bad">${T('bekliyor')}</span>` : `<span class="pill">${STATUS_TR[st]}</span>`;
+    return `<li data-reveal-q="${k.id}">${pill}<span class="nm">${esc(k.name)}</span>${why ? `<span class="muted small">${esc(why)}</span>` : ''}</li>`;
+  });
+  return `<div class="helps"><div class="label">${T('Açtığı görevler')}</div><ul>${rows.join('')}</ul></div>`;
 }
 
 // ---------- newly unlocked quests ----------
@@ -1009,6 +1075,7 @@ function handleRaidMap(ev) {
   if (!state.ready) return; // init() applies the last raid itself when it finishes
   if (!IS_MAIN) return; // overlays take the map from the main window (map-select)
   applyRaidMap(ev);
+  if (typeof showPage === 'function' && page.current !== 'map') showPage('map'); // a new raid: bring the map forward
 }
 function applyRaidMap(ev) {
   const name = mapFromRaid(ev);
@@ -1038,6 +1105,12 @@ function wire() {
     for (const x of document.querySelectorAll('#questTabs button')) x.classList.toggle('active', x === b);
     renderQuests();
   };
+  $('questGroup').value = state.groupBy;
+  $('questGroup').onchange = (e) => {
+    state.groupBy = e.target.value;
+    localStorage.setItem('questGroup', state.groupBy);
+    renderQuests();
+  };
   $('questList').onclick = async (e) => {
     const el = e.target;
     const grp = el.closest('[data-tgroup]');
@@ -1048,6 +1121,23 @@ function wire() {
       return renderQuests();
     }
     if (el.dataset.wizard && typeof runWizard === 'function') return runWizard();
+    if (el.dataset.fav) {
+      questFav.has(el.dataset.fav) ? questFav.delete(el.dataset.fav) : questFav.add(el.dataset.fav);
+      saveQuestMarks();
+      return renderQuests();
+    }
+    if (el.dataset.hide) {
+      questHidden.has(el.dataset.hide) ? questHidden.delete(el.dataset.hide) : questHidden.add(el.dataset.hide);
+      saveQuestMarks();
+      toast(questHidden.has(el.dataset.hide) ? T('Görev gizlendi. Listenin sonundan geri getirebilirsin.') : T('Görev tekrar görünüyor'));
+      return renderQuests();
+    }
+    if (el.dataset.showhidden) {
+      state.showHidden = !state.showHidden;
+      return renderQuests();
+    }
+    const rq = el.closest('[data-reveal-q]');
+    if (rq && typeof revealQuest === 'function') return revealQuest(rq.dataset.revealQ);
     if (el.dataset.cinc || el.dataset.cdec) {
       const id = el.dataset.cinc || el.dataset.cdec;
       const max = +el.dataset.max;

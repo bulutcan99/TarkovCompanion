@@ -16,6 +16,7 @@
     <button id="sideToggle" class="tb-icon" title="Görev panelini gizle/göster (Ctrl+B)">☰</button>
     <div class="brand"><img class="logo-img" src="../assets/icon-64.png" alt="" /><b>Tarkov Companion</b></div>
     <nav id="pageNav" class="pages">
+      <button data-page="overview">Genel bakış</button>
       <button data-page="map" class="active">Harita</button>
       <button data-page="tree">Görev ağacı</button>
       <button data-page="items">Eşyalar</button>
@@ -57,6 +58,7 @@
       </div>
       <div class="row">
         <input id="questSearch" type="search" placeholder="Görev veya tüccar ara…" />
+        <select id="questGroup" title="Grupla"><option value="trader">Tüccara göre</option><option value="map">Haritaya göre</option></select>
         <label class="check"><input type="checkbox" id="thisMapOnly" /> bu harita</label>
       </div>
       <div id="questStatus" class="muted"></div>
@@ -83,6 +85,7 @@
       <summary>Raid planı <span id="plannerCount" class="n"></span></summary>
       <div id="plannerBody"></div>
     </details>
+    <section id="page-overview" class="page" hidden></section>
     <section id="page-tree" class="page" hidden>
       <div class="page-head">
         <div id="treeTraders" class="chips"></div>
@@ -217,6 +220,7 @@
   <script src="session.js"></script>
   <script src="intel.js"></script>
   <script src="kitsui.js"></script>
+  <script src="overview.js"></script>
   <script src="updateui.js"></script>
 </body>
 </html>

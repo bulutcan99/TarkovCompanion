@@ -24,7 +24,7 @@ function palScore(text, q) {
 
 function palSources() {
   const out = [];
-  const pages = [['map', T('Harita')], ['tree', T('Görev ağacı')], ['items', T('Eşyalar')], ['hideout', 'Hideout'], ['traders', T('Tüccarlar')], ['raids', T("Raid'ler")]];
+  const pages = [['overview', T('Genel bakış')], ['map', T('Harita')], ['tree', T('Görev ağacı')], ['items', T('Eşyalar')], ['hideout', 'Hideout'], ['traders', T('Tüccarlar')], ['raids', T("Raid'ler")]];
   for (const [k, n] of pages) out.push({ kind: 'Sayfa', text: n, run: () => showPage(k) });
   out.push({ kind: 'Komut', text: T('Minimap aç / kapat'), run: async () => renderOverlayState(await tq.toggleOverlay('minimap')) });
   out.push({ kind: 'Komut', text: T('GPS aç / kapat'), run: async () => renderOverlayState(await tq.toggleOverlay('gps')) });

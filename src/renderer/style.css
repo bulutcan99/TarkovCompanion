@@ -805,3 +805,67 @@ body.view-finder #finder { border-color: var(--line-2); }
 .pill.acc { background: var(--accent-soft); color: var(--accent); }
 .pill.info { background: var(--info-soft); color: var(--info); }
 .pill.kappa { background: rgba(184,138,224,.14); color: var(--kappa); }
+
+/* ---------- overview (home) ---------- */
+#page-overview { overflow: auto; }
+.ov-wrap { max-width: 1180px; width: 100%; margin: 0 auto; padding: 18px 22px 40px; display: flex; flex-direction: column; gap: 16px; }
+.ov-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.ov-hero, .ov-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ov-hero { background: linear-gradient(180deg, rgba(214,178,94,.05), transparent 60%), var(--card); }
+.ov-hero h2 { margin: 0; font-size: 20px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-hero p { margin: 0; }
+.ov-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ov-chips .pill { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11.5px; color: var(--text); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.ov-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ov-why > div, .ov-facts > div { background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ov-why b, .ov-facts b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-actions { display: flex; gap: 8px; margin-top: 2px; }
+.ov-actions button:not(.primary), .ov-link { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 5px 12px; cursor: pointer; font: inherit; }
+.ov-actions button:not(.primary):hover, .ov-link:hover { background: var(--hover); border-color: var(--line-2); }
+.ov-also { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ov-link { text-align: left; border-color: transparent; padding: 4px 8px; display: flex; justify-content: space-between; gap: 10px; white-space: nowrap; overflow: hidden; }
+.ov-link .muted { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.ov-sec { display: flex; flex-direction: column; gap: 10px; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.ov-stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
+.ov-num { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ov-num b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ov-num span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ov-sub { font-size: 11.5px; }
+.ov-traders { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.ov-trader { display: grid; grid-template-columns: 30px 1fr; grid-template-rows: auto auto auto; column-gap: 8px; row-gap: 3px; align-items: center; text-align: left; background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 8px; cursor: pointer; color: var(--text); font: inherit; font-size: 12px; }
+.ov-trader:hover { border-color: var(--line-2); background: var(--hover); }
+.ov-trader img { grid-row: 1 / 3; width: 30px; height: 30px; border-radius: 6px; object-fit: cover; background: #000; }
+.ov-trader .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-trader .ll { font-size: 11px; color: var(--accent); font-weight: 600; }
+.ov-trader .ll.muted { color: var(--muted); }
+.ov-trader .pbar { grid-column: 1 / -1; height: 4px; }
+.ov-trader .small { grid-column: 1 / -1; font-size: 10.5px; }
+.ov-bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; height: 120px; align-items: end; }
+.ov-bar { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.ov-bar i { width: 100%; max-width: 34px; background: var(--accent); opacity: .75; border-radius: 4px 4px 2px 2px; }
+.ov-bar:last-child i { opacity: 1; }
+.ov-bar span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1100px) { .ov-row2 { grid-template-columns: 1fr; } }
+@media (max-width: 1640px) { .brand b { display: none; } nav.pages button { padding: 6px 9px; } }
+@media (max-width: 1400px) { .searchbox { min-width: 0; } .searchbox span { display: none; } }
+
+/* ---------- quest list: favourites, hidden, opens, helps unlock ---------- */
+#questGroup { flex: none; width: auto; max-width: 128px; }
+.qstar { background: none; border: 0; padding: 0 5px 0 0; margin: 0; cursor: pointer; color: var(--line-2); font-size: 13px; line-height: 1; vertical-align: 0; }
+.qstar:hover, .qstar.on { color: var(--accent); }
+.quest .opens { color: var(--info); }
+#questList .qgroup.fav-head { cursor: default; position: static; background: linear-gradient(90deg, var(--accent-soft), transparent); border-color: var(--accent-line); }
+#questList .qgroup.fav-head .star { color: var(--accent); }
+#questList li.qhidden { list-style: none; text-align: center; padding: 6px 0 12px; }
+#questList li.qhidden button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline dotted; }
+#questList li.qhidden button:hover { color: var(--text); }
+.quest .helps { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.quest .helps ul { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.quest .helps li { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; min-width: 0; }
+.quest .helps li:hover { background: var(--hover); }
+.quest .helps li .nm { flex: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quest .helps li .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quest .helps .pill { flex: none; min-width: 64px; justify-content: center; }
+#questSearch { min-width: 0; }

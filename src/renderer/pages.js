@@ -6,9 +6,11 @@ const page = { current: 'map', treeTrader: localStorage.getItem('treeTrader') ||
 
 function showPage(name) {
   page.current = name;
+  if (IS_MAIN) localStorage.setItem('page', name);
   for (const b of document.querySelectorAll('#pageNav button')) b.classList.toggle('active', b.dataset.page === name);
   for (const s of document.querySelectorAll('main > .page')) s.hidden = s.id !== `page-${name}`;
   if (name === 'map') map?.invalidateSize();
+  if (name === 'overview') renderOverview(); // overview.js
   if (name === 'tree') renderTree();
   if (name === 'traders') renderTraders();
   if (name === 'hideout') renderHideout(); // hideout.js
@@ -20,7 +22,8 @@ function showPage(name) {
 
 // Refresh the open page when the quest list/progress changes (app.js renderQuests calls this)
 function onQuestsChanged() {
-  if (page.current === 'tree') renderTree();
+  if (page.current === 'overview') renderOverview();
+  else if (page.current === 'tree') renderTree();
   else if (page.current === 'traders') renderTraders();
   else if (page.current === 'hideout') renderHideout();
   else if (page.current === 'raids') renderRaids();
