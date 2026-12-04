@@ -10,6 +10,7 @@ const hs = {
   flea: localStorage.getItem('craftFlea') !== '0',
   sort: localStorage.getItem('craftSort') || 'hour',
   deduct: localStorage.getItem('hideoutDeduct') !== '0',
+  free: localStorage.getItem('craftFree') === '1',
 };
 
 // tarkov.dev flea market fee formula (approximate; excludes Intelligence Center / Hideout Management discounts)
@@ -87,6 +88,7 @@ function renderHideout() {
   $('craftFilters').hidden = hs.tab !== 'craft';
   $('craftMine').checked = hs.mine;
   $('craftFlea').checked = hs.flea;
+  $('craftFree').checked = hs.free;
   $('craftSort').value = hs.sort;
   renderTimers();
   if (!hs.data) {
@@ -161,6 +163,16 @@ function renderBuild() {
       return `<button class="st-tile st-${x.state}" data-jump="${x.s.id}"><b>${esc(x.s.name)}</b><span class="muted small">${T('Sv {n}', { n: x.cur })} / ${x.max}</span>${tag}</button>`;
     })
     .join('');
+  // every bonus your built levels give, per station
+  const bonuses = d.stations
+    .map((s) => ({ s, b: s.levels.filter((l) => l.level <= lvlOf(s.id)).flatMap((l) => l.bonuses || []) }))
+    .filter((x) => x.b.length);
+  const bonusHtml = bonuses.length
+    ? `<details class="shopping"><summary><b>${T('Aktif bonuslar')}</b> <span class="muted">— ${T('yaptığın seviyelerden')}</span></summary><ul class="bonus-list">${bonuses
+        .sort((a, b) => a.s.name.localeCompare(b.s.name, LOCALE))
+        .map((x) => `<li><b>${esc(x.s.name)}</b> <span>${x.b.map((b) => esc(b.text)).join(' · ')}</span></li>`)
+        .join('')}</ul></details>`
+    : '';
   const shop = [...shopping].sort((a, b) => !!CASH[b[0]] - !!CASH[a[0]] || b[1].fir - a[1].fir || b[1].count - a[1].count);
   const roubles = 0; // cash is now at the top of the list
   const noLevels = !Object.keys(myLevels()).length;
@@ -168,6 +180,7 @@ function renderBuild() {
     (noLevels ? `<div class="card setup">${T('Önce her istasyonun yanındaki listeden <b>şu anki seviyeni</b> seç (bir kerelik). Sonra sadece bir sonraki seviyenin gereksinimleri görünür.')}</div>` : '') +
     `<div class="st-strip">${stripHtml}</div>
     <label class="check st-deduct"><input type="checkbox" id="hoDeduct" ${hs.deduct ? 'checked' : ''}/> ${T('Yükseltince gereken eşyaları topladıklarımdan düş')}</label>` +
+    bonusHtml +
     btcCard() +
     `<details class="shopping" open><summary><b>${T('Alışveriş listesi')}</b> <span class="muted">— ${T('tüm istasyonların bir sonraki seviyesi için')}${roubles ? ` · ${T('ayrıca {cost} nakit', { cost: rub(roubles) })}` : ''}</span></summary>
       <div class="items">${shop.map(([id, e]) => itemChip(id, e.count, e.fir ? ` <i class="fir">${e.fir === e.count ? 'FiR' : e.fir + ' FiR'}</i>` : '')).join('') || `<span class="muted">${T('Her şey en yüksek seviyede.')}</span>`}</div></details>
@@ -229,8 +242,12 @@ function renderCrafts() {
   const d = hs.data;
   const q = lc($('craftSearch').value.trim());
   const noLevels = !Object.keys(myLevels()).length;
+  // stations with a running craft timer (started with "I started it")
+  const craftById = new Map(d.crafts.map((c) => [c.id, c]));
+  const busy = new Set((state.progress.timers || []).filter((t) => t.endsAt > Date.now()).map((t) => craftById.get(t.craftId)?.station).filter(Boolean));
   const rows = d.crafts
     .filter((c) => !hs.mine || noLevels || lvlOf(c.station) >= c.level)
+    .filter((c) => !hs.free || !busy.has(c.station))
     .filter((c) => !q || [c.product.item, ...c.inputs.map((i) => i.item)].some((id) => lc(d.items[id]?.name).includes(q)))
     .map((c) => ({ c, k: craftCalc(c) }));
   const key = { hour: (r) => -r.k.perHour, profit: (r) => -r.k.profit, time: (r) => r.c.duration }[hs.sort];
@@ -290,6 +307,11 @@ function wireHideout() {
   $('craftMine').onchange = (e) => {
     hs.mine = e.target.checked;
     localStorage.setItem('craftMine', hs.mine ? '1' : '0');
+    renderHideout();
+  };
+  $('craftFree').onchange = (e) => {
+    hs.free = e.target.checked;
+    localStorage.setItem('craftFree', hs.free ? '1' : '0');
     renderHideout();
   };
   $('craftFlea').onchange = (e) => {

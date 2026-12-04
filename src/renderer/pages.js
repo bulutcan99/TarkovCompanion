@@ -350,7 +350,11 @@ function renderFlips() {
     .sort((a, b) => (sort === 'unit' ? b.unit - a.unit : sort === 'pct' ? b.pct - a.pct : (b.restock ?? b.unit) - (a.restock ?? a.unit)));
   const trName = (k) => page.traders?.list.find((t) => t.normalizedName === k)?.name || k;
   $('tradersStatus').textContent = T('{n} kârlı teklif · bit pazarı fiyatı 24 saatlik ortalama, ücret düşülmüş', { n: rows.length });
-  $('flipList').innerHTML = rows.length
+  const restock = (page.traders?.list || [])
+    .filter((t) => t.resetTime && rows.some((r) => r.o.traderKey === t.normalizedName))
+    .map((t) => `<span class="timer">${esc(t.name)} · <span data-reset="${Date.parse(t.resetTime)}">${fmtLeft(Date.parse(t.resetTime) - Date.now())}</span></span>`)
+    .join('');
+  $('flipList').innerHTML = (restock ? `<div class="timers flip-restock"><b>${T('Stok yenileme:')}</b> ${restock}</div>` : '') + (rows.length
     ? `<table class="crafts flips"><thead><tr><th>${T('Eşya')}</th><th>${T('Tüccar')}</th><th class="num">${T('Alış')}</th><th class="num">${T('Bit pazarı')}</th><th class="num">${T('Ücret')}</th><th class="num">${T('Adet başı kâr')}</th><th class="num">${T('Limit')}</th><th class="num">${T('Stok başı kâr')}</th></tr></thead><tbody>${rows
         .slice(0, 150)
         .map((r) => `<tr class="${r.open ? '' : 'missing'}" data-item="${r.o.item}">
@@ -365,7 +369,7 @@ function renderFlips() {
         </tr>`)
         .join('')}</tbody></table>
       <p class="muted small pad">${T('Sadakat seviyelerini seçersen kilitli teklifler doğru ayrılır. Bit pazarında satış fiyatı ve satılma hızı değişebilir; büyük alımdan önce fiyatı oyunda kontrol et.')}</p>`
-    : `<p class="muted pad">${T('Şu an kârlı bir al-sat bulunamadı.')}</p>`;
+    : `<p class="muted pad">${T('Şu an kârlı bir al-sat bulunamadı.')}</p>`);
 }
 
 // Countdown every second; notification and data refresh when it hits zero

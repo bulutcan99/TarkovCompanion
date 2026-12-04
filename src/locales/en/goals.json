@@ -27,5 +27,8 @@
   "Yükselt": "Upgrade",
   "Maks": "Max",
   "Yükseltince gereken eşyaları topladıklarımdan düş": "When upgrading, take the items it uses out of my collected counts",
-  "{name} seviye {n} oldu": "{name} is now level {n}"
+  "{name} seviye {n} oldu": "{name} is now level {n}",
+  "meşgul istasyonları gizle": "hide busy stations",
+  "Aktif bonuslar": "Active bonuses",
+  "yaptığın seviyelerden": "from the levels you built"
 }
