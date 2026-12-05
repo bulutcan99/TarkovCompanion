@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tarkov Companion",
   "mainBinaryName": "Tarkov Companion",
-  "version": "1.1.0-beta.4",
+  "version": "1.1.0-beta.5",
   "identifier": "dev.tarkovcompanion.app",
   "build": {
     "frontendDist": "../src"

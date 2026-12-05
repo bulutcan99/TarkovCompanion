@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.5 (2026-12-05)
 - Pages use the full window width: Overview's progress cards and the Goals trader groups sit in one row.
 - Click the **mode badge** (top right) to switch between PvP, PvP Season, PvE or automatic.
 - Items → Items I need: filter by **Kappa quests**, **Other quests**, **Hideout** or FiR only, with the number still missing on each.
