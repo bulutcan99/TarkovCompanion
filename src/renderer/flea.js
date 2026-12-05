@@ -24,6 +24,19 @@ function fleaMatches(q) {
   return out;
 }
 
+// Search suggestions under the search box; redrawn on their own so typing isn't interrupted
+function fleaSugHtml() {
+  const matches = fleaMatches(flea.q.trim().toLocaleLowerCase());
+  if (matches.length)
+    return `<div class="flea-sug">${matches
+      .map((id) => {
+        const it = itemOf(id);
+        return `<button data-fleaadd="${id}">${itemImg(id, 'ic')}<span class="nm">${esc(it.name)}</span><span class="muted">${rub(it.flea)}</span>${priceAlerts[id] ? `<span class="pill info">≤ ${rub(priceAlerts[id])}</span>` : ''}</button>`;
+      })
+      .join('')}</div>`;
+  return flea.q.trim() ? `<p class="muted small">${T('Bit pazarında satılan bir eşya bulunamadı.')}</p>` : '';
+}
+
 function fleaAlertRows() {
   const fired = JSON.parse(localStorage.getItem('priceAlertsFired') || '{}');
   return Object.entries(priceAlerts)
@@ -43,10 +56,11 @@ function renderFlea() {
     return;
   }
   const d = idb.data;
+  // A full redraw (e.g. prices refreshed) while typing keeps the cursor in the search box
+  const typing = document.activeElement?.id === 'fleaSearch' ? document.activeElement.selectionStart : null;
   const open = fleaOpen();
   const rows = fleaAlertRows();
   const below = rows.filter((r) => r.it.flea && r.it.flea <= r.max).length;
-  const matches = fleaMatches(flea.q.trim().toLocaleLowerCase());
   const head = `<div class="flea-head">
       <div>
         <h2>${T('Bit pazarı')}</h2>
@@ -56,16 +70,7 @@ function renderFlea() {
     </div>`;
   const add = `<div class="flea-add">
       <input id="fleaSearch" type="search" placeholder="${esc(T('Alarm kurmak için eşya ara…'))}" value="${esc(flea.q)}" autocomplete="off"/>
-      ${matches.length
-        ? `<div class="flea-sug">${matches
-            .map((id) => {
-              const it = itemOf(id);
-              return `<button data-fleaadd="${id}">${itemImg(id, 'ic')}<span class="nm">${esc(it.name)}</span><span class="muted">${rub(it.flea)}</span>${priceAlerts[id] ? `<span class="pill info">≤ ${rub(priceAlerts[id])}</span>` : ''}</button>`;
-            })
-            .join('')}</div>`
-        : flea.q.trim()
-          ? `<p class="muted small">${T('Bit pazarında satılan bir eşya bulunamadı.')}</p>`
-          : ''}
+      <div id="fleaSugBox">${fleaSugHtml()}</div>
     </div>`;
   const table = rows.length
     ? `<table class="crafts flea-table"><thead><tr><th>${T('Eşya')}</th><th class="num">${T('Bit pazarında')}</th><th class="num">${T('Sınırın')}</th><th class="num">${T('Sınıra göre')}</th><th>${T('Durum')}</th><th></th></tr></thead><tbody>${rows
@@ -110,10 +115,10 @@ function renderFlea() {
       <div class="ov-box flea-main"><div class="label">${T('Fiyat alarmları')}</div>${add}${table}</div>
       <div class="flea-col">${side}${how}</div>
     </div></div>`;
-  const s = $('fleaSearch');
-  if (flea.focus) {
+  if (typing != null) {
+    const s = $('fleaSearch');
     s.focus();
-    s.setSelectionRange(s.value.length, s.value.length);
+    s.setSelectionRange(typing, typing);
   }
 }
 
@@ -123,11 +128,7 @@ function wireFlea() {
   root.addEventListener('input', (e) => {
     if (e.target.id !== 'fleaSearch') return;
     flea.q = e.target.value;
-    flea.focus = true;
-    renderFlea();
-  });
-  root.addEventListener('focusout', (e) => {
-    if (e.target.id === 'fleaSearch') flea.focus = false;
+    $('fleaSugBox').innerHTML = fleaSugHtml();
   });
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
