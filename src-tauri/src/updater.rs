@@ -10,18 +10,24 @@ use tauri::AppHandle;
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tc_core::now_ms;
 
-const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// One small request to GitHub (latest.json), so it can be frequent: a release reaches an app that stays open soon.
+const CHECK_EVERY: Duration = Duration::from_secs(30 * 60);
+/// After a failed check (no connection yet, GitHub busy)
+const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
 
 struct Up {
     state: Value,
     update: Option<Update>,
     bytes: Option<Vec<u8>>,
+    /// version a Windows notification was shown for
+    notified: Option<String>,
 }
 static UP: Lazy<Mutex<Up>> = Lazy::new(|| {
     Mutex::new(Up {
         state: json!({ "state": "idle", "version": null, "percent": 0, "error": null, "checkedAt": null }),
         update: None,
         bytes: None,
+        notified: None,
     })
 });
 
@@ -72,7 +78,8 @@ pub fn init(_app: &AppHandle) {
         tokio::time::sleep(Duration::from_secs(15)).await; // don't slow down startup
         loop {
             check().await;
-            tokio::time::sleep(CHECK_EVERY).await;
+            notify_ready();
+            tokio::time::sleep(if state_is("error") { RETRY_AFTER } else { CHECK_EVERY }).await;
         }
     });
 }
@@ -130,9 +137,34 @@ pub async fn download() {
         Ok(bytes) => {
             UP.lock().bytes = Some(bytes); // signature verified
             set(json!({ "state": "ready", "version": u.version, "percent": 100 }));
+            notify_ready();
         }
         Err(e) => set(json!({ "state": "error", "error": first_line(&e.to_string()) })),
     }
+}
+
+/// A Windows notification once an update is downloaded, so it's seen even with the window behind the game or in the
+/// tray. Not during a raid: then it waits for a later check (every 30 min) after the raid.
+fn notify_ready() {
+    let v = {
+        let u = UP.lock();
+        if u.state["state"] != "ready" {
+            return;
+        }
+        let v = u.state["version"].as_str().unwrap_or("").to_string();
+        if u.notified.as_deref() == Some(v.as_str()) {
+            return;
+        }
+        v
+    };
+    if crate::watch::current_raid().is_some() {
+        return;
+    }
+    UP.lock().notified = Some(v.clone());
+    crate::handlers::notify(
+        &tc_core::T!("Tarkov Companion güncellemesi hazır"),
+        &tc_core::T!("v{v} indirildi. Uygulamayı kapatınca kendiliğinden kurulur, ya da durum çubuğundaki Güncelle'ye tıkla.", v = v),
+    );
 }
 
 /// "Restart and install": the install runs silently and relaunches the app

@@ -15,5 +15,7 @@
   "Yeni sürümleri arka planda otomatik indir": "Download new versions automatically in the background",
   "Uygulama yalnızca GitHub'a en son sürümü sorar; hesabın ya da ilerlemen gönderilmez. Güncelleme oyuna dokunmaz, ilerlemen korunur.": "The app only asks GitHub for the latest version; your account and progress are never sent. Updating doesn't touch the game and keeps your progress.",
   "Tarkov Companion v{v} indirildi. Şimdi yeniden başlat ya da uygulamayı kapatınca kendiliğinden kurulsun.": "Tarkov Companion v{v} has been downloaded. Restart now, or it installs by itself when you close the app.",
-  "Yeniden başlat": "Restart"
+  "Yeniden başlat": "Restart",
+  "Tarkov Companion güncellemesi hazır": "Tarkov Companion update ready",
+  "v{v} indirildi. Uygulamayı kapatınca kendiliğinden kurulur, ya da durum çubuğundaki Güncelle'ye tıkla.": "v{v} is downloaded. It installs itself when you close the app, or click Update in the status bar."
 }

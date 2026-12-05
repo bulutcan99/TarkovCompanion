@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Updates reach an app that stays open: it checks for a new version every 30 minutes (was every 6 hours; after a failed check it tries again in 5 minutes), and when the update is downloaded a Windows notification says so, not only a message inside the window, which may be behind the game. The notification waits until you're out of a raid.
+
 ## 1.1.0-beta.9 (2026-12-06)
 - The app stays out of the game's way: it runs at below-normal priority, together with the WebView processes that draw its pages, and in Windows' efficiency mode (EcoQoS; on hybrid CPUs it prefers the efficiency cores). For a few seconds after F3 or Alt+Shift+Click it runs at full speed so recognition stays quick. Only the app's own processes are changed.
 - Much lighter during a raid: the pulsing "In raid" dot in the status bar was an endless animation that made the app redraw every frame, even behind the game (about a quarter of a CPU core plus GPU work in a test). It now pulses three times and stays still; the app uses about 1 % of a core.
