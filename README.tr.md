@@ -78,8 +78,8 @@ Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, e
 ## Eşya bul (oyun üstü, Ctrl+Shift+F)
 Oyundayken **Ctrl+Shift+F** küçük bir pencere açar: eşya adını yaz (ör. "gpu"), görev/hideout ihtiyacını ve fiyatını gör, topladığını +/− ile işaretle. **Esc** kapatır, oyuna dönersin.
 
-## Eşya tanıma (F3 veya Ctrl+Shift+Click)
-Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas, ya da eşyaya **Ctrl + Shift + sol tık** yap (Ayarlar → Kısayollar → Fareyle tanıma'dan Shift + sol tık'a çevirebilirsin). İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
+## Eşya tanıma (F3 veya Alt+Shift+Click)
+Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas, ya da eşyaya **Alt + Shift + sol tık** yap (Ayarlar → Kısayollar → Fareyle tanıma'dan Shift + sol tık'a çevirebilirsin). İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
 - İstersen bilgi kutusu yerine büyük **Eşya bul** penceresini açtırabilirsin: Ayarlar → Kısayollar → "Tanınan eşyayı göster".
 - Uygulama imlecin çevresinden küçük bir ekran parçası alır. Eşyanın çerçevesini (1×1, 2×1, döndürülmüş…) bulur ve tarkov.dev'in eşya resimleriyle karşılaştırır. Benzer paketleri (ör. M61 / M80 / TCW SP) ayırmak için sağ üstteki kısa ada da bakar.
 - **Ad okuma:** Simgeden emin olamazsa imlecin olduğu satırdaki yazıyı okur (ör. eşyanın inceleme penceresinin başlığı) ve eşya adlarıyla eşleştirir. Yazı tanıma Windows'un kendi OCR motoruyla (Windows.Media.Ocr) bu bilgisayarda yapılır; hiçbir şey indirilmez ya da gönderilmez.
@@ -88,7 +88,7 @@ Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üst
 - Eşya bul penceresi 9 saniye sonra kendiliğinden gizlenir (alttaki ince çizgi kalan süreyi gösterir). Farenle üstüne gelirsen ya da tıklarsan açık kalır.
 - İlk açılışta eşya resimleri bir kez indirilir ve dizin hazırlanır (durum çubuğunda "Tanıma hazır · F3" yazana kadar).
 - Tuşu Ayarlar → Kısayollar'dan değiştirebilirsin. Oyunun ekranını sürekli izlemez, belleğini okumaz.
-- **Ctrl+Shift+Click**, açık kaynak [RatScanner](https://github.com/RatScanner/RatScanner) ile aynı yöntemle çalışır: Windows'un düşük seviye fare kancası (`WH_MOUSE_LL`), ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
+- **Alt+Shift+Click**, açık kaynak [RatScanner](https://github.com/RatScanner/RatScanner) ile aynı yöntemle çalışır: Windows'un düşük seviye fare kancası (`WH_MOUSE_LL`), ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
   - Dinleyici uygulamanın içinde, Rust ile yazılmıştır: [crates/tc-net/src/clickhook.rs](crates/tc-net/src/clickhook.rs), tamamı okunabilir. Ayrı bir program kurulmaz.
   - Tıklamayı sadece dinler: engellemez, değiştirmez, oyuna hiçbir girdi göndermez, oyun işlemini açmaz, belleğini okumaz. Oyunu sadece öndeki pencerenin işlem adına ya da pencere sınıfına bakarak tanır. Başka programların gönderdiği sahte tıklamaları yok sayar.
   - Ayarlar → Kısayollar → "Fareyle tanıma"dan kapatabilirsin. Kapatınca dinleyici tamamen kapanır.

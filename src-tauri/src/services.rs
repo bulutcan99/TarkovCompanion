@@ -76,7 +76,7 @@ pub fn start() {
     }
 
     // ---------- Shift+Click recognition (only LISTENS to the mouse) ----------
-    tc_net::clickhook::set_need_ctrl(setting("clickMod").as_str() != Some("shift"));
+    tc_net::clickhook::set_need_alt(setting("clickMod").as_str() != Some("shift"));
     let hook = create_click_hook(|| setting("shiftClick").as_bool() != Some(false), scan_now);
     let _ = HOOK.set(hook);
     if setting("shiftClick").as_bool() != Some(false) && (!selftest || std::env::var("TQ_SELFTEST_CLICK").is_ok()) {

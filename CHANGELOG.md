@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Item recognition by mouse is now **Ctrl + Shift + left click** by default, because Shift + left click also does something in the game. You can switch back to Shift + left click in Settings → Shortcuts → Mouse recognition.
+- Item recognition by mouse is now **Alt + Shift + left click** by default, because Shift + left click also does something in the game. You can switch back to Shift + left click in Settings → Shortcuts → Mouse recognition.
 
 ## 1.1.0-beta.8 (2026-12-05)
 - Items: a **price alert** takes one click: a 🔔 shows next to an item's name in the list when you point at it (lit once an alert is set), and the item details have a **Set a price alert** button. Items the flea market doesn't sell have neither. **All items** is now the first tab.

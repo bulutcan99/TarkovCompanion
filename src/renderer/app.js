@@ -845,8 +845,8 @@ async function setQuestWithChain(id, status) {
 
 // ---------- window (modal) ----------
 // which click recognizes an item in the game: Ctrl+Shift+left click (default) or Shift+left click
-let CLICK_MOD = 'ctrlshift';
-const clickLabel = () => (CLICK_MOD === 'shift' ? 'Shift+Click' : 'Ctrl+Shift+Click');
+let CLICK_MOD = 'altshift';
+const clickLabel = () => (CLICK_MOD === 'shift' ? 'Shift+Click' : 'Alt+Shift+Click');
 
 function modal(title, bodyHtml, buttons) {
   return new Promise((resolve) => {
@@ -1027,9 +1027,9 @@ async function openSettings() {
       <select id="setScanDisplay"><option value="tip" ${s.scanDisplay !== 'window' ? 'selected' : ''}>${T('İmlecin yanında küçük kutu (birkaç saniyede kaybolur)')}</option><option value="window" ${s.scanDisplay === 'window' ? 'selected' : ''}>${T('Eşya bul penceresinde (ayrıntılı)')}</option></select></div>
     <div class="field"><label>${T('Fareyle tanıma')}</label>
       <label class="check"><input type="checkbox" id="setShiftClick" ${s.shiftClick !== false ? 'checked' : ''}/> ${T('Oyunda tıkladığım eşyayı tanı')}</label>
-      <select id="setClickMod" aria-label="${esc(T('Hangi tık'))}"><option value="ctrlshift" ${s.clickMod !== 'shift' ? 'selected' : ''}>${T('Ctrl + Shift + sol tık (önerilen)')}</option><option value="shift" ${s.clickMod === 'shift' ? 'selected' : ''}>${T('Shift + sol tık')}</option></select>
+      <select id="setClickMod" aria-label="${esc(T('Hangi tık'))}"><option value="altshift" ${s.clickMod !== 'shift' ? 'selected' : ''}>${T('Alt + Shift + sol tık (önerilen)')}</option><option value="shift" ${s.clickMod === 'shift' ? 'selected' : ''}>${T('Shift + sol tık')}</option></select>
       ${s.clickHook?.error ? `<span class="bad">✗ ${T('Fare kancası başlatılamadı: {err}', { err: esc(s.clickHook.error) })}</span>` : s.clickHook?.running ? `<span class="ok">✓ ${T('Çalışıyor')}</span>` : s.clickHook?.starting ? `<span class="muted">${T('Başlatılıyor…')}</span>` : ''}
-      <p class="muted">${T("Sadece Tarkov penceresi öndeyken tepki verir. Tıklamayı sadece dinler; engellemez, değiştirmez, oyuna hiçbir şey göndermez, oyunun belleğine dokunmaz. Açık kaynak RatScanner ile aynı yöntem. Shift + sol tık oyunda da bir iş yaptığı için varsayılan Ctrl + Shift + sol tık.")}</p></div>
+      <p class="muted">${T("Sadece Tarkov penceresi öndeyken tepki verir. Tıklamayı sadece dinler; engellemez, değiştirmez, oyuna hiçbir şey göndermez, oyunun belleğine dokunmaz. Açık kaynak RatScanner ile aynı yöntem. Shift + sol tık oyunda da bir iş yaptığı için varsayılan Alt + Shift + sol tık.")}</p></div>
     </div>
     <div class="set-pane about" data-pane="about" ${tab === 'about' ? '' : 'hidden'}>
       <div class="about-head"><img src="../assets/icon-64.png" alt="" width="40" height="40" /><div><b>Tarkov Companion</b> <span class="muted">v${esc(s.appVersion || '')}</span>
@@ -1528,7 +1528,7 @@ async function init() {
   if (IS_MAIN && typeof initIntel === 'function') initIntel(); // intel.js
   if (IS_MAIN && typeof initKitsUi === 'function') initKitsUi(); // kitsui.js: kit check
   if (IS_MAIN && typeof initUpdateUi === 'function') tq.getSettings().then(initUpdateUi); // updateui.js
-  tq.getSettings().then((s) => (CLICK_MOD = s.clickMod || 'ctrlshift'));
+  tq.getSettings().then((s) => (CLICK_MOD = s.clickMod || 'altshift'));
   if (IS_MAIN && !st.selftest) maybeRunWizard(); // wizard.js
 }
 
