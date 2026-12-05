@@ -515,7 +515,8 @@ fn check_timers() {
                         "pvp-season" => "Season",
                         o => o,
                     };
-                    fired.push(format!("{} ({label})", t.s("name").unwrap_or("")));
+                    let scav = t.s("craftId") == Some("scav");
+                    fired.push((scav, format!("{} ({label})", t.s("name").unwrap_or(""))));
                 }
             }
         }
@@ -523,8 +524,9 @@ fn check_timers() {
             state::progress_changed(&mut st, None);
         }
     }
-    for body in fired {
-        let _ = app().notification().builder().title(T!("Üretim bitti")).body(body).show();
+    for (scav, body) in fired {
+        let title = if scav { T!("Scav hazır") } else { T!("Üretim bitti") };
+        let _ = app().notification().builder().title(title).body(body).show();
     }
 }
 
