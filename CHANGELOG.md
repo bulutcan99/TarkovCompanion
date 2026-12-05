@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Faster item recognition: the screen piece around the cursor now goes to the recognizer as compact data instead of ~15 MB of numbers per scan. The time each step took is written to scan-timing.log in the data folder (times only, no images).
 - Item lookups are instant: the item data and prices loaded when the app starts stay in memory and are refreshed in the background when you are back in the menu after a raid (and every 30 minutes while you are not in a raid), instead of being downloaded again in the middle of a lookup.
 - The recognition box no longer covers the middle of the game: it shows at the top right of the game's screen, next to the minimap when that is open (where the minimap would be otherwise), for 3.5 seconds instead of 7, and always goes away.
 - Recognition tries once more half a second later when the first look finds nothing (the game may not have drawn its name box yet).

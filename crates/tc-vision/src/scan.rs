@@ -24,18 +24,25 @@ use tokio::sync::oneshot;
 static ID_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^[0-9a-f]{24}$").unwrap());
 
 /// Crop sent to the UI ('scan-image' event): `{w, h, data (BGRA), px, py, S, screenH}`.
-/// `data` becomes a number array in JSON; scanner.js reads it as `p.data[i]`.
+/// `data` goes as a base64 string (a number array was ~15 MB of JSON per scan at 1440p and made every scan slow);
+/// bridge.js turns it back into bytes.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CropPayload {
     pub w: u32,
     pub h: u32,
+    #[serde(serialize_with = "ser_b64")]
     pub data: Vec<u8>,
     pub px: i64,
     pub py: i64,
     #[serde(rename = "S")]
     pub s: f64,
     pub screen_h: u32,
+}
+
+fn ser_b64<S: serde::Serializer>(b: &[u8], s: S) -> std::result::Result<S::Ok, S::Error> {
+    use base64::Engine;
+    s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(b))
 }
 
 fn js_round(x: f64) -> f64 {
@@ -427,19 +434,30 @@ impl Scanner {
         let mut r = Value::Null;
         // Two tries: right after a click the game may not have drawn its hover box (with the item's name) yet,
         // or the item is still highlighted. The second capture is taken once, half a second later.
+        // how long each step took ("cap 12 · ui 80 · name 140"), for the timing log
+        let mut steps: Vec<String> = Vec::new();
+        let mut t = Instant::now();
+        let mut lap = |label: &str, t: &mut Instant| {
+            steps.push(format!("{label} {}", t.elapsed().as_millis()));
+            *t = Instant::now();
+        };
         for attempt in 0..2 {
             if attempt > 0 {
                 tokio::time::sleep(Duration::from_millis(450)).await;
+                lap("wait", &mut t);
             }
             let cap = tokio::task::spawn_blocking(capture_screen_at_cursor).await??;
+            lap("cap", &mut t);
             if is_blank(&cap.img) {
                 return Err(anyhow!(T!("Ekran görüntüsü boş (oyun tam ekran \"Fullscreen\" modundaysa \"Borderless\" seç)")));
             }
             let cap = Arc::new(cap);
             let c2 = cap.clone();
             let payload = tokio::task::spawn_blocking(move || crop_around(&c2.img, c2.cx, c2.cy)).await?;
+            lap("crop", &mut t);
             r = self.recognize(&payload, json!({}), Duration::from_secs(15)).await;
             drop(payload);
+            lap("ui", &mut t);
             if r.get("ok").and_then(Value::as_bool) == Some(true) {
                 break;
             }
@@ -447,11 +465,13 @@ impl Scanner {
             if cands.is_none() {
                 if let Some(f) = name_cands.take() {
                     cands = Some(Arc::new(f().await));
+                    lap("names", &mut t);
                 }
             }
             let cl = cands.clone().unwrap_or_default();
             let c3 = cap.clone();
             let n = tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cl).ok().flatten()).await.ok().flatten();
+            lap("ocr", &mut t);
             if let Some(n) = n {
                 if n.score >= 0.8 && n.score - n.second >= 0.04 {
                     let rid = r.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
@@ -465,6 +485,7 @@ impl Scanner {
                 }
             }
         }
+        r["steps"] = json!(steps.join(" · "));
         Ok(r)
     }
 

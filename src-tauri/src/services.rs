@@ -222,8 +222,44 @@ fn add_scan(r: &Value) {
     let _ = write_json(&scans_file(), &json!({ "list": list }));
     emit("scan-history", list, None);
 }
+/// How long each scan took and where the time went (scan-timing.log in the data folder, last ~200 lines).
+/// Only times and the result; no image.
+fn log_scan_timing(r: &Value) {
+    let line = format!(
+        "{} {} ms [{}] {}
+",
+        chrono::Local::now().format("%H:%M:%S"),
+        r.get("ms").and_then(Value::as_u64).unwrap_or(0),
+        r.s("steps").unwrap_or(""),
+        if r.b("ok") {
+            format!("ok {} via {}", r.s("id").unwrap_or(""), r.s("via").unwrap_or("icon"))
+        } else {
+            format!("no: {}", r.s("error").unwrap_or(""))
+        }
+    );
+    let p = user_dir().join("scan-timing.log");
+    let old = std::fs::read_to_string(&p).unwrap_or_default();
+    let mut lines: Vec<&str> = old.lines().collect();
+    if lines.len() > 200 {
+        lines.drain(..lines.len() - 200);
+    }
+    let _ = std::fs::write(
+        &p,
+        lines
+            .iter()
+            .map(|l| {
+                format!(
+                    "{l}
+"
+                )
+            })
+            .collect::<String>()
+            + &line,
+    );
+}
 /// Recognition result: a small box next to the cursor or (per setting) the Item finder window
 pub fn on_scan_result(r: Value) {
+    log_scan_timing(&r);
     if r.get("id").is_some_and(|v| !v.is_null()) {
         add_scan(&r);
     }
