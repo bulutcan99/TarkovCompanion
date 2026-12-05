@@ -771,10 +771,13 @@ function modal(title, bodyHtml, buttons) {
       document.onkeydown = null;
       resolve(v);
     };
-    $('modalButtons').onclick = (e) => e.target.dataset.choice && done(e.target.dataset.choice);
+    $('modalButtons').onclick = (e) => {
+      const c = e.target.closest('[data-choice]')?.dataset.choice;
+      if (c) done(c);
+    };
     document.onkeydown = (e) => {
       if (e.key === 'Escape') done(null);
-      else if (e.key === 'Enter' && e.target.matches?.('#modalBody input:not([type=checkbox])')) $('modalButtons').querySelector('.primary')?.click();
+      else if (e.key === 'Enter' && e.target.matches?.('#modalBody input[data-enter]')) $('modalButtons').querySelector('.primary')?.click();
     };
   });
 }
@@ -1043,15 +1046,18 @@ async function applyProgress(p) {
   if (modeChanged) {
     toast(T('Oyun modu: {mode} — görevler yükleniyor', { mode: MODE_TR[p.mode] }));
     resetModeData();
+    if (typeof pst !== 'undefined' && pst.cfg?.consent && pst.cfg.aid) loadStats(false); // stats are per mode
     await loadTasks(false);
   }
   renderAll();
 }
 
 // Prices, hideout, traders and Raid Intel differ per game mode: drop them so each page loads the new mode's data
+let modeGen = 0; // bumped on every mode switch; a load started before it is ignored when it finishes
 function resetModeData() {
-  Object.assign(idb, { data: null, error: null, barterById: null, qIndex: null });
-  Object.assign(hs, { data: null, stationById: null, error: null });
+  modeGen++;
+  Object.assign(idb, { data: null, error: null, barterById: null, qIndex: null, loading: null });
+  Object.assign(hs, { data: null, stationById: null, error: null, loading: null });
   page.traders = null;
   intel.data = null;
   intel.error = null;
@@ -1067,6 +1073,8 @@ document.addEventListener('click', (e) => {
   else if (what === 'hideout') (hs.error = null), renderHideout();
   else if (what === 'traders') renderTraders();
   else if (what === 'intel') (intel.error = null), renderIntel();
+  else if (what === 'raids') renderRaids();
+  else if (what === 'kits') (kitst.error = null), initKitsData();
 });
 setInterval(() => {
   if (idb.data && !idb.loading) tq.getItems({ force: false }).then((d) => { if (d) Object.assign(idb, { data: d, barterById: null, qIndex: null }); checkPriceAlerts(); }).catch(() => {});
@@ -1278,7 +1286,7 @@ function wire() {
   tq.onOverlayState(renderOverlayState);
   tq.onOverlayCmd(overlayCommand);
   if (IS_MAIN) {
-    $('ovPhone').onclick = openPhone;
+    $('ovPhone').onclick = () => openPhone().catch((e) => toast(T('Pencere açılamadı: {err}', { err: e?.message || String(e) }), { type: 'err' }));
     tq.phoneStatus().then(renderPhoneBtn);
     $('ovMinimap').onclick = async () => renderOverlayState(await tq.toggleOverlay('minimap'));
     $('ovGps').onclick = async () => renderOverlayState(await tq.toggleOverlay('gps'));

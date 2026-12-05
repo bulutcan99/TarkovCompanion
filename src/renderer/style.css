@@ -1012,3 +1012,11 @@ input.fav-target.price { width: 84px; }
 .flea-how ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; color: var(--muted); }
 .flea-how li::marker { color: var(--accent); }
 @media (max-width: 1100px) { .flea-grid { grid-template-columns: 1fr; } }
+
+/* Raid Intel bosses: chance sits next to the name instead of across the page */
+.in-table.bosses { table-layout: fixed; }
+.in-table.bosses col.c-boss { width: 260px; }
+.in-table.bosses col.c-chance { width: 200px; }
+.in-table.bosses td.num { text-align: left; }
+.in-table.bosses .in-bar { margin-left: 0; width: 120px; }
+.in-table.bosses .in-bar span { display: block; text-align: right; }

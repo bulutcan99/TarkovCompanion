@@ -22,7 +22,11 @@ const itName = (id) => itemOf(id)?.name || id;
 const itShort = (id) => itemOf(id)?.short || itName(id);
 
 async function kitsSave(patch) {
-  kitst.data = await tq.kitsSave({ ...kitst.data, ...patch });
+  try {
+    kitst.data = await tq.kitsSave({ ...kitst.data, ...patch });
+  } catch (e) {
+    toast(T('Kit kaydedilemedi: {err}', { err: e.message || String(e) }), { type: 'err' });
+  }
   return kitst.data;
 }
 function newKitId() {
@@ -31,7 +35,10 @@ function newKitId() {
 
 // ---------- check ----------
 async function runKitCheck({ pick = false, since = null, create = false, auto = false } = {}) {
-  if (kitst.busy) return;
+  if (kitst.busy) {
+    if (auto) kitst.again = true; // a screenshot came in during a check: check again when it ends
+    return;
+  }
   const kit = activeKit();
   if (!create && !auto && !kit?.items.length) return toast(T('Önce bir kit oluştur ve içine eşya ekle.'), { type: 'err' });
   if (auto && !kit?.items.length) return;
@@ -55,7 +62,7 @@ async function runKitCheck({ pick = false, since = null, create = false, auto = 
     for (const f of files) {
       n++;
       kitst.progress = T('Okunuyor {i}/{n}: yazılar…', { i: n, n: files.length });
-      renderKitsSoft();
+      renderKitsSoft(true); // only the progress line: don't steal focus from the kit name / search
       const lay = await tq.kitLayout(f.file);
       const bytes = await tq.kitShotBytes(f.file);
       const res = await kitAnalyzeImage(bytes, lay, (i, tot) => {
@@ -95,6 +102,10 @@ async function runKitCheck({ pick = false, since = null, create = false, auto = 
     kitst.busy = false;
     kitst.progress = '';
     renderKitsSoft();
+    if (kitst.again) {
+      kitst.again = false;
+      setTimeout(() => runKitCheck({ auto: true, since: Date.now() - 3 * 60e3 }), 500);
+    }
   }
 }
 
@@ -178,7 +189,13 @@ function kitResultHtml(kit) {
 
 function renderKits() {
   const root = $('page-kits');
-  if (!root || !kitst.data) return;
+  if (!root) return;
+  if (!kitst.data) {
+    root.innerHTML = kitst.error
+      ? `<p class="bad pad">${esc(T('Kitler okunamadı: {err}', { err: kitst.error }))} <button data-retry="kits">${esc(T('Tekrar dene'))}</button></p>`
+      : `<p class="muted pad">${esc(T('Yükleniyor…'))}</p>`;
+    return;
+  }
   if (!idb.data && !idb.loading && !idb.error) loadItemDb(false).then(() => page.current === 'kits' && renderKits());
   const d = kitst.data;
   const kit = editKit();
@@ -248,12 +265,18 @@ async function kitMutate(fn) {
   renderKits();
 }
 
+function initKitsData() {
+  tq.kitsGet()
+    .then((d) => {
+      kitst.data = d;
+      kitst.error = null;
+    })
+    .catch((e) => (kitst.error = e.message || String(e)))
+    .finally(() => page.current === 'kits' && renderKits());
+}
 function initKitsUi() {
   if (!IS_MAIN) return;
-  tq.kitsGet().then((d) => {
-    kitst.data = d;
-    if (page.current === 'kits') renderKits();
-  });
+  initKitsData();
   // Screenshot taken in the menu: wait a few seconds (the player may take several images), then check
   tq.onKitShot(() => {
     clearTimeout(kitst.timer);

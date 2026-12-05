@@ -116,22 +116,23 @@ function onGameEvent(ev) {
 }
 
 // ---------- panel ----------
+const sesMapName = (id) => (id && state.apiMaps?.find((m) => m.normalizedName === id || (m.nameId || '').toLowerCase() === String(id).toLowerCase())?.name) || id;
 function sessionHtml() {
   const d = ses.data;
   if (!d) return `<div class="muted small">${esc(T('Henüz oturum bilgisi yok.'))}</div>`;
   const rows = [];
   const left = raidLeftMs();
   if (d.raid?.startAt)
-    rows.push(`<div class="ss-row"><b>${esc(T('Raid'))}</b><span>${esc(d.raid.map || '?')} · <span data-raid-timer>${left != null ? mmss(left) : '—'}</span></span></div>`);
+    rows.push(`<div class="ss-row"><b>${esc(T('Raid'))}</b><span>${esc(sesMapName(d.raid.map) || '?')} · <span data-raid-timer>${left != null ? mmss(left) : '—'}</span></span></div>`);
   if (d.lastQueue)
-    rows.push(`<div class="ss-row"><b>${esc(T('Son kuyruk'))}</b><span>${mmss(d.lastQueue.sec * 1000)}${d.lastQueue.map ? ` · ${esc(d.lastQueue.map)}` : ''}</span></div>`);
+    rows.push(`<div class="ss-row"><b>${esc(T('Son kuyruk'))}</b><span>${mmss(d.lastQueue.sec * 1000)}${d.lastQueue.map ? ` · ${esc(sesMapName(d.lastQueue.map))}` : ''}</span></div>`);
   if (d.server)
     rows.push(`<div class="ss-row"><b>${esc(T('Sunucu'))}</b><span title="${esc(d.server.dc || '')} ${esc(d.server.ip || '')}">${esc(regionName(d.server) || d.server.dc || '?')}</span></div>`);
   if (d.net)
     rows.push(`<div class="ss-row"><b>${esc(T('Son raid bağlantısı'))}</b><span class="${d.net.rtt > 120 || d.net.lost > 0 ? 'bad' : 'ok'}">${esc(T('ping {ms} ms · kayıp {n}', { ms: d.net.rtt, n: d.net.lost }))}</span></div>`);
   const qm = Object.entries(d.queueByMap || {}).filter(([m]) => m !== '?').sort((a, b) => b[1].n - a[1].n).slice(0, 8);
   if (qm.length)
-    rows.push(`<div class="ss-sub">${esc(T('Haritaya göre ortalama kuyruk'))}</div>` + qm.map(([m, b]) => `<div class="ss-row"><span>${esc(m)}</span><span>${mmss(b.avg * 1000)} <span class="muted">(${b.n})</span></span></div>`).join(''));
+    rows.push(`<div class="ss-sub">${esc(T('Haritaya göre ortalama kuyruk'))}</div>` + qm.map(([m, b]) => `<div class="ss-row"><span>${esc(sesMapName(m))}</span><span>${mmss(b.avg * 1000)} <span class="muted">(${b.n})</span></span></div>`).join(''));
   if (d.flea?.recent?.length) {
     rows.push(`<div class="ss-sub">${esc(T('Flea (son 24 saat): {n} satış · {rub} ₽', { n: d.flea.day.count, rub: fmtNum(d.flea.day.rub) }))}</div>`);
     rows.push(

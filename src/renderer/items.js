@@ -15,23 +15,29 @@ const idb = {
 
 function loadItemDb(force) {
   if (idb.loading) return idb.loading;
-  idb.loading = tq
+  const gen = modeGen;
+  const p = tq
     .getItems({ force })
     .then((d) => {
+      if (gen !== modeGen) return; // started for the previous game mode
       idb.data = d;
       idb.error = null;
       idb.stationLevels = new Map();
       setTimeout(checkPriceAlerts, 0);
       if (typeof renderFlea === 'function' && page.current === 'flea') setTimeout(renderFlea, 0);
     })
-    .catch((e) => (idb.error = e.message))
+    .catch((e) => {
+      if (gen === modeGen) idb.error = e.message;
+    })
     .finally(() => {
-      idb.loading = null;
+      if (idb.loading === p) idb.loading = null;
+      if (gen === modeGen && typeof sqPushNeeds === 'function') sqPushNeeds(); // squad mates see this mode's needs
       if (page.current === 'items') renderItems();
       renderPlanner();
       if (state.expanded.size) renderQuests(); // item names in the rewards
     });
-  return idb.loading;
+  idb.loading = p;
+  return p;
 }
 
 const itemOf = (id) => idb.data?.items[id];
@@ -296,7 +302,7 @@ async function askItemAlert(id) {
   const choice = await modal(
     T('Fiyat alarmı'),
     `<p>${T('{name} bit pazarında şu an ~{price}. Fiyat yazdığın değere ya da altına inince bir kez bildirim gelir.', { name: esc(it.name), price: rub(it.flea) })}</p>
-     <div class="field"><label>${T('Fiyat sınırı (₽)')}</label><input type="number" id="alertInput" min="1" step="1000" value="${cur}"/></div>`,
+     <div class="field"><label>${T('Fiyat sınırı (₽)')}</label><input type="number" id="alertInput" data-enter min="1" step="1000" value="${cur}"/></div>`,
     [...(priceAlerts[id] ? [{ id: 'off', label: T('Alarmı kaldır'), danger: true }] : []), { id: 'cancel', label: T('Vazgeç') }, { id: 'ok', label: T('Kaydet'), primary: true }]
   );
   if (choice === 'off') setItemAlert(id, 0);

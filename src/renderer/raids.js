@@ -30,10 +30,14 @@ const rCount = (n) => (n === 1 ? T('1 raid') : T('{n} raid', { n }));
 const DAY_FMT = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 
 async function loadRaids() {
-  rs.loading ||= tq.getRaids().then((d) => {
-    rs.data = d;
-    rs.loading = null;
-  });
+  rs.loading ||= tq
+    .getRaids()
+    .then((d) => {
+      rs.data = d;
+      rs.error = null;
+    })
+    .catch((e) => (rs.error = e.message || String(e)))
+    .finally(() => (rs.loading = null));
   return rs.loading;
 }
 
@@ -49,6 +53,10 @@ async function renderRaids() {
     await loadRaids();
   }
   if (page.current !== 'raids') return;
+  if (!rs.data) {
+    $('raidsBody').innerHTML = `<p class="bad">${T('Raid geçmişi okunamadı: {err}', { err: esc(rs.error || '?') })} <button data-retry="raids">${T('Tekrar dene')}</button></p>`;
+    return;
+  }
   const list = filteredRaids();
   const modeTxt = rs.scope === 'all' ? T('tüm modlar') : MODE_TR[state.progress?.mode] || '';
   $('raidsStatus').textContent = `${rCount(list.length)} · ${modeTxt}`;

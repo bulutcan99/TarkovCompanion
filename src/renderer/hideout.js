@@ -32,22 +32,37 @@ function dur(sec) {
   return T('{s} sn', { s: sec });
 }
 
+// The backend ignores a timer past 30 timers or 30 days; tell the user instead of claiming success
+async function addTimerChecked(t) {
+  const before = (state.progress.timers || []).length;
+  state.progress = await tq.addTimer(t);
+  if ((state.progress.timers || []).length > before) return true;
+  toast(T('Zamanlayıcı kurulamadı: en fazla 30 zamanlayıcı olabilir ve süre 30 günden kısa olmalı.'), { type: 'err' });
+  return false;
+}
+
 async function loadHideout(force) {
   if (hs.loading) return hs.loading;
   $('hideoutStatus').textContent = T('Hideout verisi ve fiyatlar yükleniyor… (ilk seferde ~20 MB)');
-  hs.loading = tq
+  const gen = modeGen;
+  const p = tq
     .getHideout({ force })
     .then((d) => {
+      if (gen !== modeGen) return; // started for the previous game mode
       hs.data = d;
       hs.error = null;
       hs.stationById = new Map(d.stations.map((s) => [s.id, s]));
     })
     .catch((e) => {
+      if (gen !== modeGen) return;
       hs.error = e.message;
       $('hideoutStatus').textContent = T('Hideout verisi alınamadı: {err}', { err: e.message });
     })
-    .finally(() => (hs.loading = null));
-  return hs.loading;
+    .finally(() => {
+      if (hs.loading === p) hs.loading = null;
+    });
+  hs.loading = p;
+  return p;
 }
 
 const myLevels = () => state.progress.hideout || {};
@@ -106,7 +121,7 @@ function renderHideout() {
   }
   const lowLvl = state.progress.level && state.progress.level < hs.data.flea.minPlayerLevel;
   $('hideoutStatus').textContent =
-    T('Veri: json.tarkov.dev ({mode}) · fiyatlar {time} itibarıyla', { mode: hs.data.mode, time: new Date(hs.data.fetchedAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }) +
+    T('Veri: json.tarkov.dev ({mode}) · fiyatlar {time} itibarıyla', { mode: MODE_TR[hs.data.mode] || hs.data.mode, time: new Date(hs.data.fetchedAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }) +
     (lowLvl && hs.flea ? ' · ' + T("Seviyen {n}'ten düşük: bit pazarı kapalı, sadece tüccar fiyatları", { n: hs.data.flea.minPlayerLevel }) : '');
   if (hs.tab === 'build') renderBuild();
   else renderCrafts();
@@ -311,7 +326,9 @@ function wireHideout() {
     localStorage.setItem('hideoutTab', hs.tab);
     renderHideout();
   };
-  $('craftSearch').oninput = () => hs.data && renderCrafts();
+  $('craftSearch').oninput = () => {
+    if (hs.data) renderCrafts();
+  };
   $('craftMine').onchange = (e) => {
     hs.mine = e.target.checked;
     localStorage.setItem('craftMine', hs.mine ? '1' : '0');
@@ -356,7 +373,7 @@ function wireHideout() {
     if (start) {
       const c = hs.data.crafts.find((x) => x.id === start);
       const st = hs.stationById.get(c.station);
-      state.progress = await tq.addTimer({ craftId: c.id, name: `${hs.data.items[c.product.item]?.name || T('Üretim')} (${st?.name || ''})`, seconds: c.duration });
+      if (!(await addTimerChecked({ craftId: c.id, name: `${hs.data.items[c.product.item]?.name || T('Üretim')} (${st?.name || ''})`, seconds: c.duration }))) return renderHideout();
       toast(T('Zamanlayıcı kuruldu: {t} sonra bildirim gelecek', { t: dur(c.duration) }));
       return renderHideout();
     }
@@ -393,7 +410,7 @@ async function addCustomTimer() {
   if (c !== 'ok') return;
   const secs = (parseInt($('ctH')?.value, 10) || 0) * 3600 + (parseInt($('ctM')?.value, 10) || 0) * 60;
   if (!secs) return toast(T('Süre girilmedi'), { type: 'err' });
-  state.progress = await tq.addTimer({ craftId: 'custom', name: $('ctName')?.value || T('Zamanlayıcı'), seconds: secs });
+  if (!(await addTimerChecked({ craftId: 'custom', name: $('ctName')?.value || T('Zamanlayıcı'), seconds: secs }))) return;
   toast(T('Zamanlayıcı kuruldu: {t} sonra bildirim gelecek', { t: dur(secs) }), { type: 'ok' });
   renderHideout();
 }

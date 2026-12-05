@@ -449,7 +449,7 @@ async function onMapRightClick(e) {
   const name = await askName(T('Yeni işaret'), '');
   if (name === null) return;
   layerState.markers.push({ id: Date.now().toString(36), name, position });
-  layerState.markers = await tq.setMarkers(state.currentMap, layerState.markers);
+  layerState.markers = await tq.setMarkers(state.currentMap, layerState.markers).catch((e) => (toast(T('İşaret kaydedilemedi: {err}', { err: e?.message || String(e) }), { type: 'err' }), layerState.markers));
   drawCustomMarkers();
 }
 async function editCustomMarker(m) {
@@ -461,7 +461,7 @@ async function editCustomMarker(m) {
   if (choice === 'delete') layerState.markers = layerState.markers.filter((x) => x.id !== m.id);
   else if (choice === 'save') m.name = $('mkName').value.trim();
   else return;
-  layerState.markers = await tq.setMarkers(state.currentMap, layerState.markers);
+  layerState.markers = await tq.setMarkers(state.currentMap, layerState.markers).catch((e) => (toast(T('İşaret kaydedilemedi: {err}', { err: e?.message || String(e) }), { type: 'err' }), layerState.markers));
   drawCustomMarkers();
 }
 async function askName(title, value) {

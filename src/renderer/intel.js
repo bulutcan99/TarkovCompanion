@@ -61,7 +61,7 @@ function bossesHtml() {
     .join('');
   return `${goonLine}<div class="in-maptabs">${tabs}</div>
     ${m?.raidMinutes ? `<div class="muted small">${esc(T('Raid süresi: {n} dk', { n: m.raidMinutes }))}</div>` : ''}
-    <table class="in-table"><thead><tr><th>${esc(T('Boss'))}</th><th>${esc(T('Şans'))}</th><th>${esc(T('Bölgeler'))}</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="in-table bosses"><colgroup><col class="c-boss"/><col class="c-chance"/><col/></colgroup><thead><tr><th>${esc(T('Boss'))}</th><th>${esc(T('Şans'))}</th><th>${esc(T('Bölgeler'))}</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="muted small">${esc(T('Şanslar tarkov.dev verisidir; etkinlikler sırasında değişebilir.'))}</div>`;
 }
 

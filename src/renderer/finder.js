@@ -63,7 +63,10 @@ function initFinder() {
   tq.getOverlayState().then((s) => ($('fdKey').textContent = showAccel(s.keys.toggleFinder) || T('yok')));
   const close = () => tq.toggleOverlay('finder');
   $('fdClose').onclick = close;
-  $('fdInput').oninput = fdSearch;
+  $('fdInput').oninput = () => {
+    $('fdScan').hidden = true;
+    fdSearch();
+  };
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return close();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

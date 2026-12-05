@@ -166,7 +166,7 @@ async function sbScavClick() {
   const choice = await modal(
     T('Scav bekleme süresi'),
     `<p>${T('Oyun, raidin PMC mi Scav mı olduğunu loglara yazmıyor. Scav raidine girince bu sayacı başlat; süre dolunca Windows bildirimi gelir.')}</p>
-     <div class="field"><label>${T('Bekleme süresi (dakika, oyunda gördüğün)')}</label><input type="number" id="scavMinInput" min="1" max="60" value="${scavMin()}"/></div>`,
+     <div class="field"><label>${T('Bekleme süresi (dakika, oyunda gördüğün)')}</label><input type="number" id="scavMinInput" data-enter min="1" max="60" value="${scavMin()}"/></div>`,
     [...(t ? [{ id: 'stop', label: T('Durdur') }] : []), { id: 'cancel', label: T('Vazgeç') }, { id: 'start', label: t ? T('Yeniden başlat') : T('Başlat'), primary: true }]
   );
   const m = Math.max(1, Math.min(60, +$('scavMinInput')?.value || scavMin()));

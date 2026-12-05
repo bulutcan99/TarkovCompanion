@@ -175,10 +175,16 @@ async function openSquad() {
         ? [{ id: 'close', label: T('Kapat') }, { id: 'join', label: T('Katıl') }, { id: 'host', label: T('Ekip kur'), primary: true }]
         : [{ id: 'leave', label: st.role === 'host' ? T('Ekibi kapat') : T('Ekipten ayrıl') }, { id: 'close', label: T('Tamam'), primary: true }];
     const p = modal(T('Ekip'), sqBody(st, prof), buttons);
+    $('sqCode')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.querySelector('#modalButtons [data-choice="join"]')?.click();
+    });
     $('modalBody').onclick = (e) => {
       const c = e.target.dataset.copy;
       if (!c) return;
-      navigator.clipboard.writeText(c).then(() => toast(T('Kod kopyalandı'), { type: 'ok', ms: 2000 }));
+      navigator.clipboard
+        .writeText(c)
+        .then(() => toast(T('Kod kopyalandı'), { type: 'ok', ms: 2000 }))
+        .catch(() => toast(T('Kopyalanamadı; kodu seçip Ctrl+C ile kopyala.'), { type: 'err' }));
     };
     const choice = await p;
     $('modalBody').onclick = null;
@@ -224,7 +230,7 @@ function initSquadUi() {
     sq.ready = true;
   });
   if (IS_MAIN) {
-    $('ovSquad')?.addEventListener('click', openSquad);
+    $('ovSquad')?.addEventListener('click', () => openSquad().catch((e) => toast(T('Pencere açılamadı: {err}', { err: e?.message || String(e) }), { type: 'err' })));
     if (typeof loadItemDb === 'function') loadItemDb(false).then(sqPushNeeds);
     tq.onProgress(() => {
       sqPushNeeds();

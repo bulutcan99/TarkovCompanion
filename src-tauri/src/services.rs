@@ -291,12 +291,12 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
         "squad:state" => squad()?.state(),
         "squad:host" => {
             let port = std::env::var("TQ_SQUAD_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8766);
-            let s = SQUAD.get().unwrap();
+            let s = squad()?;
             tokio::task::block_in_place(|| s.host(port))
         }
         "squad:join" => {
             let code = a.as_str().unwrap_or("").to_string();
-            let s = SQUAD.get().unwrap();
+            let s = squad()?;
             tokio::task::block_in_place(|| s.join(&code))
         }
         "squad:leave" => {

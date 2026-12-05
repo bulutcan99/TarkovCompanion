@@ -4,6 +4,12 @@
 - New **Flea** page (Ctrl+9): all your price alerts in one place with the current flea price, your limit and whether it's below; add alerts by searching an item, change or remove them, refresh prices, and a short explanation of how alerts work.
 - Fixed: the mode menu and the right-click item menu opened behind the page, so only an empty strip showed.
 - Fixed: price alert and trader restock Windows notifications never appeared (the page wasn't allowed to send them); they now go through the app like the other notifications.
+- Fixed: pressing Enter in a search or text box no longer closes dialogs or picks the wrong button (in the squad code box Enter now joins instead of hosting); Enter still confirms where a single value is asked, like the price limit or the Scav timer.
+- Fixed: switching PvP/PvE while items or the hideout were still loading could show the other mode's data; the mode switch now also reloads your stats.
+- Fixed: Raids and Kits stayed stuck on loading when their files couldn't be read; they now show the error with a Retry button. Saving a kit, saving a map marker, copying the squad code and opening the phone map or squad window now tell you when they fail.
+- Fixed: a hideout or custom timer that couldn't be set (over 30 timers, or longer than 30 days) failed silently; it now says why.
+- Fixed: a new screenshot that arrived while a kit was being read was skipped.
+- Fixed: the command palette lost focus when clicking inside it; the Session page showed map ids instead of map names; the Item Finder kept showing the old scan result after you typed a new search; the trader inventory showed the mode id instead of its name; the boss table on Raid Intel was misaligned.
 
 ## 1.1.0-beta.5 (2026-12-05)
 - Pages use the full window width: Overview's progress cards and the Goals trader groups sit in one row.

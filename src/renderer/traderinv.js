@@ -81,12 +81,12 @@ function tinvBody() {
               <span class="pr">${prof != null ? `<span class="${prof >= 0 ? 'ok' : 'bad'}">${prof >= 0 ? '+' : ''}${rub(prof)}</span><small>${T('bit pazarına göre')}</small>` : ''}</span>${tinvLockHtml(b.lock, b.level)}</li>`;
           })
           .join('');
-  return `${head}${note}<ul class="tinv-list">${list}</ul><p class="muted small">${T("{n} satır. Fiyatlar tarkov.dev'den (mod: {mode}); tüccar indirimleri ve itibar dahil değil.", { n: rows.length, mode: esc(state.progress.mode || '') })}</p>`;
+  return `${head}${note}<ul class="tinv-list">${list}</ul><p class="muted small">${T("{n} satır. Fiyatlar tarkov.dev'den (mod: {mode}); tüccar indirimleri ve itibar dahil değil.", { n: rows.length, mode: esc(MODE_TR[state.progress.mode] || state.progress.mode || '') })}</p>`;
 }
 
 async function openTraderInventory(key) {
   if (!idb.data) await loadItemDb(false);
-  if (!idb.data) return;
+  if (!idb.data) return toast(T('Eşya verisi alınamadı: {err}', { err: idb.error || '?' }), { type: 'err' });
   tinv.trader = key;
   const tr = page.traders?.list?.find((t) => t.normalizedName === key);
   const p = modal(`${tr?.imageLink ? `<img class="tinv-av" src="${esc(tr.imageLink)}" alt=""/>` : ''}${esc(tr?.name || key)} · ${T('envanter')}`, `<div id="tinvBody">${tinvBody()}</div>`, [{ id: 'ok', label: T('Kapat'), primary: true }]);

@@ -133,6 +133,8 @@ function wirePalette() {
     const li = e.target.closest('li[data-i]');
     if (li) palRun(+li.dataset.i);
   };
-  $('palette').onmousedown = (e) => e.target.id === 'palette' && palClose();
+  $('palette').onmousedown = (e) => {
+    if (e.target.id === 'palette') palClose();
+  };
 }
 wirePalette();

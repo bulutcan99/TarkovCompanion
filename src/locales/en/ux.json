@@ -16,5 +16,12 @@
   "Gruplama yok": "No grouping",
   "Hepsi": "All",
   "Diğer görevler": "Other quests",
-  "Sadece FiR": "FiR only"
+  "Sadece FiR": "FiR only",
+  "Kopyalanamadı; kodu seçip Ctrl+C ile kopyala.": "Couldn't copy; select the code and press Ctrl+C.",
+  "Raid geçmişi okunamadı: {err}": "Couldn't read the raid history: {err}",
+  "Kitler okunamadı: {err}": "Couldn't read your kits: {err}",
+  "Kit kaydedilemedi: {err}": "Couldn't save the kit: {err}",
+  "Pencere açılamadı: {err}": "Couldn't open the window: {err}",
+  "İşaret kaydedilemedi: {err}": "Couldn't save the marker: {err}",
+  "Zamanlayıcı kurulamadı: en fazla 30 zamanlayıcı olabilir ve süre 30 günden kısa olmalı.": "Couldn't set the timer: there can be at most 30 timers and the time must be under 30 days."
 }
