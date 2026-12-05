@@ -468,7 +468,11 @@ pub fn show_tip(payload: Value) {
     }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(TIP_MS)).await;
-        if OV.lock().tip_gen == gen {
+        let mut o = OV.lock();
+        if o.tip_gen == gen {
+            // expired: a late size report from the tip window (first open, slow load) must not show it again
+            o.tip_anchor = None;
+            drop(o);
             if let Some(w) = win("tip") {
                 let _ = w.hide();
             }

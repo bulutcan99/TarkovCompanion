@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Item recognition reads the item's full name from the game's own black hover box when the picture alone isn't enough (for example when that box covers the short name in the item's corner).
+- Fixed: the first recognition after starting the app could leave its box (often a "Not recognized" box) on screen for good.
 - Item recognition by mouse is now **Alt + Shift + left click** by default, because Shift + left click also does something in the game. You can switch back to Shift + left click in Settings → Shortcuts → Mouse recognition.
 
 ## 1.1.0-beta.8 (2026-12-05)

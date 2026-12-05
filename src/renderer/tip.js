@@ -56,7 +56,8 @@ function tipHtml(r) {
 }
 
 async function showTipCmd(r) {
-  if (!idb.data) await loadItemDb(false);
+  // an error needs no item data: show it at once (waiting for the item list could outlast the box's time)
+  if (!idb.data && r.id) await loadItemDb(false);
   $('tip').innerHTML = tipHtml(r);
   requestAnimationFrame(() => tq.tipSize(Math.ceil($('tip').getBoundingClientRect().height) + 2));
 }

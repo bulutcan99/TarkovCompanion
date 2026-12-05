@@ -68,9 +68,94 @@ pub struct NameScan {
     pub text: String,
 }
 
-/// Read the text line around the cursor via OCR and match it against item names (title of the inspect window).
+/// Read the item name via OCR and match it against item names: first from the game's own hover box (the black box
+/// with the full name the game shows next to the cursor, which can cover the short name in the item's corner),
+/// then from the text line around the cursor (title of the inspect window).
 /// Blocking (OCR): in async code call inside `spawn_blocking`.
 pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Result<Option<NameScan>> {
+    let k = img.height() as f64 / 1080.0;
+    let from_box = match hover_box(img, cx, cy) {
+        Some((x, y, w, h)) => ocr_match(&image::imageops::crop_imm(img, x, y, w, h).to_image(), k, cands)?,
+        None => None,
+    };
+    if from_box.as_ref().is_some_and(|b| b.score >= 0.8) {
+        return Ok(from_box);
+    }
+    let line = name_line_scan(img, cx, cy, cands)?;
+    Ok(match (from_box, line) {
+        (Some(a), Some(b)) => Some(if a.score >= b.score { a } else { b }),
+        (a, b) => a.or(b),
+    })
+}
+
+/// The game's hover box near the cursor: a pure black rectangle holding the full item name.
+/// Returns `(x, y, w, h)` in image pixels. Rows through the text are broken by letters, so the box is found from
+/// its fully black rows (above and below the text) that start and end at the same x.
+pub fn hover_box(img: &RgbaImage, cx: f64, cy: f64) -> Option<(u32, u32, u32, u32)> {
+    let (wi, hi) = img.dimensions();
+    let k = hi as f64 / 1080.0;
+    let x0 = (cx - 80.0 * k).max(0.0) as u32;
+    let x1 = ((cx + 640.0 * k).max(0.0) as u32).min(wi);
+    let y0 = (cy - 140.0 * k).max(0.0) as u32;
+    let y1 = ((cy + 100.0 * k).max(0.0) as u32).min(hi);
+    if x0 >= x1 || y0 >= y1 {
+        return None;
+    }
+    let min_run = (90.0 * k) as u32;
+    let black = |x: u32, y: u32| {
+        let p = img.get_pixel(x, y).0;
+        p[0].max(p[1]).max(p[2]) <= 8
+    };
+    // longest black run of each row: (y, start, end)
+    let mut rows: Vec<(u32, u32, u32)> = Vec::new();
+    for y in y0..y1 {
+        let mut best = (0u32, 0u32);
+        let mut start: Option<u32> = None;
+        for x in x0..=x1 {
+            let b = x < x1 && black(x, y);
+            match (b, start) {
+                (true, None) => start = Some(x),
+                (false, Some(s0)) => {
+                    if x - s0 > best.1 - best.0 {
+                        best = (s0, x);
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if best.1 - best.0 >= min_run {
+            rows.push((y, best.0, best.1));
+        }
+    }
+    // rows with the same left and right edge belong to one box; the text rows between them may be missing
+    let gap = (40.0 * k) as u32 + 1;
+    let tol = (3.0 * k).ceil() as u32 + 1;
+    let mut best: Option<(f64, (u32, u32, u32, u32))> = None;
+    let mut i = 0;
+    while i < rows.len() {
+        let (ya, l, r) = rows[i];
+        let mut yb = ya;
+        let mut j = i + 1;
+        while j < rows.len() && rows[j].0 - yb <= gap && rows[j].1.abs_diff(l) <= tol && rows[j].2.abs_diff(r) <= tol {
+            yb = rows[j].0;
+            j += 1;
+        }
+        let h = yb + 1 - ya;
+        if h as f64 >= 16.0 * k && h as f64 <= 90.0 * k && j - i >= 4 {
+            // the box nearest to the cursor
+            let d = ((l + r) as f64 / 2.0 - cx).abs() * 0.3 + ((ya + yb) as f64 / 2.0 - cy).abs();
+            if best.as_ref().is_none_or(|b| d < b.0) {
+                best = Some((d, (l, ya, r - l, h)));
+            }
+        }
+        i = j.max(i + 1);
+    }
+    best.map(|b| b.1)
+}
+
+/// The text line around the cursor (title of the inspect window).
+fn name_line_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Result<Option<NameScan>> {
     let (wi, hi) = img.dimensions();
     let k = hi as f64 / 1080.0;
     let x = js_round(cx - 260.0 * k).max(0.0);
@@ -81,7 +166,12 @@ pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Resu
         return Ok(None);
     }
     let c = image::imageops::crop_imm(img, x as u32, y as u32, w as u32, h as u32).to_image();
-    let g = ocr::prepare(&c, PrepareOpts { scale: (2.0 / k).max(1.0), threshold: None });
+    ocr_match(&c, k, cands)
+}
+
+/// OCR one image strip as a single line and match the text (and its parts) against the candidates.
+fn ocr_match(c: &RgbaImage, k: f64, cands: &[Candidate]) -> Result<Option<NameScan>> {
+    let g = ocr::prepare(c, PrepareOpts { scale: (2.0 / k).max(1.0), threshold: None });
     let res = ocr::recognize_gray(&g, RecognizeOpts { psm: Psm::SingleLine, words: false })?;
     static SPLIT: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}|[|]").unwrap());
     let mut texts: Vec<String> = Vec::new();
@@ -439,5 +529,24 @@ mod tests {
         assert!(!index_save(&dir, &json!([1])).unwrap());
         assert!(index_save(&dir, &json!({ "v": 1 })).unwrap());
         assert_eq!(index_load(&dir), json!({ "v": 1 }));
+    }
+    #[test]
+    fn hover_box_found_next_to_cursor() {
+        // grey screen, a black 300×40 box with a light "text" stripe, cursor left of it
+        let mut img = RgbaImage::from_pixel(1920, 1080, image::Rgba([60, 64, 66, 255]));
+        for y in 400..440 {
+            for x in 700..1000 {
+                img.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
+            }
+        }
+        for y in 414..426 {
+            for x in (720..980).step_by(7) {
+                img.put_pixel(x, y, image::Rgba([220, 220, 220, 255]));
+            }
+        }
+        assert_eq!(hover_box(&img, 680.0, 450.0), Some((700, 400, 300, 40)));
+        // no box: nothing found
+        let plain = RgbaImage::from_pixel(1920, 1080, image::Rgba([60, 64, 66, 255]));
+        assert_eq!(hover_box(&plain, 680.0, 450.0), None);
     }
 }
