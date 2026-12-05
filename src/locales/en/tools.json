@@ -47,7 +47,6 @@
   "{name} ekibe katıldı": "{name} joined the squad",
   "Eşyalar ve fiyatlar yükleniyor…": "Loading items and prices…",
   "Ad veya kısa ad yaz. Gereken eşyalar önce gelir.": "Type a name or short name. Needed items come first.",
-  "Oyunda eşyaya <b>Shift + sol tık</b> ya da imleç üstündeyken <b>F3</b>: tanınan eşyalar burada listelenir.": "In game, <b>Shift + left-click</b> an item or hover it and press <b>F3</b>: recognized items are listed here.",
   "Son taramalar": "Recent scans",
   "Geçmişi temizle": "Clear history",
   "temizle": "clear",
@@ -109,5 +108,6 @@
   "Loglarda hesap kimliği bulunamadı": "No account ID found in logs",
   "Göndermek için izin kutusunu işaretle": "Tick the permission box to send",
   "Hesap kimliği geçersiz": "Invalid account ID",
-  "İzin kaldırıldı: hesap kimliği artık gönderilmeyecek": "Permission revoked: account ID will no longer be sent"
+  "İzin kaldırıldı: hesap kimliği artık gönderilmeyecek": "Permission revoked: account ID will no longer be sent",
+  "Oyunda eşyaya <b>{click}</b> ya da imleç üstündeyken <b>F3</b>: tanınan eşyalar burada listelenir.": "In game, <b>{click}</b> an item or hover it and press <b>F3</b>: recognized items are listed here."
 }

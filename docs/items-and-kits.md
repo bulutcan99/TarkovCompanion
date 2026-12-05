@@ -21,8 +21,8 @@ In game, **Ctrl+Shift+F** opens a small window on top: type an item name (for ex
 
 ![Item finder](images/finder.png)
 
-## Item recognition (F3 or Shift+Click)
-Hover an item in your inventory, stash or a trader screen and press **F3**, or **Shift + left click** it. A small tooltip appears next to the cursor with the item name, the best sell price (also per slot), quest and hideout needs, whether it must be found in raid, and your squad's needs. It doesn't take focus or block clicks, and it disappears after 7 seconds.
+## Item recognition (F3 or Ctrl+Shift+Click)
+Hover an item in your inventory, stash or a trader screen and press **F3**, or **Ctrl + Shift + left click** it (you can switch to Shift + left click in **Settings → Shortcuts → Mouse recognition**). A small tooltip appears next to the cursor with the item name, the best sell price (also per slot), quest and hideout needs, whether it must be found in raid, and your squad's needs. It doesn't take focus or block clicks, and it disappears after 7 seconds.
 
 How it works:
 - The app takes a small part of the screen around the cursor, in memory only. It finds the item's frame (1×1, 2×1, rotated…) and compares it with tarkov.dev's item icons. To tell similar items apart (for example M61 / M80 / TCW SP) it also reads the short name in the corner.
@@ -31,7 +31,7 @@ How it works:
 - Item icons are downloaded once on first start ("Scan ready · F3" in the status bar when done).
 - You can show the big item finder instead of the tooltip: **Settings → Shortcuts → Show recognized item**. You can also bind a key that opens the last scanned item on the wiki or tarkov.dev.
 
-**Shift+Click** uses the same method as [RatScanner](https://github.com/RatScanner/RatScanner): a Windows low-level mouse hook (`WH_MOUSE_LL`). It only **listens**: it never blocks or changes a click and never sends input. It reacts only when the foreground window belongs to Escape from Tarkov, and it ignores synthetic clicks from other programs. Turn it off in **Settings → Shortcuts → Mouse recognition**. If the game runs as administrator, Windows hides its clicks from this app; run the app as administrator too, or use F3.
+**Ctrl+Shift+Click** uses the same method as [RatScanner](https://github.com/RatScanner/RatScanner): a Windows low-level mouse hook (`WH_MOUSE_LL`). It only **listens**: it never blocks or changes a click and never sends input. It reacts only when the foreground window belongs to Escape from Tarkov, and it ignores synthetic clicks from other programs. Turn it off in **Settings → Shortcuts → Mouse recognition**. If the game runs as administrator, Windows hides its clicks from this app; run the app as administrator too, or use F3.
 
 ## Kits (pre-raid check)
 ![Kits](images/kits.png)

@@ -54,7 +54,7 @@ async function sbTick() {
     const ix = scIndexStatus();
     const el = sbScan;
     if (ix.total) sbSet('sbScan', 'warn', T('Eşya tanıma hazırlanıyor %{p}', { p: Math.round((ix.done / ix.total) * 100) }), T('tarkov.dev ızgara resimleri bir kereliğine indiriliyor'));
-    else if (ix.size) sbSet('sbScan', 'ok', T('Tanıma hazır · {key} / Shift+Tık', { key: showAccel((sbState.keys || {}).scanItem) || 'F3' }), T('Oyunda imleci bir eşyanın üstüne getir ve tuşa bas, ya da eşyaya Shift + sol tık yap'));
+    else if (ix.size) sbSet('sbScan', 'ok', T('Tanıma hazır · {key} / {click}', { key: showAccel((sbState.keys || {}).scanItem) || 'F3', click: clickLabel() }), T('Oyunda imleci bir eşyanın üstüne getir ve tuşa bas, ya da eşyaya {click} yap', { click: clickLabel() }));
     else if (el) el.hidden = false;
   }
   sbSet(

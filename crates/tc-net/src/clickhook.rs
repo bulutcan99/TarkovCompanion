@@ -15,6 +15,14 @@ use std::time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(700);
 
+/// Which click counts: Ctrl+Shift+left click (default) or Shift+left click. Read by the hook procedure.
+static NEED_CTRL: AtomicBool = AtomicBool::new(true);
+
+/// `true`: Ctrl+Shift+click (default); `false`: Shift+click.
+pub fn set_need_ctrl(on: bool) {
+    NEED_CTRL.store(on, Ordering::Relaxed);
+}
+
 struct St {
     running: bool,
     starting: bool,
@@ -171,8 +179,13 @@ mod imp {
     }
 
     unsafe extern "system" fn hook_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-        // Shift held, not Ctrl/Alt; not an injected click. Only reads information.
-        if code >= 0 && w.0 as u32 == WM_LBUTTONDOWN && down(VK_SHIFT.0) && !down(VK_CONTROL.0) && !down(VK_MENU.0) {
+        // Shift held (plus Ctrl when that's the setting, never without it), no Alt; not an injected click. Only reads information.
+        if code >= 0
+            && w.0 as u32 == WM_LBUTTONDOWN
+            && down(VK_SHIFT.0)
+            && down(VK_CONTROL.0) == super::NEED_CTRL.load(Ordering::Relaxed)
+            && !down(VK_MENU.0)
+        {
             let ms = &*(l.0 as *const MSLLHOOKSTRUCT);
             if ms.flags & LLMHF_INJECTED == 0 {
                 EVENTS.with(|e| {

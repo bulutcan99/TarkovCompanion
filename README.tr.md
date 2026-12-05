@@ -47,7 +47,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
 5. Konum kartında: **⌖** konumuna gider, altında **en yakın 3 çıkış** (düz mesafe, yön oku; PMC/Scav seçilebilir, tıkla → haritada göster). Aynı raid'deki (son 60 dk) ekran görüntülerin haritada kesikli **iz** olarak çizilir.
 6. Alttaki **durum çubuğu**: oyun açık mı / raid'de mi (kaç dakikadır), loglar ve ekran görüntüsü klasörü çalışıyor mu, son görüntü ne zaman, veri yüklendi mi. Kırmızı olana tıkla → Ayarlar. Raid bitince bildirim gelir. **Scav** düğmesi Scav bekleme sayacını başlatır (oyun raidin PMC mi Scav mı olduğunu loglara yazmadığı için elle); süre dolunca bildirim gelir. **Sunucular** tarkov.dev'den EFT sunucu durumunu gösterir, sorun olunca uyarır.
 7. Bildirimler sağ altta üst üste dizilir; görev olaylarında **Göster** düğmesi görevi açar. Üzerine gelince kapanmaz.
-8. **Ayarlar** (⚙): Genel (mod, klasörler, sihirbazı yeniden aç, ilerleme ve yedekler), Kısayollar (Shift+Click dahil), Gizlilik ve hakkında.
+8. **Ayarlar** (⚙): Genel (mod, klasörler, sihirbazı yeniden aç, ilerleme ve yedekler), Kısayollar (fareyle tanıma dahil), Gizlilik ve hakkında.
 
 ## İlerleme, yedek ve yeni wipe
 **Ayarlar → Genel → İlerleme ve yedekler:**
@@ -78,8 +78,8 @@ Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, e
 ## Eşya bul (oyun üstü, Ctrl+Shift+F)
 Oyundayken **Ctrl+Shift+F** küçük bir pencere açar: eşya adını yaz (ör. "gpu"), görev/hideout ihtiyacını ve fiyatını gör, topladığını +/− ile işaretle. **Esc** kapatır, oyuna dönersin.
 
-## Eşya tanıma (F3 veya Shift+Click)
-Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas, ya da eşyaya **Shift + sol tık** yap. İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
+## Eşya tanıma (F3 veya Ctrl+Shift+Click)
+Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas, ya da eşyaya **Ctrl + Shift + sol tık** yap (Ayarlar → Kısayollar → Fareyle tanıma'dan Shift + sol tık'a çevirebilirsin). İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
 - İstersen bilgi kutusu yerine büyük **Eşya bul** penceresini açtırabilirsin: Ayarlar → Kısayollar → "Tanınan eşyayı göster".
 - Uygulama imlecin çevresinden küçük bir ekran parçası alır. Eşyanın çerçevesini (1×1, 2×1, döndürülmüş…) bulur ve tarkov.dev'in eşya resimleriyle karşılaştırır. Benzer paketleri (ör. M61 / M80 / TCW SP) ayırmak için sağ üstteki kısa ada da bakar.
 - **Ad okuma:** Simgeden emin olamazsa imlecin olduğu satırdaki yazıyı okur (ör. eşyanın inceleme penceresinin başlığı) ve eşya adlarıyla eşleştirir. Yazı tanıma Windows'un kendi OCR motoruyla (Windows.Media.Ocr) bu bilgisayarda yapılır; hiçbir şey indirilmez ya da gönderilmez.
@@ -88,7 +88,7 @@ Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üst
 - Eşya bul penceresi 9 saniye sonra kendiliğinden gizlenir (alttaki ince çizgi kalan süreyi gösterir). Farenle üstüne gelirsen ya da tıklarsan açık kalır.
 - İlk açılışta eşya resimleri bir kez indirilir ve dizin hazırlanır (durum çubuğunda "Tanıma hazır · F3" yazana kadar).
 - Tuşu Ayarlar → Kısayollar'dan değiştirebilirsin. Oyunun ekranını sürekli izlemez, belleğini okumaz.
-- **Shift+Click**, açık kaynak [RatScanner](https://github.com/RatScanner/RatScanner) ile aynı yöntemle çalışır: Windows'un düşük seviye fare kancası (`WH_MOUSE_LL`), ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
+- **Ctrl+Shift+Click**, açık kaynak [RatScanner](https://github.com/RatScanner/RatScanner) ile aynı yöntemle çalışır: Windows'un düşük seviye fare kancası (`WH_MOUSE_LL`), ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
   - Dinleyici uygulamanın içinde, Rust ile yazılmıştır: [crates/tc-net/src/clickhook.rs](crates/tc-net/src/clickhook.rs), tamamı okunabilir. Ayrı bir program kurulmaz.
   - Tıklamayı sadece dinler: engellemez, değiştirmez, oyuna hiçbir girdi göndermez, oyun işlemini açmaz, belleğini okumaz. Oyunu sadece öndeki pencerenin işlem adına ya da pencere sınıfına bakarak tanır. Başka programların gönderdiği sahte tıklamaları yok sayar.
   - Ayarlar → Kısayollar → "Fareyle tanıma"dan kapatabilirsin. Kapatınca dinleyici tamamen kapanır.

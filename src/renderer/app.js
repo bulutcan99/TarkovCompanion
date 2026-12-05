@@ -844,6 +844,10 @@ async function setQuestWithChain(id, status) {
 }
 
 // ---------- window (modal) ----------
+// which click recognizes an item in the game: Ctrl+Shift+left click (default) or Shift+left click
+let CLICK_MOD = 'ctrlshift';
+const clickLabel = () => (CLICK_MOD === 'shift' ? 'Shift+Click' : 'Ctrl+Shift+Click');
+
 function modal(title, bodyHtml, buttons) {
   return new Promise((resolve) => {
     $('modalTitle').innerHTML = title;
@@ -1022,16 +1026,17 @@ async function openSettings() {
     <div class="field"><label>${T('Tanıma sonucu nerede görünsün?')}</label>
       <select id="setScanDisplay"><option value="tip" ${s.scanDisplay !== 'window' ? 'selected' : ''}>${T('İmlecin yanında küçük kutu (birkaç saniyede kaybolur)')}</option><option value="window" ${s.scanDisplay === 'window' ? 'selected' : ''}>${T('Eşya bul penceresinde (ayrıntılı)')}</option></select></div>
     <div class="field"><label>${T('Fareyle tanıma')}</label>
-      <label class="check"><input type="checkbox" id="setShiftClick" ${s.shiftClick !== false ? 'checked' : ''}/> ${T('Oyunda <b>Shift + sol tık</b> yaptığım eşyayı tanı')}</label>
+      <label class="check"><input type="checkbox" id="setShiftClick" ${s.shiftClick !== false ? 'checked' : ''}/> ${T('Oyunda tıkladığım eşyayı tanı')}</label>
+      <select id="setClickMod" aria-label="${esc(T('Hangi tık'))}"><option value="ctrlshift" ${s.clickMod !== 'shift' ? 'selected' : ''}>${T('Ctrl + Shift + sol tık (önerilen)')}</option><option value="shift" ${s.clickMod === 'shift' ? 'selected' : ''}>${T('Shift + sol tık')}</option></select>
       ${s.clickHook?.error ? `<span class="bad">✗ ${T('Fare kancası başlatılamadı: {err}', { err: esc(s.clickHook.error) })}</span>` : s.clickHook?.running ? `<span class="ok">✓ ${T('Çalışıyor')}</span>` : s.clickHook?.starting ? `<span class="muted">${T('Başlatılıyor…')}</span>` : ''}
-      <p class="muted">${T("Sadece Tarkov penceresi öndeyken tepki verir. Tıklamayı sadece dinler; engellemez, değiştirmez, oyuna hiçbir şey göndermez, oyunun belleğine dokunmaz. Açık kaynak RatScanner ile aynı yöntem. Görev Yöneticisi'nde <b>TarkovYardimciFare.exe</b> olarak görünür; kapatınca o da kapanır.")}</p></div>
+      <p class="muted">${T("Sadece Tarkov penceresi öndeyken tepki verir. Tıklamayı sadece dinler; engellemez, değiştirmez, oyuna hiçbir şey göndermez, oyunun belleğine dokunmaz. Açık kaynak RatScanner ile aynı yöntem. Shift + sol tık oyunda da bir iş yaptığı için varsayılan Ctrl + Shift + sol tık.")}</p></div>
     </div>
     <div class="set-pane about" data-pane="about" ${tab === 'about' ? '' : 'hidden'}>
       <div class="about-head"><img src="../assets/icon-64.png" alt="" width="40" height="40" /><div><b>Tarkov Companion</b> <span class="muted">v${esc(s.appVersion || '')}</span>
         <div class="muted small">${T('Ücretsiz, açık kaynak (MIT). Battlestate Games ile bağlantılı değildir.')}</div></div></div>
       ${typeof updateSectionHtml === 'function' ? updateSectionHtml(s) : ''}
       <ul class="trust">
-        <li>${T("<b>Oyuna dokunmaz.</b> Oyun işlemine, belleğe, ağ trafiğine ya da BattlEye'a erişmez; enjeksiyon ve girdi otomasyonu yoktur. Shift+Click tanıma fareyi sadece dinler, oyuna hiçbir girdi göndermez.")}</li>
+        <li>${T("<b>Oyuna dokunmaz.</b> Oyun işlemine, belleğe, ağ trafiğine ya da BattlEye'a erişmez; enjeksiyon ve girdi otomasyonu yoktur. Fareyle tanıma fareyi sadece dinler, oyuna hiçbir girdi göndermez.")}</li>
         <li>${T('<b>Sadece okur.</b> Oyunun diske yazdığı log ve ekran görüntüsü dosyalarını okur, onlara hiçbir şey yazmaz.')}</li>
         <li>${T('<b>Hesap bilgisi göndermez.</b> İnternete yalnızca herkese açık görev, harita ve eşya verisi (tarkov.dev) ve yeni sürüm denetimi (GitHub) için çıkar; hesabın, adın ya da ilerlemen gönderilmez.')}</li>
         <li>${T('<b>İlerlemen bu bilgisayarda kalır.</b> Görevler, sayaçlar ve hideout bilgisi uygulama klasöründe JSON olarak tutulur.')}</li>
@@ -1090,7 +1095,7 @@ async function openSettings() {
   wireHotkeyInputs();
   const choice = await p;
   tq.pauseHotkeys(false);
-  const patch = { gameMode: $('setMode')?.value, logsDir: $('setLogs')?.value, screenshotsDir: $('setShots')?.value, shiftClick: !!$('setShiftClick')?.checked, scanDisplay: $('setScanDisplay')?.value, uiLang: $('setUiLang')?.value };
+  const patch = { gameMode: $('setMode')?.value, logsDir: $('setLogs')?.value, screenshotsDir: $('setShots')?.value, shiftClick: !!$('setShiftClick')?.checked, clickMod: $('setClickMod')?.value, scanDisplay: $('setScanDisplay')?.value, uiLang: $('setUiLang')?.value };
   if ($('setAutoUpdate')) patch.autoUpdate = $('setAutoUpdate').checked;
   if ($('setCleanShots')) patch.cleanPositionShots = $('setCleanShots').checked;
   const hk = {};
@@ -1099,6 +1104,7 @@ async function openSettings() {
   if (new Set(used).size !== used.length) toast(T('Aynı tuş iki işe atanmış; kısayollar kaydedilmedi.'), { type: 'err', ms: 6000 });
   else patch.hotkeys = hk;
   $('modalBody').onclick = null;
+  if ((choice === 'detect' || choice === 'save') && patch.clickMod) CLICK_MOD = patch.clickMod;
   if (choice === 'detect') {
     const d = await tq.detectFolders();
     await tq.setSettings({ ...patch, ...(d.logsDir ? { logsDir: d.logsDir } : {}), ...(d.screenshotsDir ? { screenshotsDir: d.screenshotsDir } : {}) });
@@ -1522,6 +1528,7 @@ async function init() {
   if (IS_MAIN && typeof initIntel === 'function') initIntel(); // intel.js
   if (IS_MAIN && typeof initKitsUi === 'function') initKitsUi(); // kitsui.js: kit check
   if (IS_MAIN && typeof initUpdateUi === 'function') tq.getSettings().then(initUpdateUi); // updateui.js
+  tq.getSettings().then((s) => (CLICK_MOD = s.clickMod || 'ctrlshift'));
   if (IS_MAIN && !st.selftest) maybeRunWizard(); // wizard.js
 }
 

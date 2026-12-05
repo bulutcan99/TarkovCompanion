@@ -453,6 +453,10 @@ fn settings_set(patch: &Value) -> Result<Value> {
     if let Some(v) = patch.get("shiftClick").and_then(Value::as_bool) {
         clean.insert("shiftClick".into(), json!(v));
     }
+    if let Some(v) = patch.s("clickMod").filter(|m| *m == "ctrlshift" || *m == "shift") {
+        clean.insert("clickMod".into(), json!(v));
+        tc_net::clickhook::set_need_ctrl(v == "ctrlshift");
+    }
     if let Some(v) = patch.s("scanDisplay").filter(|m| *m == "tip" || *m == "window") {
         clean.insert("scanDisplay".into(), json!(v));
     }

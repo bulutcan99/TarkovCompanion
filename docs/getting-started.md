@@ -37,7 +37,7 @@ After that, the app follows the logs. You can reopen the wizard from the **Setup
 
 ## Settings (⚙)
 - **General:** language, game mode (auto or fixed), folders, the setup wizard, progress and backups.
-- **Shortcuts:** overlay keys, item recognition, Shift+Click.
+- **Shortcuts:** overlay keys, item recognition, Ctrl+Shift+Click.
 - **Privacy & about:** update checks and automatic download, optional wipe stats.
 
 ## Progress, backups and a new wipe
