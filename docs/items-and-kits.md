@@ -31,7 +31,7 @@ How it works:
 - Item icons are downloaded once on first start ("Scan ready · F3" in the status bar when done).
 - You can show the big item finder instead of the tooltip: **Settings → Shortcuts → Show recognized item**. You can also bind a key that opens the last scanned item on the wiki or tarkov.dev.
 
-**Alt+Shift+Click** uses the same method as [RatScanner](https://github.com/RatScanner/RatScanner): a Windows low-level mouse hook (`WH_MOUSE_LL`). It only **listens**: it never blocks or changes a click and never sends input. It reacts only when the foreground window belongs to Escape from Tarkov, and it ignores synthetic clicks from other programs. Turn it off in **Settings → Shortcuts → Mouse recognition**. If the game runs as administrator, Windows hides its clicks from this app; run the app as administrator too, or use F3.
+**Alt+Shift+Click** is noticed by looking at the mouse button and key state (`GetAsyncKeyState`) about 60 times a second. There is no mouse hook: a low-level hook (`WH_MOUSE_LL`, the method [RatScanner](https://github.com/RatScanner/RatScanner) uses) puts the app in the path of every mouse movement and can make the game stutter with high-polling-rate mice. It only **reads** the state: it never blocks or changes a click and never sends input. It reacts only when the foreground window belongs to Escape from Tarkov. Turn it off in **Settings → Shortcuts → Mouse recognition**. If the game runs as administrator, Windows hides its clicks from this app; run the app as administrator too, or use F3.
 
 ## Kits (pre-raid check)
 ![Kits](images/kits.png)

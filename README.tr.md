@@ -88,8 +88,8 @@ Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üst
 - Eşya bul penceresi 9 saniye sonra kendiliğinden gizlenir (alttaki ince çizgi kalan süreyi gösterir). Farenle üstüne gelirsen ya da tıklarsan açık kalır.
 - İlk açılışta eşya resimleri bir kez indirilir ve dizin hazırlanır (durum çubuğunda "Tanıma hazır · F3" yazana kadar).
 - Tuşu Ayarlar → Kısayollar'dan değiştirebilirsin. Oyunun ekranını sürekli izlemez, belleğini okumaz.
-- **Alt+Shift+Click**, açık kaynak [RatScanner](https://github.com/RatScanner/RatScanner) ile aynı yöntemle çalışır: Windows'un düşük seviye fare kancası (`WH_MOUSE_LL`), ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
-  - Dinleyici uygulamanın içinde, Rust ile yazılmıştır: [crates/tc-net/src/clickhook.rs](crates/tc-net/src/clickhook.rs), tamamı okunabilir. Ayrı bir program kurulmaz.
+- **Alt+Shift+Click**, fare tuşu ve klavye durumuna (`GetAsyncKeyState`) saniyede yaklaşık 60 kez bakılarak fark edilir. Fare kancası yoktur: düşük seviye kanca (`WH_MOUSE_LL`) her fare hareketini oyundan önce uygulamadan geçirir ve yüksek polling rate'li farelerde takılmaya yol açabilir. Sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
+  - Kod uygulamanın içinde, Rust ile yazılmıştır: [crates/tc-net/src/clickhook.rs](crates/tc-net/src/clickhook.rs), tamamı okunabilir. Ayrı bir program kurulmaz.
   - Tıklamayı sadece dinler: engellemez, değiştirmez, oyuna hiçbir girdi göndermez, oyun işlemini açmaz, belleğini okumaz. Oyunu sadece öndeki pencerenin işlem adına ya da pencere sınıfına bakarak tanır. Başka programların gönderdiği sahte tıklamaları yok sayar.
   - Ayarlar → Kısayollar → "Fareyle tanıma"dan kapatabilirsin. Kapatınca dinleyici tamamen kapanır.
   - Oyun yönetici olarak çalışıyorsa Windows tıklamaları bu uygulamaya göstermez; o durumda bu uygulamayı da yönetici olarak aç ya da F3'ü kullan.

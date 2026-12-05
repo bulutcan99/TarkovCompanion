@@ -17,7 +17,7 @@ Tarkov Companion is a [Tauri 2](https://tauri.app) app. The UI is plain HTML, CS
 | `crates/tc-logs` | Log and screenshot-name parsers, game session stats, raid tracker |
 | `crates/tc-data` | tarkov.dev data: quests, item database, hideout, map layers, intel, interactive map settings |
 | `crates/tc-vision` | Windows OCR, kit layout reading, short-name matching, name scan, screen capture (memory only) |
-| `crates/tc-net` | LAN squad, phone map server, QR codes, the listen-only mouse hook (`WH_MOUSE_LL`) |
+| `crates/tc-net` | LAN squad, phone map server, QR codes, Alt+Shift+Click and in-game hotkeys (key-state polling, no hooks) |
 | `src-tauri` | The app: IPC dispatch, settings and progress, file watchers, overlay windows, hotkeys, updater, test mode |
 
 - The domain crates (`tc-logs`, `tc-data`, `tc-vision`, `tc-net`) **don't depend on Tauri**. When they need to notify the UI they take a `tc_core::Emit` (`Arc<dyn Fn(&str, Value)>`).

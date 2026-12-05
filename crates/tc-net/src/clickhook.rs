@@ -1,12 +1,14 @@
-//! Shift+Click item recognition — same method as RatScanner (open source): a Windows low-level mouse hook
-//! (WH_MOUSE_LL). It used to be a separate C# program (src/native/TarkovYardimciFare.cs); it now runs inside this process,
-//! on its own thread.
+//! Alt+Shift+Click (or Shift+Click) item recognition.
 //!
-//! LISTEN ONLY: it never blocks or alters a click (every event is passed on unchanged via CallNextHookEx),
-//! sends no input, does NOT open the game process, and does not read its memory. It recognises the game by comparing the process id
-//! of the foreground window against "EscapeFromTarkov.exe" in the process list (Toolhelp snapshot, no handle is opened),
-//! or by window class/title (UnityWndClass + "EscapeFromTarkov").
-//! Fake (injected) clicks sent by other programs are ignored.
+//! No hook: an earlier version used a low-level mouse hook (WH_MOUSE_LL, like RatScanner), but with such a hook Windows
+//! passes every mouse movement through this app before the game gets it, which can make the game stutter with
+//! high-polling-rate mice. Instead a small thread looks at the button and key state (GetAsyncKeyState) about 60 times a
+//! second, so it is never in the way of the game's input.
+//!
+//! It only READS key state: it never blocks or alters a click, sends no input, does NOT open the game process, and does
+//! not read its memory. It recognises the game by comparing the process id of the foreground window against
+//! "EscapeFromTarkov.exe" in the process list (Toolhelp snapshot, no handle is opened), or by window class/title
+//! (UnityWndClass + "EscapeFromTarkov").
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +36,8 @@ struct Shared {
     is_enabled: Box<dyn Fn() -> bool + Send + Sync>,
     on_shift_click: Box<dyn Fn() + Send + Sync>,
     any_window: AtomicBool,
+    /// asks the polling thread to end
+    stop: AtomicBool,
     last: Mutex<Option<Instant>>,
     st: Mutex<St>,
 }
@@ -69,6 +73,7 @@ pub fn create_click_hook(
             is_enabled: Box::new(is_enabled),
             on_shift_click: Box::new(on_shift_click),
             any_window: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
             last: Mutex::new(None),
             st: Mutex::new(St { running: false, starting: false, error: None, thread_id: 0, thread: None }),
         }),
@@ -91,6 +96,7 @@ impl ClickHook {
             st.error = None;
             st.starting = true;
         }
+        self.sh.stop.store(false, Ordering::SeqCst);
         let (tx, rx) = std::sync::mpsc::channel::<Result<u32, String>>();
         let sh = self.sh.clone();
         let spawned = std::thread::Builder::new().name("tc-clickhook".into()).spawn(move || imp::run(sh, tx));
@@ -123,15 +129,14 @@ impl ClickHook {
     }
     /// Removes the hook and ends the thread.
     pub fn stop(&self) {
-        let (tid, th) = {
+        let th = {
             let mut st = self.sh.st.lock();
             st.running = false;
             st.starting = false;
-            (std::mem::take(&mut st.thread_id), st.thread.take())
+            st.thread_id = 0;
+            st.thread.take()
         };
-        if tid != 0 {
-            imp::quit(tid);
-        }
+        self.sh.stop.store(true, Ordering::SeqCst);
         if let Some(h) = th {
             let _ = h.join();
         }
@@ -161,54 +166,30 @@ impl Drop for ClickHook {
 }
 
 #[cfg(windows)]
-mod imp {
+pub(crate) mod imp {
     use super::Shared;
-    use std::cell::RefCell;
     use std::sync::atomic::Ordering;
-    use std::sync::mpsc::{Sender, SyncSender};
+    use std::sync::mpsc::Sender;
     use std::sync::Arc;
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM};
+    use std::time::Duration;
+    use windows::Win32::Foundation::{CloseHandle, HWND};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, PeekMessageW,
-        PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, WH_MOUSE_LL,
-        WM_LBUTTONDOWN, WM_QUIT,
-    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_SHIFT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
 
-    thread_local! {
-        // The hook procedure runs on the thread that installed it; it forwards the event to the supervisor thread.
-        static EVENTS: RefCell<Option<SyncSender<()>>> = const { RefCell::new(None) };
+    /// How often the key state is looked at (Windows rounds a sleep up to its ~16 ms tick, so ~60 times a second;
+    /// a click or key press lasts longer than that).
+    pub(crate) const POLL: Duration = Duration::from_millis(8);
+
+    /// (held now, pressed since the previous look). The second is only a hint (Windows shares it between programs).
+    pub(crate) fn key_state(k: u16) -> (bool, bool) {
+        let s = unsafe { GetAsyncKeyState(k as i32) } as u16;
+        (s & 0x8000 != 0, s & 1 != 0)
     }
-
-    fn down(k: u16) -> bool {
-        (unsafe { GetAsyncKeyState(k as i32) } as u16 & 0x8000) != 0
-    }
-
-    unsafe extern "system" fn hook_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-        // Shift held (plus Alt when that's the setting, never without it), no Ctrl; not an injected click. Only reads information.
-        if code >= 0
-            && w.0 as u32 == WM_LBUTTONDOWN
-            && down(VK_SHIFT.0)
-            && !down(VK_CONTROL.0)
-            && down(VK_MENU.0) == super::NEED_ALT.load(Ordering::Relaxed)
-        {
-            let ms = &*(l.0 as *const MSLLHOOKSTRUCT);
-            if ms.flags & LLMHF_INJECTED == 0 {
-                EVENTS.with(|e| {
-                    if let Some(tx) = &*e.borrow() {
-                        let _ = tx.try_send(());
-                    }
-                });
-            }
-        }
-        // The event is always passed on unchanged (never swallowed)
-        CallNextHookEx(None, code, w, l)
+    pub(crate) fn down(k: u16) -> bool {
+        key_state(k).0
     }
 
     fn wide_to_string(b: &[u16], n: i32) -> String {
@@ -216,7 +197,7 @@ mod imp {
     }
 
     /// Is the foreground window Tarkov's? (IsTarkovForeground logic from RatScanner; the game process is not opened)
-    pub(super) fn tarkov_foreground() -> bool {
+    pub(crate) fn tarkov_foreground() -> bool {
         unsafe {
             let fg: HWND = GetForegroundWindow();
             if fg.0.is_null() {
@@ -258,51 +239,25 @@ mod imp {
     }
 
     pub(super) fn run(sh: Arc<Shared>, ready: Sender<Result<u32, String>>) {
-        // Supervisor: a separate thread so the window check does not hold up the hook
-        let (tx, rx) = std::sync::mpsc::sync_channel::<()>(16);
-        let sh2 = sh.clone();
-        let checker = std::thread::Builder::new().name("tc-clickhook-check".into()).spawn(move || {
-            while rx.recv().is_ok() {
-                if sh2.any_window.load(Ordering::Relaxed) || tarkov_foreground() {
-                    sh2.handle();
-                }
+        let _ = ready.send(Ok(1));
+        let mut was = true; // a button already held when it starts doesn't count
+        let _ = key_state(VK_LBUTTON.0); // clear the "pressed since" hint
+        while !sh.stop.load(Ordering::SeqCst) {
+            std::thread::sleep(POLL);
+            let (now, since) = key_state(VK_LBUTTON.0);
+            // pressed now and not at the last look; or pressed and let go in between
+            let pressed = !was && (now || since);
+            was = now;
+            if pressed
+                && down(VK_SHIFT.0)
+                && !down(VK_CONTROL.0)
+                && down(VK_MENU.0) == super::NEED_ALT.load(Ordering::Relaxed)
+                && (sh.any_window.load(Ordering::Relaxed) || tarkov_foreground())
+            {
+                sh.handle();
             }
-        });
-        if let Err(e) = checker {
-            let _ = ready.send(Err(tc_core::T!("Fare dinleyicisi başlatılamadı: {err}. F3 her durumda çalışır.", err = e)));
-            return;
         }
-        EVENTS.with(|e| *e.borrow_mut() = Some(tx));
-        unsafe {
-            let tid = GetCurrentThreadId();
-            let mut msg = MSG::default();
-            // Create the message queue so that PostThreadMessage works
-            let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
-            let hmod = GetModuleHandleW(PCWSTR::null()).ok();
-            let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(hook_proc), hmod.map(|h| h.into()), 0);
-            let hook = match hook {
-                Ok(h) => h,
-                Err(e) => {
-                    EVENTS.with(|e| *e.borrow_mut() = None);
-                    let code = (e.code().0 as u32 & 0xFFFF).to_string();
-                    let _ =
-                        ready.send(Err(tc_core::T!("Windows fare kancasını açmadı (kod {code}). F3 her durumda çalışır.", code = code)));
-                    return;
-                }
-            };
-            let _ = ready.send(Ok(tid));
-            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
-            let _ = UnhookWindowsHookEx(hook);
-        }
-        EVENTS.with(|e| *e.borrow_mut() = None); // the supervisor ends
-        let mut st = sh.st.lock();
-        st.running = false;
-    }
-
-    pub(super) fn quit(tid: u32) {
-        unsafe {
-            let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
-        }
+        sh.st.lock().running = false;
     }
 }
 
@@ -314,7 +269,6 @@ mod imp {
     pub(super) fn run(_sh: Arc<Shared>, ready: Sender<Result<u32, String>>) {
         let _ = ready.send(Err(tc_core::T!("Fare dinleyicisi başlatılamadı. F3 her durumda çalışır.")));
     }
-    pub(super) fn quit(_tid: u32) {}
 }
 
 #[cfg(test)]

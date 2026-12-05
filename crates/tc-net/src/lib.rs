@@ -1,6 +1,6 @@
-//! LAN squad, phone map server, QR, mouse hook (squad.js, phone.js, clickhook.js + TarkovYardimciFare.cs).
-//! RULE: the game process, its memory, its network traffic and BattlEye are never touched. The mouse hook ONLY LISTENS
-//! (it neither blocks nor alters events, sends no input). No external server; squad and phone work on the local network only.
+//! LAN squad, phone map server, QR, Alt+Shift+Click and in-game hotkeys (key-state polling, no hooks) (squad.js, phone.js, clickhook.js + TarkovYardimciFare.cs).
+//! RULE: the game process, its memory, its network traffic and BattlEye are never touched. Click and hotkey detection ONLY READS
+//! key state (it neither blocks nor alters input, sends none). No external server; squad and phone work on the local network only.
 //! If called from within a Tokio runtime it uses that runtime, otherwise its own small one.
 //!
 //! Genel API:
