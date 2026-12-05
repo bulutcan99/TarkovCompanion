@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.11 (2026-12-06)
 - Updates are your call: a few seconds after the app opens (and every 30 minutes) it checks for a new version and tells you right away, with a Windows notification (held back until you're out of a raid), a message with an **Update now** button, and the **Update** button in the status bar. Nothing is downloaded in the background any more; one click downloads the update, checks its signature, installs it and reopens the app. The "download automatically" setting is gone.
 
 ## 1.1.0-beta.10 (2026-12-06)
