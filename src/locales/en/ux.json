@@ -76,5 +76,8 @@
   "Bir raid'e girip çıktığında burada görünür. Raid'ler oyunun loglarından okunur; oyunun sildiği eski loglar geri gelmez, ama bu uygulama gördüğü raid'leri saklar.": "A raid shows up here after you play one. Raids are read from the game's logs; old logs the game deleted don't come back, but this app keeps the raids it has seen.",
   "BEAR + USEC": "BEAR + USEC",
   "BEAR": "BEAR",
-  "USEC": "USEC"
+  "USEC": "USEC",
+  "Alarm: ≤ {price}": "Alert: ≤ {price}",
+  "Fiyat alarmı kur": "Set a price alert",
+  "Bit pazarı fiyatı bu değere ya da altına inince bir kez bildirim gelir": "You get one notification when the flea price drops to this value or below"
 }

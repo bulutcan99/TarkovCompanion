@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Items: a **Set a price alert** button in every item's details (it shows the alert once set), so an alert takes one click instead of watching the item and going to the Watch tab. **All items** is now the first tab. **Open details** in the right-click menu jumps the details panel to the top and briefly highlights it, so it's clear it worked.
 - Overview → Prestige: type your roubles and skill levels next to the conditions the game files don't tell; they turn into ✓ or ✗ and count toward the total. Item conditions use your counts from the app. Values are kept per game mode on this PC.
 
 ## 1.1.0-beta.7 (2026-12-05)

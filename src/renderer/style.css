@@ -1133,3 +1133,9 @@ nav.pages .nav-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 6p
 .ov-prestige li.bad .ov-pc::first-letter { color: var(--bad); }
 .ov-pin { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .ov-pin input[type=text] { width: 120px; padding: 3px 8px; font-variant-numeric: tabular-nums; }
+/* item details: price alert in one click; "Open details" from the right-click menu flashes the panel */
+.id-acts { margin-top: 8px; }
+.id-acts button { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; min-height: 26px; }
+.id-acts button:hover { background: var(--hover); border-color: var(--line-2); }
+.id-acts button.on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+#itemDetail.flash { animation: qflash 1.1s ease-out; }

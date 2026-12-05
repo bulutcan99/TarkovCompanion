@@ -421,6 +421,13 @@ async function askItemAlert(id) {
   toast(priceAlerts[id] ? T('Fiyat alarmı: {name} ≤ {price}', { name: it.name, price: rub(priceAlerts[id]) }) : T('Fiyat alarmı kaldırıldı'), { type: 'ok' });
   renderItems();
 }
+// "Price alert" button in the item details: sets, changes or shows the alert in one click
+function alertBtn(id) {
+  const it = itemOf(id);
+  if (!it?.flea) return `<div class="id-acts"><span class="muted small">${T('Bit pazarında satılmıyor; fiyat alarmı kurulamaz.')}</span></div>`;
+  const cur = priceAlerts[id];
+  return `<div class="id-acts"><button class="${cur ? 'on' : ''}" data-ialert="${id}" title="${esc(T('Bit pazarı fiyatı bu değere ya da altına inince bir kez bildirim gelir'))}">🔔 ${cur ? T('Alarm: ≤ {price}', { price: rub(cur) }) : T('Fiyat alarmı kur')}</button></div>`;
+}
 function itemMenu(id, x, y) {
   document.getElementById('itemMenu')?.remove();
   const it = itemOf(id);
@@ -452,6 +459,11 @@ function itemMenu(id, x, y) {
       idb.selected = id;
       markSelected();
       renderItemDetail();
+      const d = $('itemDetail');
+      d.scrollTop = 0;
+      d.classList.remove('flash');
+      void d.offsetWidth; // restart the flash
+      d.classList.add('flash');
     }
   };
 }
@@ -543,7 +555,8 @@ function itemDetailHtml(id, { compact = false } = {}) {
   return `<div class="id-head">
       ${itemImg(id, 'big')}
       <div><h3>${esc(it.name)} ${compact ? '' : starBtn(id)}</h3><div class="muted">${esc(it.short)}${it.slots ? ` · ${it.slots === 1 ? T('1 hücre') : T('{n} hücre', { n: it.slots })}` : ''}</div>
-      <div class="id-links">${it.wiki ? `<button class="link" data-wiki="${esc(it.wiki)}" title="${T('Wiki sayfasını tarayıcıda aç')}">Wiki ↗</button>` : ''}${it.link ? `<button class="link" data-wiki="${esc(it.link)}" title="${T('tarkov.dev sayfasını tarayıcıda aç')}">tarkov.dev ↗</button>` : ''}</div></div>
+      <div class="id-links">${it.wiki ? `<button class="link" data-wiki="${esc(it.wiki)}" title="${T('Wiki sayfasını tarayıcıda aç')}">Wiki ↗</button>` : ''}${it.link ? `<button class="link" data-wiki="${esc(it.link)}" title="${T('tarkov.dev sayfasını tarayıcıda aç')}">tarkov.dev ↗</button>` : ''}</div>
+      ${compact ? '' : alertBtn(id)}</div>
     </div>
     ${typeof sqNeedLine === 'function' ? sqNeedLine(id) : ''}
     ${n.total || n.questRefs.length ? `<div class="need-box"><div>${T('<b>{n}</b> gerekli', { n: n.total })}${n.fir ? ` · <i class="fir">FiR ${n.fir}</i>` : ''}${n.nextHideout ? ` · ${T('sonraki hideout seviyelerinde {n}', { n: n.nextHideout })}` : ''}</div>
@@ -782,6 +795,8 @@ function wireItems() {
       localStorage.setItem('keyFilter', idb.keyFilter);
       return renderItems();
     }
+    const al = e.target.closest('[data-ialert]');
+    if (al) return askItemAlert(al.dataset.ialert);
     const star = e.target.closest('[data-istar]');
     if (star) {
       const id = star.dataset.istar;
