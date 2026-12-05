@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.10 (2026-12-06)
 - Updates reach an app that stays open: it checks for a new version every 30 minutes (was every 6 hours; after a failed check it tries again in 5 minutes), and when the update is downloaded a Windows notification says so, not only a message inside the window, which may be behind the game. The notification waits until you're out of a raid.
 
 ## 1.1.0-beta.9 (2026-12-06)
