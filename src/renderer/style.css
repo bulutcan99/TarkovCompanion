@@ -1127,3 +1127,9 @@ nav.pages .nav-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 6p
 /* quest tree: the search box gives way so the colour legend always fits */
 #page-tree .page-head .row { flex-wrap: wrap; row-gap: 6px; }
 #treeSearch { flex: 1 1 220px; min-width: 0; }
+/* prestige: your own value next to a condition the game files don't tell */
+.ov-prestige li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
+.ov-pc { display: inline-block; min-width: 230px; }
+.ov-prestige li.bad .ov-pc::first-letter { color: var(--bad); }
+.ov-pin { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.ov-pin input[type=text] { width: 120px; padding: 3px 8px; font-variant-numeric: tabular-nums; }

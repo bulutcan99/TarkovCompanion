@@ -311,6 +311,16 @@ const loadingCard = (label) => `<div class="ov-stat"><div class="label">${label}
 
 // ---------- prestige: the next level's conditions, checked against what the app knows ----------
 const prestigeKey = () => `prestige:${state.mode}`;
+// What you typed for conditions the game files don't tell (roubles, skill levels, other): { conditionId: value }, per mode
+const prestigeInKey = () => `prestigeIn:${state.mode}`;
+function prestigeIn() {
+  try {
+    return JSON.parse(localStorage.getItem(prestigeInKey()) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+const OV_RUB = '5449016a4bdc2d6f028b456f';
 function prestigeHtml() {
   const list = state.prestige || [];
   if (!list.length) return '';
@@ -319,9 +329,12 @@ function prestigeHtml() {
   const pick = `<select id="ovPrestige">${[0, ...list.map((p) => p.level)].map((n) => `<option value="${n}" ${n === cur ? 'selected' : ''}>${n ? T('Prestij {n}', { n }) : T('Prestij yok')}</option>`).join('')}</select>`;
   if (!next) return `<div class="ov-sec ov-box"><div class="label">${T('Prestij')}</div><p class="ok">${T('Son prestij seviyesindesin.')}</p>${pick}</div>`;
   const hl = state.progress.hideout || {};
+  const mine = prestigeIn();
   let ok = 0, known = 0;
   const rows = (next.conditions || []).map((c) => {
-    let txt, st = null;
+    let txt, st = null, inp = '';
+    const v = mine[c.id];
+    const num = (ph, unit) => `<span class="ov-pin">${T(ph)} <input type="text" inputmode="numeric" data-pin="${esc(c.id)}" value="${v != null && v !== '' ? esc(fmtNum(v)) : ''}" placeholder="?" aria-label="${esc(T(ph))}"/>${unit}</span>`;
     if (c.type === 'playerLevel') {
       txt = T('Seviye {n}', { n: c.playerLevel });
       if (state.progress.level) st = state.progress.level >= c.playerLevel;
@@ -333,17 +346,35 @@ function prestigeHtml() {
       const name = (typeof hs !== 'undefined' && hs.stationById?.get(c.station)?.name) || 'Hideout';
       txt = `${name} ${T('Sv {n}', { n: c.stationLevel })}`;
       st = (hl[c.station] ?? 0) >= c.stationLevel;
+    } else if (c.type === 'haveItem' && c.items?.[0] === OV_RUB) {
+      txt = `${fmtNum(c.count)} ₽`;
+      inp = num('sende:', ' ₽');
+      if (v != null && v !== '') st = +v >= c.count;
     } else if (c.type === 'haveItem') {
-      txt = c.items?.[0] === '5449016a4bdc2d6f028b456f' ? `${fmtNum(c.count)} ₽` : `${c.count}× ${esc(itemOf(c.items?.[0])?.name || T('eşya'))}`;
-    } else txt = c.type;
+      // items: your own counts from the app
+      const id = c.items?.[0];
+      txt = `${c.count}× ${esc(itemOf(id)?.name || T('eşya'))}`;
+      if (idb.data && id) {
+        st = haveOf(id) >= c.count;
+        inp = `<span class="muted small">${T('sende {n}', { n: haveOf(id) })}</span>`;
+      }
+    } else if (c.type === 'skill') {
+      txt = T('{skill} becerisi {n}', { skill: esc(c.skill || '?'), n: c.level });
+      inp = num('seviyen:', '');
+      if (v != null && v !== '') st = +v >= c.level;
+    } else {
+      txt = esc(c.type);
+      inp = `<label class="check ov-pin"><input type="checkbox" data-pin="${esc(c.id)}" ${v ? 'checked' : ''}/> ${T('tamam')}</label>`;
+      if (v) st = true;
+    }
     if (st != null) known++;
     if (st) ok++;
-    return `<li class="${st == null ? 'muted' : st ? 'ok' : 'bad'}">${st == null ? '?' : st ? '✓' : '✗'} ${txt}${c.type === 'taskStatus' && !st ? ` <button class="ov-link inline" data-ovreveal="${esc(c.task)}">${T('göster')}</button>` : ''}</li>`;
+    return `<li class="${st == null ? 'muted' : st ? 'ok' : 'bad'}"><span class="ov-pc">${st == null ? '?' : st ? '✓' : '✗'} ${txt}</span>${inp}${c.type === 'taskStatus' && !st ? ` <button class="ov-link inline" data-ovreveal="${esc(c.task)}">${T('göster')}</button>` : ''}</li>`;
   });
   return `<div class="ov-sec ov-box"><div class="label">${T('Prestij {n} hazırlığı', { n: next.level })}</div>
     <div class="ov-facts"><div><span class="label">${T('Tamam')}</span><b>${ok}/${known}</b></div><div><span class="label">${T('Şu an')}</span><b>${pick}</b></div></div>
     <ul class="ov-prestige">${rows.join('')}</ul>
-    <p class="muted small">${T('Koşullar tarkov.dev verisinden. "?" olanları (ruble, beceri…) uygulama bilemez, oyunda kontrol et.')}</p></div>`;
+    <p class="muted small">${T('Koşullar tarkov.dev verisinden. Ruble ve beceri seviyesini oyun dosyaları söylemez: yanlarına kendin yaz, bu bilgisayarda saklanır.')}</p></div>`;
 }
 
 // ---------- PvP Season countdown (only in Season mode) ----------
@@ -570,6 +601,19 @@ function wireOverview() {
       ov.items.cat = e.target.value;
       localStorage.setItem('ovItemCat', ov.items.cat);
       return ovRedrawItemList();
+    }
+    if (e.target.dataset?.pin) {
+      // a value typed next to a prestige condition ("5.000.000", "5,000,000" and "5000000" all work)
+      const all = prestigeIn();
+      const t = e.target;
+      if (t.type === 'checkbox') all[t.dataset.pin] = t.checked;
+      else {
+        const digits = t.value.replace(/[^0-9]/g, '');
+        if (digits) all[t.dataset.pin] = +digits;
+        else delete all[t.dataset.pin];
+      }
+      localStorage.setItem(prestigeInKey(), JSON.stringify(all));
+      return renderOverview();
     }
     if (e.target.id !== 'ovPrestige') return;
     localStorage.setItem(prestigeKey(), e.target.value);

@@ -83,5 +83,11 @@
   "Bütün türler": "All types",
   "Collector eşyaları": "Collector items",
   "raidde bulunmuş olmalı": "must be found in raid",
-  "Toplanacak eşyalarda göster": "Show in Items to collect"
+  "Toplanacak eşyalarda göster": "Show in Items to collect",
+  "sende:": "you have:",
+  "seviyen:": "your level:",
+  "sende {n}": "you have {n}",
+  "{skill} becerisi {n}": "{skill} skill {n}",
+  "tamam": "done",
+  "Koşullar tarkov.dev verisinden. Ruble ve beceri seviyesini oyun dosyaları söylemez: yanlarına kendin yaz, bu bilgisayarda saklanır.": "Conditions come from tarkov.dev. The game files don't tell your roubles or skill levels: type them next to the condition; they stay on this PC."
 }

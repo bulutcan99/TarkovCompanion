@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Overview → Prestige: type your roubles and skill levels next to the conditions the game files don't tell; they turn into ✓ or ✗ and count toward the total. Item conditions use your counts from the app. Values are kept per game mode on this PC.
+
 ## 1.1.0-beta.7 (2026-12-05)
 - Hotkeys another program holds (often a second copy of the app) no longer bring up a long list: one short line names the keys, and the app quietly tries again every 15 seconds for 10 minutes and says when they work.
 - The Kappa items are counted in one place: Overview → Items to collect with the Kappa quests filter (it already held Collector's items). Goals now shows just how many Collector items you have, with a button that opens that list.
