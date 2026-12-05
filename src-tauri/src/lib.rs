@@ -90,21 +90,22 @@ pub fn window_builder<'a>(app: &'a AppHandle, label: &'a str, view: &str) -> Web
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    // Test mode only: TQ_SELFTEST_POS="x,y" opens the window there (e.g. on a second monitor)
+    let test_pos = std::env::var("TQ_SELFTEST").ok().and(std::env::var("TQ_SELFTEST_POS").ok()).and_then(|p| {
+        let (x, y) = p.split_once(',')?;
+        Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))
+    });
     let w = window_builder(app, "main", "main")
         .title(APP_NAME)
         .inner_size(1500.0, 900.0)
         .min_inner_size(900.0, 560.0)
         .background_color(tauri::window::Color(0x14, 0x16, 0x1a, 0xff))
-        .visible(true)
+        .visible(test_pos.is_none())
         .build()?;
-    // Test mode only: TQ_SELFTEST_POS="x,y" opens the window there (e.g. on a second monitor)
-    if std::env::var("TQ_SELFTEST").is_ok() {
-        if let Some((x, y)) = std::env::var("TQ_SELFTEST_POS").ok().and_then(|p| {
-            let (x, y) = p.split_once(',')?;
-            Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))
-        }) {
-            let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
-        }
+    // Test mode only: the window is created hidden, moved, then shown, so it never flashes on the main monitor
+    if let Some((x, y)) = test_pos {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+        let _ = w.show();
     }
     w.on_window_event(|e| {
         if let tauri::WindowEvent::Destroyed = e {
