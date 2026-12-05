@@ -44,7 +44,7 @@ More: [Privacy and safety](docs/privacy-and-safety.md).
 2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you: **More info → Run anyway**.
 3. The setup wizard asks for your level and active quests once; after that the logs keep things up to date.
 
-Updates install themselves: the app checks GitHub Releases, downloads in the background and verifies the update's signature.
+Updates are one click: the app checks GitHub Releases, tells you when a new version is out, and when you click Update it downloads it, verifies its signature, installs it and reopens.
 
 ## Documentation
 - [Getting started](docs/getting-started.md): install, setup wizard, first raid, progress and backups

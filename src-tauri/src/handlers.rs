@@ -375,8 +375,8 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             updater::status()
         }
         "update:install" => {
-            updater::install();
-            Value::Null
+            tauri::async_runtime::spawn(updater::update_now()); // downloads first if needed
+            updater::status()
         }
 
         "selftest:report" => {
@@ -459,9 +459,6 @@ fn settings_set(patch: &Value) -> Result<Value> {
     }
     if let Some(v) = patch.s("scanDisplay").filter(|m| *m == "tip" || *m == "window") {
         clean.insert("scanDisplay".into(), json!(v));
-    }
-    if let Some(v) = patch.get("autoUpdate").and_then(Value::as_bool) {
-        clean.insert("autoUpdate".into(), json!(v));
     }
     if let Some(v) = patch.get("cleanPositionShots").and_then(Value::as_bool) {
         clean.insert("cleanPositionShots".into(), json!(v));

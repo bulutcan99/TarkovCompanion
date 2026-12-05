@@ -1097,7 +1097,6 @@ async function openSettings() {
   const choice = await p;
   tq.pauseHotkeys(false);
   const patch = { gameMode: $('setMode')?.value, logsDir: $('setLogs')?.value, screenshotsDir: $('setShots')?.value, shiftClick: !!$('setShiftClick')?.checked, clickMod: $('setClickMod')?.value, scanDisplay: $('setScanDisplay')?.value, uiLang: $('setUiLang')?.value };
-  if ($('setAutoUpdate')) patch.autoUpdate = $('setAutoUpdate').checked;
   if ($('setCleanShots')) patch.cleanPositionShots = $('setCleanShots').checked;
   const hk = {};
   for (const el of document.querySelectorAll('.hk')) hk[el.dataset.hk] = el.dataset.accel;

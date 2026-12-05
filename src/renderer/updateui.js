@@ -1,4 +1,5 @@
-// Auto-update UI: status bar badge, "ready" notification and the Settings → About section
+// Update UI: status bar badge, "new version" message and the Settings → About section.
+// Nothing is downloaded until the user clicks Update; then it downloads, installs and restarts the app.
 const upd = { s: null, toasted: null };
 
 function updateText(s) {
@@ -15,7 +16,7 @@ function updateText(s) {
     case 'downloading':
       return T('v{v} indiriliyor… %{p}', { v: s.version || '', p: s.percent || 0 });
     case 'ready':
-      return T('v{v} hazır: yeniden başlatınca kurulur', { v: s.version });
+      return T('v{v} kuruluyor, uygulama yeniden açılacak…', { v: s.version });
     case 'error':
       return T('Güncelleme denetlenemedi: {err}', { err: s.error || '' });
     default:
@@ -28,10 +29,10 @@ function updateBadge() {
   const el = $('sbUpd');
   if (!el) return;
   const s = upd.s;
-  const ready = s?.state === 'ready';
-  el.hidden = !(ready || s?.state === 'downloading' || s?.state === 'available');
-  el.classList.toggle('sb-update', ready);
-  el.textContent = ready ? '⬆ ' + T('Güncelle (v{v})', { v: s.version }) : s?.state === 'downloading' ? `⬇ v${s.version || ''} ${s.percent || 0}%` : '⬆ v' + (s?.version || '');
+  const offer = s?.state === 'available' || s?.state === 'ready';
+  el.hidden = !(offer || s?.state === 'downloading');
+  el.classList.toggle('sb-update', offer);
+  el.textContent = offer ? '⬆ ' + T('Güncelle (v{v})', { v: s.version }) : `⬇ v${s?.version || ''} ${s?.percent || 0}%`;
   el.title = updateText(s);
 }
 
@@ -41,17 +42,15 @@ function renderUpdateBox() {
   const s = upd.s || {};
   const off = s.state === 'disabled';
   box.querySelector('.upd-msg').textContent = updateText(s);
-  box.querySelector('[data-upd="check"]').hidden = off || s.state === 'ready';
-  box.querySelector('[data-upd="download"]').hidden = s.state !== 'available';
-  box.querySelector('[data-upd="install"]').hidden = s.state !== 'ready';
+  box.querySelector('[data-upd="check"]').hidden = off || ['available', 'downloading', 'ready'].includes(s.state);
+  box.querySelector('[data-upd="install"]').hidden = !['available', 'ready'].includes(s.state);
 }
 
 // HTML placed inside Settings → About
 function updateSectionHtml(st) {
   return `<div class="field" id="updBox"><label>${T('Güncellemeler')}</label>
     <div class="line"><span class="upd-msg muted"></span></div>
-    <div class="line"><button data-upd="check">${T('Şimdi denetle')}</button><button data-upd="download" hidden>${T('İndir')}</button><button data-upd="install" class="primary" hidden>${T('Yeniden başlat ve kur')}</button></div>
-    <label class="check"><input type="checkbox" id="setAutoUpdate" ${st.autoUpdate !== false ? 'checked' : ''}/> ${T('Yeni sürümleri arka planda otomatik indir')}</label>
+    <div class="line"><button data-upd="check">${T('Şimdi denetle')}</button><button data-upd="install" class="primary" hidden>${T('Şimdi güncelle')}</button></div>
     <p class="muted">${T('Uygulama yalnızca GitHub\'a en son sürümü sorar; hesabın ya da ilerlemen gönderilmez. Güncelleme oyuna dokunmaz, ilerlemen korunur.')}</p></div>`;
 }
 
@@ -59,27 +58,31 @@ function updateClick(e) {
   const a = e.target.dataset?.upd;
   if (!a) return false;
   if (a === 'check') tq.updateCheck();
-  else if (a === 'download') tq.updateDownload();
   else if (a === 'install') tq.updateInstall();
   return true;
 }
 
+// "New version" message with an Update button, once per version
+function offerUpdate(s) {
+  if (s?.state !== 'available' || upd.toasted === s.version) return;
+  upd.toasted = s.version;
+  toast(T('Tarkov Companion v{v} çıktı. Güncellemek istersen indirip kurar ve uygulamayı yeniden açar.', { v: s.version }), {
+    type: 'ok',
+    ms: 30000,
+    action: { label: T('Şimdi güncelle'), fn: () => tq.updateInstall() },
+  });
+}
+
 async function initUpdateUi(st) {
   const el = $('sbUpd');
-  if (el) el.onclick = () => (upd.s?.state === 'ready' ? tq.updateInstall() : ((openSettings.tab = 'about'), openSettings()));
+  if (el) el.onclick = () => (['available', 'ready'].includes(upd.s?.state) ? tq.updateInstall() : ((openSettings.tab = 'about'), openSettings()));
   upd.s = st.update;
   updateBadge();
   tq.onUpdateStatus((s) => {
     upd.s = s;
     updateBadge();
     renderUpdateBox();
-    if (s.state === 'ready' && upd.toasted !== s.version) {
-      upd.toasted = s.version;
-      toast(T('Tarkov Companion v{v} indirildi. Şimdi yeniden başlat ya da uygulamayı kapatınca kendiliğinden kurulsun.', { v: s.version }), {
-        type: 'ok',
-        ms: 20000,
-        action: { label: T('Yeniden başlat'), fn: () => tq.updateInstall() },
-      });
-    }
+    offerUpdate(s);
   });
+  offerUpdate(st.update); // found before this window was ready
 }

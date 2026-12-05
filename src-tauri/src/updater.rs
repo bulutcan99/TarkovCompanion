@@ -1,5 +1,6 @@
-//! Auto-update (updater.js): checks latest.json on GitHub Releases, verifies the signature,
-//! downloads in the background; installs when the user confirms or when the app closes.
+//! Updates: checks latest.json on GitHub Releases soon after start and every 30 min. A new version is announced (Windows
+//! notification + a message in the window); nothing is downloaded until the user clicks Update, which downloads,
+//! verifies the signature, installs and restarts the app.
 //! Unrelated to the game; no account, progress or personal data is sent.
 use crate::emit;
 use once_cell::sync::Lazy;
@@ -55,9 +56,6 @@ pub fn status() -> Value {
 fn state_is(s: &str) -> bool {
     UP.lock().state["state"] == s
 }
-fn auto_download() -> bool {
-    crate::state::ST.lock().settings.get("autoUpdate").and_then(Value::as_bool) != Some(false)
-}
 
 /// Disabled in development builds and in self-test
 fn disabled_reason() -> Option<&'static str> {
@@ -75,10 +73,10 @@ pub fn init(_app: &AppHandle) {
         return set(json!({ "state": "disabled", "error": r }));
     }
     tauri::async_runtime::spawn(async {
-        tokio::time::sleep(Duration::from_secs(15)).await; // don't slow down startup
+        tokio::time::sleep(Duration::from_secs(4)).await; // once the window is up
         loop {
             check().await;
-            notify_ready();
+            notify_available();
             tokio::time::sleep(if state_is("error") { RETRY_AFTER } else { CHECK_EVERY }).await;
         }
     });
@@ -98,12 +96,7 @@ pub async fn check() -> Value {
         Ok(Some(u)) => {
             let v = u.version.clone();
             UP.lock().update = Some(u);
-            if auto_download() {
-                set(json!({ "state": "downloading", "version": v, "percent": 0, "checkedAt": now_ms() }));
-                tauri::async_runtime::spawn(download());
-            } else {
-                set(json!({ "state": "available", "version": v, "percent": 0, "checkedAt": now_ms() }));
-            }
+            set(json!({ "state": "available", "version": v, "percent": 0, "checkedAt": now_ms() }));
         }
         Ok(None) => set(json!({ "state": "latest", "checkedAt": now_ms() })),
         Err(e) => set(json!({ "state": "error", "error": first_line(&e.to_string()) })),
@@ -137,18 +130,17 @@ pub async fn download() {
         Ok(bytes) => {
             UP.lock().bytes = Some(bytes); // signature verified
             set(json!({ "state": "ready", "version": u.version, "percent": 100 }));
-            notify_ready();
         }
         Err(e) => set(json!({ "state": "error", "error": first_line(&e.to_string()) })),
     }
 }
 
-/// A Windows notification once an update is downloaded, so it's seen even with the window behind the game or in the
+/// A Windows notification when a new version is found, so it's seen even with the window behind the game or in the
 /// tray. Not during a raid: then it waits for a later check (every 30 min) after the raid.
-fn notify_ready() {
+fn notify_available() {
     let v = {
         let u = UP.lock();
-        if u.state["state"] != "ready" {
+        if u.state["state"] != "available" {
             return;
         }
         let v = u.state["version"].as_str().unwrap_or("").to_string();
@@ -162,9 +154,19 @@ fn notify_ready() {
     }
     UP.lock().notified = Some(v.clone());
     crate::handlers::notify(
-        &tc_core::T!("Tarkov Companion güncellemesi hazır"),
-        &tc_core::T!("v{v} indirildi. Uygulamayı kapatınca kendiliğinden kurulur, ya da durum çubuğundaki Güncelle'ye tıkla.", v = v),
+        &tc_core::T!("Tarkov Companion v{v} çıktı", v = v),
+        &tc_core::T!("Güncellemek için uygulamadaki Şimdi güncelle düğmesine bas."),
     );
+}
+
+/// Update button: download if needed (signature checked), then install and restart.
+pub async fn update_now() {
+    if state_is("available") || (state_is("error") && UP.lock().update.is_some()) {
+        download().await;
+    }
+    if state_is("ready") {
+        install();
+    }
 }
 
 /// "Restart and install": the install runs silently and relaunches the app

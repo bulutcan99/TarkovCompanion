@@ -38,7 +38,7 @@ After that, the app follows the logs. You can reopen the wizard from the **Setup
 ## Settings (⚙)
 - **General:** language, game mode (auto or fixed), folders, the setup wizard, progress and backups.
 - **Shortcuts:** overlay keys, item recognition, Alt+Shift+Click.
-- **Privacy & about:** update checks and automatic download, optional wipe stats.
+- **Privacy & about:** update check, optional wipe stats.
 
 ## Progress, backups and a new wipe
 In **Settings → General → Progress and backups**:
@@ -47,4 +47,4 @@ In **Settings → General → Progress and backups**:
 - **New wipe / prestige** resets quests, objectives, hideout and item progress for the active mode only, and can keep your level. A backup is taken first. Other modes, raid history, markers and settings don't change.
 
 ## Updates
-The installed app checks GitHub Releases 15 seconds after launch and every 6 hours. A new version downloads in the background and its signature is checked. You get a "Restart" notice and a green **Update** button in the status bar; if you wait, it installs when you quit. Progress is kept. You can turn checks or automatic download off in **Settings → Privacy & about**.
+The installed app checks GitHub Releases a few seconds after launch and every 30 minutes. When there's a new version you get a Windows notification (held back until you're out of a raid), a message with an **Update now** button, and a green **Update** button in the status bar. Nothing is downloaded until you click one: then the update downloads, its signature is checked, it installs and the app reopens. Progress is kept. **Settings → Privacy & about** has a **Check now** button.
