@@ -67,7 +67,7 @@ async function renderRaids() {
     : '';
 
   if (!list.length) {
-    $('raidsBody').innerHTML = `${curHtml}<p class="muted">${T("Bu süzgeçte raid yok. Raid'ler oyunun loglarından okunur; oyunun sildiği eski loglar geri gelmez, ama bu uygulama gördüğü raid'leri saklar.")}</p>`;
+    $('raidsBody').innerHTML = `${curHtml}<div class="empty-card"><b>${T('Bu süzgeçte raid yok')}</b><span class="muted">${T("Bir raid'e girip çıktığında burada görünür. Raid'ler oyunun loglarından okunur; oyunun sildiği eski loglar geri gelmez, ama bu uygulama gördüğü raid'leri saklar.")}</span></div>`;
     return;
   }
 

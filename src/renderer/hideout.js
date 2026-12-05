@@ -205,7 +205,7 @@ function renderBuild() {
     <label class="check st-deduct"><input type="checkbox" id="hoDeduct" ${hs.deduct ? 'checked' : ''}/> ${T('Yükseltince gereken eşyaları topladıklarımdan düş')}</label>` +
     bonusHtml +
     btcCard() +
-    `<details class="shopping" open><summary><b>${T('Alışveriş listesi')}</b> <span class="muted">— ${T('tüm istasyonların bir sonraki seviyesi için')}${roubles ? ` · ${T('ayrıca {cost} nakit', { cost: rub(roubles) })}` : ''}</span></summary>
+    `<details class="shopping" id="hShopping" ${localStorage.getItem('hShopOpen') === '1' ? 'open' : ''}><summary><b>${T('Alışveriş listesi')}</b> <span class="muted">— ${T('tüm istasyonların bir sonraki seviyesi için')}${roubles ? ` · ${T('ayrıca {cost} nakit', { cost: rub(roubles) })}` : ''}</span></summary>
       <div class="items">${shop.map(([id, e]) => itemChip(id, e.count, e.fir ? ` <i class="fir">${e.fir === e.count ? 'FiR' : e.fir + ' FiR'}</i>` : '')).join('') || `<span class="muted">${T('Her şey en yüksek seviyede.')}</span>`}</div></details>
     <div class="station-grid">${cards.join('')}</div>`;
 }
@@ -306,7 +306,7 @@ function renderTimers() {
       ? `<b>${T('Aktif üretimler')}</b> ${list
           .map((t) => `<span class="timer ${t.endsAt <= Date.now() ? 'done' : ''}">${esc(t.name)} · <span data-ends="${t.endsAt}">${t.endsAt <= Date.now() ? T('bitti ✓') : dur((t.endsAt - Date.now()) / 1000)}</span><button data-rmtimer="${t.id}" title="${T('Kaldır')}">✕</button></span>`)
           .join('')}`
-      : `<span class="muted">${T('Zamanlayıcı yok.')}</span>`) + ` <button data-customtimer="1" class="ov">${T('+ Zamanlayıcı (Scav Case, su, diğer)')}</button>`;
+      : '') + ` <button data-customtimer="1" class="ov">${T('+ Zamanlayıcı (Scav Case, su, diğer)')}</button>`;
 }
 setInterval(() => {
   if (!IS_MAIN || page.current !== 'hideout') return;
@@ -319,6 +319,8 @@ setInterval(() => {
 
 function wireHideout() {
   if (!IS_MAIN) return;
+  // Remember whether the shopping list is open (toggle does not bubble: listen in the capture phase)
+  $('page-hideout').addEventListener('toggle', (e) => e.target.id === 'hShopping' && localStorage.setItem('hShopOpen', e.target.open ? '1' : '0'), true);
   $('hideoutTabs').onclick = (e) => {
     const b = e.target.closest('button[data-htab]');
     if (!b) return;

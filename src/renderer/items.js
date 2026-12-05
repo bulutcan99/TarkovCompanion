@@ -332,9 +332,9 @@ function needRow(id, n) {
     ${itemImg(id, 'ic')}
     <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
     <div class="have" title="${T('Topladığın / gereken')}">
-      <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
+      ${n.fir && n.fir >= n.total ? '' : `<button data-dec="${id}" title="${T('Bir azalt')}">−</button>
       <span><b>${have}</b>/${n.total || '?'}</span>
-      <button data-inc="${id}" title="${T('Bir artır')}">+</button>
+      <button data-inc="${id}" title="${T('Bir artır')}">+</button>`}
       ${firStepper(id, n.fir)}
       <div class="bar"><i style="width:${pct}%"></i></div>
     </div>
@@ -855,3 +855,9 @@ function wireItems() {
   setTimeout(() => loadItemDb(false), 1500);
 }
 wireItems();
+
+// The raid plan on the map remembers whether you folded it
+if (IS_MAIN && $('planner')) {
+  $('planner').open = localStorage.getItem('plannerOpen') !== '0';
+  $('planner').addEventListener('toggle', () => localStorage.setItem('plannerOpen', $('planner').open ? '1' : '0'));
+}

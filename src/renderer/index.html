@@ -19,22 +19,29 @@
       <button data-page="overview">Genel bakış</button>
       <button data-page="map" class="active">Harita</button>
       <button data-page="tree">Görev ağacı</button>
+      <span class="nav-sep" aria-hidden="true"></span>
       <button data-page="items">Eşyalar</button>
       <button data-page="hideout">Hideout</button>
       <button data-page="traders">Tüccarlar</button>
       <button data-page="flea">Bit pazarı</button>
+      <span class="nav-sep" aria-hidden="true"></span>
       <button data-page="raids">Raid'ler</button>
       <button data-page="intel">Raid Intel</button>
       <button data-page="kits">Kitler</button>
     </nav>
     <button id="searchBtn" class="searchbox" title="Görev, eşya, harita, tüccar ara">⌕ <span>Ara…</span><kbd>Ctrl K</kbd></button>
-    <div class="ovgroup" title="Oyunun üstünde duran pencereler">
-      <button id="ovMinimap" class="ov">Minimap</button>
-      <button id="ovGps" class="ov">GPS</button>
-      <button id="ovFinder" class="ov" title="Oyunun üstünde eşya bul penceresi">Eşya bul</button>
-      <button id="ovSee" class="ov" title="Yarı saydam">◐</button>
-      <button id="ovLock" class="ov">🔒</button>
-      <button id="ovPhone" class="ov" title="Telefon haritası">Telefon</button><button class="ov" id="ovSquad" title="Ekip">Ekip</button>
+    <div class="ovwrap">
+      <button id="ovMenuBtn" class="ov-menu-btn" aria-haspopup="true" aria-expanded="false" title="Oyunun üstünde duran pencereler, telefon haritası ve ekip">Pencereler <span id="ovOpenN" class="n" hidden></span> ▾</button>
+      <div id="ovMenu" class="ov-menu" hidden>
+        <div class="label">Oyunun üstünde</div>
+        <button id="ovMinimap" class="ov">Minimap</button>
+        <button id="ovGps" class="ov">GPS</button>
+        <button id="ovFinder" class="ov" title="Oyunun üstünde eşya bul penceresi">Eşya bul</button>
+        <div class="ov-row"><button id="ovSee" class="ov" title="Yarı saydam">◐ Yarı saydam</button><button id="ovLock" class="ov">🔒</button></div>
+        <div class="label">Diğer</div>
+        <button id="ovPhone" class="ov" title="Telefon haritası">Telefon haritası</button>
+        <button class="ov" id="ovSquad" title="Ekip">Ekip</button>
+      </div>
     </div>
     <button id="modeBadge" class="mode mode-btn" title="Oyun modu"></button>
     <button id="settingsBtn" class="tb-icon" title="Ayarlar">⚙</button>
@@ -48,9 +55,8 @@
       </div>
       <div class="row">
         <label for="levelInput">Seviye</label>
-        <input id="levelInput" type="number" min="1" max="100" placeholder="ör. 23" />
+        <input id="levelInput" type="number" min="1" max="100" placeholder="ör. 23" title="Alınabilir görevler seviyene göre süzülür" />
         <select id="factionSel"><option value="">BEAR + USEC</option><option value="BEAR">BEAR</option><option value="USEC">USEC</option></select>
-        <span class="muted" id="levelHint">Alınabilir görevler seviyene göre süzülür</span>
       </div>
       <div class="tabs" id="questTabs">
         <button data-tab="started" class="active">Aktif</button>

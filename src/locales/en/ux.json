@@ -63,5 +63,18 @@
   "{n} fazla": "{n} spare",
   "Topladığın": "Collected",
   "Fazlaların satışı: {how}": "Selling the spares: {how}",
-  "Toplananlar": "Collected"
+  "Toplananlar": "Collected",
+  "Pencereler": "Windows",
+  "Oyunun üstünde": "Over the game",
+  "Diğer": "Other",
+  "◐ Yarı saydam": "◐ See-through",
+  "🔒 Kilitli": "🔒 Locked",
+  "🔓 Taşınabilir": "🔓 Movable",
+  "Oyunun üstünde duran pencereler, telefon haritası ve ekip": "Windows over the game, the phone map and the squad",
+  "Önce bir kit oluştur": "Create a kit first",
+  "Bu süzgeçte raid yok": "No raids for this filter",
+  "Bir raid'e girip çıktığında burada görünür. Raid'ler oyunun loglarından okunur; oyunun sildiği eski loglar geri gelmez, ama bu uygulama gördüğü raid'leri saklar.": "A raid shows up here after you play one. Raids are read from the game's logs; old logs the game deleted don't come back, but this app keeps the raids it has seen.",
+  "BEAR + USEC": "BEAR + USEC",
+  "BEAR": "BEAR",
+  "USEC": "USEC"
 }

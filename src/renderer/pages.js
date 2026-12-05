@@ -9,6 +9,7 @@ function showPage(name) {
   if (IS_MAIN) localStorage.setItem('page', name);
   for (const b of document.querySelectorAll('#pageNav button')) b.classList.toggle('active', b.dataset.page === name);
   for (const s of document.querySelectorAll('main > .page')) s.hidden = s.id !== `page-${name}`;
+  if (IS_MAIN && typeof setSide === 'function') setSide(sideCollapsedFor(name), false); // app.js: the quest panel per page
   if (name === 'map') map?.invalidateSize();
   if (name === 'overview') renderOverview(); // overview.js
   if (name === 'tree') renderTree();
@@ -122,7 +123,7 @@ function revealQuest(id) {
   $('thisMapOnly').checked = false;
   $('questSearch').value = t.name;
   state.expanded.add(id);
-  if (document.body.classList.contains('side-collapsed')) $('sideToggle').click(); // the quest list must be visible
+  if (document.body.classList.contains('side-collapsed')) setSide(false, false); // the quest list must be visible
   renderQuests();
   const el = document.querySelector(`#questList .quest[data-id="${id}"]`);
   if (!el) return;
@@ -159,7 +160,7 @@ function renderTree() {
   // recommended
   const sug = suggestions();
   $('suggest').innerHTML = sug.length
-    ? `<b>${T('Sıradaki önerilen görevler')}</b> <span class="muted">${T('(alınabilir olanlar; en çok görev açan, Kappa için gereken, aktif görevlerinle aynı haritada olan önce)')}</span>
+    ? `<b title="${esc(T('(alınabilir olanlar; en çok görev açan, Kappa için gereken, aktif görevlerinle aynı haritada olan önce)'))}">${T('Sıradaki önerilen görevler')}</b>
        <div class="sug-list">${sug
          .map((s) => `<button data-reveal="${s.t.id}" class="sug"><b>${esc(s.t.name)}</b><span class="muted">${esc(s.t.trader?.name)} · ${T('Sv {n}', { n: s.t.minPlayerLevel ?? '-' })}</span><span class="why">${esc(s.reasons.join(' · ') || T('yan görev'))}</span></button>`)
          .join('')}</div>`
@@ -316,7 +317,7 @@ async function renderTraders() {
             <div class="pbar"><i style="width:${qc.total ? Math.round((qc.done / qc.total) * 100) : 0}%"></i></div>
           </div>
           <div class="tr-actions">
-            ${t.levels.length ? `<button data-inv="${esc(t.normalizedName)}" class="primary">${T('Envanter')}</button>` : ''}
+            ${t.levels.length ? `<button data-inv="${esc(t.normalizedName)}">${T('Envanter')}</button>` : ''}
             ${qc.total ? `<button data-treeof="${esc(t.normalizedName)}">${T('Görev ağacı')}</button>` : ''}
           </div>
         </div>

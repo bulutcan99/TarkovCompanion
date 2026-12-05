@@ -216,7 +216,7 @@ function renderKits() {
     : '';
   root.innerHTML = `<div class="kt-wrap">
     <aside class="kt-side">
-      <div class="kt-side-head"><b>${esc(T('Kitlerin'))}</b><button data-knew="1" class="primary">+ ${esc(T('Yeni kit'))}</button></div>
+      <div class="kt-side-head"><b>${esc(T('Kitlerin'))}</b><button data-knew="1">+ ${esc(T('Yeni kit'))}</button></div>
       <ul class="kt-list">${list || `<li class="muted small">${esc(T('Henüz kit yok.'))}</li>`}</ul>
       <button data-kcreate="1" title="${esc(T('Son envanter ekran görüntüsündeki eşyalardan yeni kit yap'))}">📷 ${esc(T('Ekran görüntüsünden kit oluştur'))}</button>
       <label class="check small"><input type="checkbox" id="kRemind" ${d.remind ? 'checked' : ''}/> ${esc(T('Eşleşme bulununca eksikleri hatırlat (sesli)'))}</label>
@@ -236,7 +236,7 @@ function renderKits() {
     </section>
     <section class="kt-check">
       <b>${esc(T('Kontrol'))}</b>
-      <div class="row"><button data-kcheck="1" class="primary" ${kitst.busy ? 'disabled' : ''}>${esc(T('Son ekran görüntülerini kontrol et'))}</button><button data-kpick="1" ${kitst.busy ? 'disabled' : ''}>${esc(T('Dosya seç…'))}</button></div>
+      <div class="row"><button data-kcheck="1" class="${kit ? 'primary' : ''}" ${kitst.busy || !kit ? 'disabled' : ''} title="${kit ? '' : esc(T('Önce bir kit oluştur'))}">${esc(T('Son ekran görüntülerini kontrol et'))}</button><button data-kpick="1" ${kitst.busy ? 'disabled' : ''}>${esc(T('Dosya seç…'))}</button></div>
       <div id="kProg" class="muted small">${esc(kitst.progress)}</div>
       <div id="kRes">${kit && !kitst.busy ? kitResultHtml(kit) : ''}</div>
       <ul class="kt-tips small muted">

@@ -9,6 +9,12 @@
 - Quests: filter the list to quests needed for Kappa or Lightkeeper, or quests that need items, FiR items or keys, and sort by level, XP, progress, quests unlocked or name.
 - Items → **Collected**: every item you counted, how much of it still goes toward a need, and the spares beyond your remaining quests and hideout levels with what they sell for.
 - **Faction**: pick BEAR or USEC next to your level (per game mode). The other side's faction-only quests, and the items they need, are then left out of every list and count.
+- Calmer layout:
+  - The top bar's overlay buttons (Minimap, GPS, Item finder, see-through, lock, phone map, squad) moved into one **Windows** menu, with a badge for how many are open. The page tabs are grouped: plan, collect, raid.
+  - The quest panel is remembered per page: open on the Map and the Quest tree, closed on the other pages until you open it there (☰ or Ctrl+B). Opening a quest from anywhere still shows it.
+  - The quest source line only shows when the data is old; quest cards say "1/3 objectives" instead of a bare percentage.
+  - Overview: maps with the same name (Ground Zero and its 21+ version) count as one; the items grid is shorter. Items that must all be found in raid show only the FiR counter.
+  - Hideout: the shopping list is folded and remembers it; Kits has one main button; the map's raid plan remembers when you fold it; Raids has a clearer empty state. Traders' Inventory buttons are quieter, and the long Recycle Bin option in Settings wraps instead of scrolling sideways.
 - New **Flea** page (Ctrl+9): all your price alerts in one place with the current flea price, your limit and whether it's below; add alerts by searching an item, change or remove them, refresh prices, and a short explanation of how alerts work.
 - Fixed: the mode menu and the right-click item menu opened behind the page, so only an empty strip showed.
 - Fixed: price alert and trader restock Windows notifications never appeared (the page wasn't allowed to send them); they now go through the app like the other notifications.

@@ -684,6 +684,7 @@ body:hover .fd-timer { animation-play-state: paused; }
 
 /* ---------- wipe statistics ---------- */
 .stats-box { margin: 0 0 12px; }
+#page-raids .stats-box { margin: 12px 14px 0; }
 .stats-box .stats-opt { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; }
 .stats-box .stats-opt summary { cursor: pointer; color: var(--accent); }
 .stats-box .line { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
@@ -1023,6 +1024,8 @@ input.fav-target.price { width: 84px; }
 
 /* Better Design review (2026-12-05): click targets of at least 24x24px, one gap per container */
 .check { min-height: 24px; }
+.modal .check { white-space: normal; align-items: flex-start; }
+.modal .check input[type=checkbox] { flex: none; margin-top: 2px; }
 .check input[type=checkbox] { width: 16px; height: 16px; margin: 0 2px 0 0; }
 .qstar, .istar { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 0; margin: -6px 2px -6px -5px; vertical-align: middle; }
 .istar { margin: -6px -4px -6px 0; }
@@ -1059,7 +1062,7 @@ summary { padding-block: 3px; }
 /* Overview: items to collect, counted with −/+ (also used for the Kappa items under Goals) */
 .ov-items-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ov-items-bar input[type=search] { flex: 0 1 260px; }
-.ov-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; max-height: 520px; overflow-y: auto; padding-right: 2px; }
+.ov-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; max-height: 380px; overflow-y: auto; padding-right: 2px; }
 .ov-it { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 6px 6px; min-width: 0; }
 .ov-it:hover { border-color: var(--line-2); }
 .ov-it.ok { border-color: rgba(69,184,156,.4); }
@@ -1096,3 +1099,24 @@ summary { padding-block: 3px; }
 .dl .dl-act { margin-top: 6px; padding: 3px 10px; min-height: 24px; font-size: 12px; }
 .dl .q-also { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
 #questOnly, #questSort { flex: 1 1 0; min-width: 0; }
+/* top bar: overlays, phone map and squad in one "Windows" menu */
+.ovwrap { position: relative; flex: none; }
+.ov-menu-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 12px; background: transparent; border: 1px solid var(--line); border-radius: var(--r); color: var(--muted); cursor: pointer; font: inherit; }
+.ov-menu-btn:hover, .ov-menu-btn[aria-expanded=true] { background: var(--hover); color: var(--text); }
+.ov-menu-btn.on { color: var(--accent); border-color: rgba(214,178,92,.35); }
+.ov-menu-btn .n { background: var(--accent); color: #111; border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.ov-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5500; width: 240px; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r); padding: 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+.ov-menu[hidden] { display: none !important; }
+.ov-menu .label { padding: 6px 8px 4px; }
+.ov-menu button.ov { text-align: left; background: transparent; border: 0; color: var(--text); padding: 7px 10px; min-height: 30px; border-radius: var(--r-sm); cursor: pointer; font: inherit; }
+.ov-menu button.ov:hover { background: var(--hover); }
+.ov-menu button.ov.on { background: var(--accent-soft); color: var(--accent); }
+.ov-menu button.ov.on::after { content: ' ●'; font-size: 10px; }
+.ov-menu .ov-row { display: flex; gap: 2px; }
+.ov-menu .ov-row button.ov { flex: 1; }
+nav.pages .nav-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 6px; background: var(--line); }
+.empty-card { display: flex; flex-direction: column; gap: 6px; padding: 22px 20px; border: 1px dashed var(--line-2); border-radius: var(--r); max-width: 640px; }
+
+/* quest tree: the search box gives way so the colour legend always fits */
+#page-tree .page-head .row { flex-wrap: wrap; row-gap: 6px; }
+#treeSearch { flex: 1 1 220px; min-width: 0; }

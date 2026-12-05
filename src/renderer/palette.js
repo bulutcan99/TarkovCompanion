@@ -37,7 +37,6 @@ function palSources() {
   for (const t of state.tasks) {
     const st = questStatus(t);
     out.push({ kind: 'Görev', text: t.name, sub: `${t.trader?.name || ''} · ${STATUS_TR[st]}`, cls: `s-${st}`, run: () => {
-      document.body.classList.remove('side-collapsed');
       showPage('map');
       revealQuest(t.id);
     } });

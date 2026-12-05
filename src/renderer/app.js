@@ -400,6 +400,54 @@ window.__overlayInfo = () => ({
   questMarkers: layerState.questCount,
 });
 
+// "Windows" menu in the top bar: the in-game overlays, the phone map and the squad, in one place.
+// The badge counts what is open right now.
+function wireOverlayMenu() {
+  const btn = $('ovMenuBtn');
+  const menu = $('ovMenu');
+  const close = () => {
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+    btn.setAttribute('aria-expanded', String(!menu.hidden));
+  };
+  document.addEventListener('click', (e) => !menu.hidden && !menu.contains(e.target) && e.target !== btn && close());
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && !menu.hidden && close());
+  // the phone map and the squad open their own window or dialog: get out of the way (the menu sits above dialogs)
+  menu.addEventListener('click', (e) => e.target.closest('#ovPhone, #ovSquad') && close());
+  const count = () => {
+    const n = ['ovMinimap', 'ovGps', 'ovFinder', 'ovPhone', 'ovSquad'].filter((id) => $(id)?.classList.contains('on')).length;
+    $('ovOpenN').hidden = !n;
+    $('ovOpenN').textContent = n;
+    btn.classList.toggle('on', !!n);
+  };
+  new MutationObserver(count).observe(menu, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  count();
+}
+
+// The quest panel is remembered per page: open on the Map and the Quest tree, closed on the other pages
+// until you open it there (☰ or Ctrl+B). Earlier versions kept one setting for all pages; "closed" is still honoured.
+const SIDE_OPEN_ON = new Set(['map', 'tree']);
+function sideCollapsedFor(p) {
+  const m = JSON.parse(localStorage.getItem('sideByPage') || '{}');
+  if (p in m) return m[p];
+  if (localStorage.getItem('sideCollapsed') === '1') return true;
+  return !SIDE_OPEN_ON.has(p);
+}
+// remember = false: open it for now (e.g. to show a quest) without changing what this page remembers
+function setSide(collapsed, remember = true) {
+  document.body.classList.toggle('side-collapsed', collapsed);
+  if (remember) {
+    const m = JSON.parse(localStorage.getItem('sideByPage') || '{}');
+    m[page.current] = collapsed;
+    localStorage.setItem('sideByPage', JSON.stringify(m));
+  }
+  setTimeout(() => map?.invalidateSize(), 50);
+}
+
 function renderOverlayState(s) {
   if (!IS_MAIN || !s) return;
   const k = s.keys || {};
@@ -409,7 +457,7 @@ function renderOverlayState(s) {
   $('ovGps').textContent = `GPS · ${k.toggleGps || '-'}`;
   $('ovFinder').classList.toggle('on', !!s.finder?.open);
   $('ovFinder').title = T('Oyunun üstünde eşya bul penceresi. Kısayol: {key}', { key: showAccel(k.toggleFinder) || '-' });
-  $('ovLock').textContent = s.locked ? '🔒' : '🔓';
+  $('ovLock').textContent = s.locked ? T('🔒 Kilitli') : T('🔓 Taşınabilir');
   $('ovLock').classList.toggle('on', !s.locked);
   $('ovLock').title = T('Kilitliyken tıklamalar oyuna geçer. Taşımak/boyutlandırmak için aç. Kısayol: {key}', { key: k.lock || '-' });
   $('ovSee').classList.toggle('on', !!s.minimap.seeThrough);
@@ -651,7 +699,8 @@ function metaHtml(t, st, why, objList, doneN, pctTxt, opens) {
   if (t.map) parts.push(`<span class="mapchip${t.map.normalizedName === state.currentMap ? ' here' : ''}">${esc(t.map.name)}</span>`);
   if (t.kappaRequired) parts.push('<span class="kappa">Kappa</span>');
   if (opens && st !== 'completed') parts.push(`<span class="opens" title="${esc(T('Bitince açılan görevler (dolaylı dahil)'))}">${T('{n} açar', { n: opens })}</span>`);
-  if (st === 'started' && objList.length) parts.push(`<span class="ocount" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))}">${pctTxt}</span>`);
+  // "1/3 objectives" reads better than a bare percentage; the weighted % is in the tooltip
+  if (st === 'started' && objList.length) parts.push(`<span class="ocount" title="${esc(pctTxt)}">${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))}</span>`);
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -1127,11 +1176,11 @@ async function loadTasks(force) {
     state.tasks = (r.data.tasks || []).filter((t) => !fac || !taskFaction(t) || taskFaction(t) === fac);
     state.taskById = new Map(state.tasks.map((t) => [t.id, t]));
     state.prestige = r.data.prestige || [];
-    $('questStatus').textContent =
-      T('{mode}: {n} görev — kaynak: {src}', { mode: MODE_TR[r.mode] || r.mode, n: state.tasks.length, src: r.data.source || 'tarkov.dev' }) +
-      (r.fromCache ? ' ' + T('(önbellekten)') : '') +
-      (r.stale ? ' — ' + T('tarkov.dev şu an erişilemiyor, eski veri gösteriliyor.') : '');
-    if (r.data.note) $('questStatus').title = r.data.note;
+    // The source line only shows when something is off (old data); otherwise it's a tooltip on the quest tabs
+    const info = T('{mode}: {n} görev — kaynak: {src}', { mode: MODE_TR[r.mode] || r.mode, n: state.tasks.length, src: r.data.source || 'tarkov.dev' }) + (r.fromCache ? ' ' + T('(önbellekten)') : '');
+    $('questStatus').textContent = r.stale ? T('tarkov.dev şu an erişilemiyor, eski veri gösteriliyor.') : '';
+    $('questStatus').title = [info, r.data.note].filter(Boolean).join(' · ');
+    $('questTabs').title = info;
   } catch (e) {
     $('questStatus').innerHTML = `${T('Görevler yüklenemedi: {err}', { err: esc(e.message) })} <button id="retryTasks">${T('Tekrar dene')}</button>`;
     $('retryTasks').onclick = () => loadTasks(true);
@@ -1336,6 +1385,7 @@ function wire() {
   tq.onOverlayState(renderOverlayState);
   tq.onOverlayCmd(overlayCommand);
   if (IS_MAIN) {
+    wireOverlayMenu();
     $('ovPhone').onclick = () => openPhone().catch((e) => toast(T('Pencere açılamadı: {err}', { err: e?.message || String(e) }), { type: 'err' }));
     tq.phoneStatus().then(renderPhoneBtn);
     $('ovMinimap').onclick = async () => renderOverlayState(await tq.toggleOverlay('minimap'));
@@ -1356,12 +1406,7 @@ function wire() {
   tq.onProgress(applyProgress);
   tq.onMode(applyProgress);
   $('settingsBtn').onclick = openSettings;
-  const setSide = (collapsed) => {
-    document.body.classList.toggle('side-collapsed', collapsed);
-    localStorage.setItem('sideCollapsed', collapsed ? '1' : '0');
-    setTimeout(() => map?.invalidateSize(), 50);
-  };
-  setSide(localStorage.getItem('sideCollapsed') === '1');
+  setSide(sideCollapsedFor(page.current), false);
   $('sideToggle').onclick = () => setSide(!document.body.classList.contains('side-collapsed'));
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.key.toLowerCase() === 'b') setSide(!document.body.classList.contains('side-collapsed'));

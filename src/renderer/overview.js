@@ -24,11 +24,16 @@ function mapWork() {
       if (o.optional || state.progress.objectives[o.id]) continue;
       const maps = (o.maps || []).map((m) => m.normalizedName);
       if (!maps.length && t.map?.normalizedName) maps.push(t.map.normalizedName);
-      for (const m of new Set(maps)) {
-        const e = byMap.get(m) || { map: m, objectives: 0, quests: new Set() };
+      // maps that share a name (Ground Zero and its level 21+ version) count as one
+      const seen = new Set();
+      for (const m of maps) {
+        const key = ovMapName(m);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const e = byMap.get(key) || { map: m, objectives: 0, quests: new Set() };
         e.objectives++;
         e.quests.add(t.id);
-        byMap.set(m, e);
+        byMap.set(key, e);
       }
     }
   }
@@ -145,11 +150,11 @@ function ovItemTile(id, need, firNeed, o = {}) {
   return `<div class="ov-it${ok ? ' ok' : ''}" data-ovit="${id}" data-need="${need}" data-firneed="${firNeed}"${o.kappa ? ' data-kappa="1"' : ''}>
     <button class="ov-it-img" data-ovitem="${id}" title="${esc(name)}">${itemImg(id)}</button>
     <div class="ov-it-nm" title="${esc(name)}">${esc(it?.short || name)}</div>
-    <div class="ov-it-have">
+    ${firNeed >= need ? '' : `<div class="ov-it-have">
       <button data-ovdec="${id}" title="${esc(T('Bir azalt (Shift: 10)'))}" aria-label="${esc(T('Bir azalt'))}">−</button>
       <span>${ok && got < need ? '✓' : `<b>${have}</b>/${need}`}</span>
       <button data-ovinc="${id}" title="${esc(T('Bir artır (Shift: 10)'))}" aria-label="${esc(T('Bir artır'))}">+</button>
-    </div>
+    </div>`}
     ${firStepper(id, firNeed)}
     <div class="pbar ${ok ? 'ok' : ''}"><i style="width:${ok ? 100 : p}%"></i></div>
   </div>`;
