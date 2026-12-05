@@ -130,7 +130,7 @@ async function runWizard() {
     const want = new Map();
     for (const id of picked) for (const ch of prerequisiteChanges(id)) if (want.get(ch.id) !== 'completed') want.set(ch.id, ch.status);
     for (const id of picked) want.set(id, 'started');
-    state.progress = await tq.setQuests([...want].map(([id, status]) => ({ id, status })));
+    state.progress = await tq.setQuests([...want].map(([id, status]) => ({ id, status, bulk: !picked.has(id) })));
     toast(T('{n} aktif görev, {m} önceki görev tamamlandı olarak işaretlendi', { n: picked.size, m: want.size - picked.size }), 6000);
   }
   if (c3 === 'done') state.progress = await tq.setMeta({ setupDone: true });

@@ -110,6 +110,7 @@
           <div id="tradersStatus" class="muted"></div>
         </div>
         <div id="flipFilters" class="row" hidden>
+          <select id="flipKind"><option value="cheap">Bit pazarından ucuz alım</option><option value="trader">Tüccardan al → tüccara sat</option></select>
           <input id="flipSearch" type="search" placeholder="Eşya ara…" />
           <label class="check"><input type="checkbox" id="flipOpen" checked /> sadece açabildiklerim</label>
           <select id="flipSort"><option value="restock">Stok başı kâra göre</option><option value="unit">Adet başı kâra göre</option><option value="pct">Kâr oranına göre</option></select>
@@ -180,6 +181,8 @@
     <span class="sb" id="sbData" title="tarkov.dev verisi"><i class="dot"></i><span>Veri</span></span>
     <span class="sb" id="sbScan" title="Eşya tanıma"><i class="dot"></i><span>Eşya tanıma</span></span>
     <span class="sb" data-raid-timer hidden></span>
+    <button class="sb sb-btn" id="sbScav" title="Scav bekleme süresi: tıkla, oyunda Scav raidine girince başlat">Scav</button>
+    <span class="sb" id="sbServer" title="EFT sunucu durumu (tarkov.dev)"><i class="dot"></i><span>Sunucular</span></span>
     <span class="sb-gap"></span>
     <button class="sb sb-btn" id="sbHelp" title="Klavye kısayolları (?)">⌨ Kısayollar</button>
     <button class="sb sb-btn" id="sbUpd" hidden></button>

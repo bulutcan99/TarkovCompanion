@@ -79,7 +79,7 @@ function weeklyDone(weeks = 8) {
   const now = Date.now();
   const buckets = new Array(weeks).fill(0);
   for (const rec of Object.values(state.progress.quests || {})) {
-    if (rec?.status !== 'completed' || !rec.time) continue;
+    if (rec?.status !== 'completed' || !rec.time || rec.source === 'bulk') continue;
     const at = Date.parse(rec.time);
     if (!at) continue;
     const ago = Math.floor((now - at) / WEEK);
@@ -187,6 +187,59 @@ function progressCard(label, a, b, cls, sub) {
 }
 const loadingCard = (label) => `<div class="ov-stat"><div class="label">${label}</div><div class="ov-num"><span class="muted">${T('Yükleniyor…')}</span></div><div class="pbar"><i style="width:0"></i></div></div>`;
 
+// ---------- prestige: the next level's conditions, checked against what the app knows ----------
+const prestigeKey = () => `prestige:${state.mode}`;
+function prestigeHtml() {
+  const list = state.prestige || [];
+  if (!list.length) return '';
+  const cur = +localStorage.getItem(prestigeKey()) || 0;
+  const next = list.find((p) => p.level === cur + 1);
+  const pick = `<select id="ovPrestige">${[0, ...list.map((p) => p.level)].map((n) => `<option value="${n}" ${n === cur ? 'selected' : ''}>${n ? T('Prestij {n}', { n }) : T('Prestij yok')}</option>`).join('')}</select>`;
+  if (!next) return `<div class="ov-sec ov-box"><div class="label">${T('Prestij')}</div><p class="ok">${T('Son prestij seviyesindesin.')}</p>${pick}</div>`;
+  const hl = state.progress.hideout || {};
+  let ok = 0, known = 0;
+  const rows = (next.conditions || []).map((c) => {
+    let txt, st = null;
+    if (c.type === 'playerLevel') {
+      txt = T('Seviye {n}', { n: c.playerLevel });
+      if (state.progress.level) st = state.progress.level >= c.playerLevel;
+    } else if (c.type === 'taskStatus') {
+      const t = state.taskById.get(c.task);
+      txt = T('Görev: {name}', { name: t?.name || c.task });
+      st = state.progress.quests[c.task]?.status === 'completed';
+    } else if (c.type === 'hideoutStation') {
+      const name = (typeof hs !== 'undefined' && hs.stationById?.get(c.station)?.name) || 'Hideout';
+      txt = `${name} ${T('Sv {n}', { n: c.stationLevel })}`;
+      st = (hl[c.station] ?? 0) >= c.stationLevel;
+    } else if (c.type === 'haveItem') {
+      txt = c.items?.[0] === '5449016a4bdc2d6f028b456f' ? `${fmtNum(c.count)} ₽` : `${c.count}× ${esc(itemOf(c.items?.[0])?.name || T('eşya'))}`;
+    } else txt = c.type;
+    if (st != null) known++;
+    if (st) ok++;
+    return `<li class="${st == null ? 'muted' : st ? 'ok' : 'bad'}">${st == null ? '?' : st ? '✓' : '✗'} ${txt}${c.type === 'taskStatus' && !st ? ` <button class="ov-link inline" data-ovreveal="${esc(c.task)}">${T('göster')}</button>` : ''}</li>`;
+  });
+  return `<div class="ov-sec ov-box"><div class="label">${T('Prestij {n} hazırlığı', { n: next.level })}</div>
+    <div class="ov-facts"><div><span class="label">${T('Tamam')}</span><b>${ok}/${known}</b></div><div><span class="label">${T('Şu an')}</span><b>${pick}</b></div></div>
+    <ul class="ov-prestige">${rows.join('')}</ul>
+    <p class="muted small">${T('Koşullar tarkov.dev verisinden. "?" olanları (ruble, beceri…) uygulama bilemez, oyunda kontrol et.')}</p></div>`;
+}
+
+// ---------- PvP Season countdown (only in Season mode) ----------
+function seasonHtml() {
+  if (state.mode !== 'pvp-season') return '';
+  if (!ov.season && !ov.seasonLoading) {
+    ov.seasonLoading = tq.getSeason({}).then((s) => (ov.season = s)).catch(() => (ov.season = {})).finally(() => (ov.seasonLoading = null, page.current === 'overview' && renderOverview()));
+  }
+  const end = ov.season?.end;
+  if (!end) return '';
+  const left = end - Date.now();
+  const days = Math.floor(left / 864e5), hours = Math.floor((left % 864e5) / 36e5);
+  return `<div class="ov-sec ov-box"><div class="label">${T('Sezon')}</div>
+    <div class="ov-facts"><div><span class="label">${T('Bitişe kalan')}</span><b class="${left < 7 * 864e5 ? 'bad' : ''}">${left > 0 ? T('{d} gün {h} sa', { d: days, h: hours }) : T('Bitti')}</b></div>
+    <div><span class="label">${T('Bitiş')}</span><b>${new Date(end).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></div></div>
+    <p class="muted small">${T('Sezon tarihleri tarkov.dev verisinden.')}</p></div>`;
+}
+
 function renderOverview() {
   const el = $('page-overview');
   if (!el) return;
@@ -198,11 +251,11 @@ function renderOverview() {
   // kick off the data the progress cards need (cached on disk after the first time)
   if (!idb.data && !idb.loading && !ov.loadingItems) {
     ov.loadingItems = true;
-    loadItemDb(false).then(() => page.current === 'overview' && renderOverview());
+    loadItemDb(false).then(() => (ov.loadingItems = !!idb.error) || (page.current === 'overview' && renderOverview()));
   }
   if (!hs.data && !hs.loading && !ov.loadingHideout) {
     ov.loadingHideout = true;
-    loadHideout(false).then(() => page.current === 'overview' && renderOverview());
+    loadHideout(false).then(() => (ov.loadingHideout = !hs.data) || (page.current === 'overview' && renderOverview()));
   }
   if (!page.traders && !page.tradersLoading) loadTraders(false).then(() => page.current === 'overview' && renderOverview());
 
@@ -300,7 +353,7 @@ function renderOverview() {
     if (rec?.status !== 'completed') continue;
     xp += t.experience || 0;
     for (const r of t.rewards?.items || []) if (r.id === RUB) rubles += r.count || 0;
-    recent.push({ t, at: Date.parse(rec.time) || 0 });
+    if (rec.source !== 'bulk') recent.push({ t, at: Date.parse(rec.time) || 0 });
   }
   recent.sort((a, b) => b.at - a.at);
   const recentHtml = recent
@@ -325,6 +378,7 @@ function renderOverview() {
     <div class="ov-row2">${raidCard}${questCard}</div>
     <div class="ov-sec"><div class="label">${T('İlerleme')}</div><div class="ov-grid">${cards}</div></div>
     ${goalHtml()}
+    ${prestigeHtml() || seasonHtml() ? `<div class="ov-row2">${prestigeHtml()}${seasonHtml()}</div>` : ''}
     <div class="ov-row2">
       <div class="ov-sec ov-box"><div class="label">${T('Tüccar sadakati')}</div>
         <div class="ov-traders">${traders || `<p class="muted">${T('Yükleniyor…')}</p>`}</div>
@@ -340,7 +394,7 @@ function renderOverview() {
         <div class="ov-facts">
           <div><span class="label">${T('Görevlerden XP')}</span><b>${fmtNum(xp)}</b></div>
           <div><span class="label">${T('Görevlerden ruble')}</span><b>${fmtNum(rubles)} ₽</b></div>
-          <div><span class="label">${T('Tamamlanan')}</span><b>${fmtNum(recent.length)}</b></div>
+          <div><span class="label">${T('Tamamlanan')}</span><b>${fmtNum(state.tasks.filter((t) => state.progress.quests[t.id]?.status === 'completed').length)}</b></div>
         </div>
         ${recentHtml ? `<div class="ov-also"><span class="label">${T('Son tamamlananlar')}</span>${recentHtml}</div>` : ''}</div>
     </div>
@@ -349,6 +403,11 @@ function renderOverview() {
 
 function wireOverview() {
   if (!IS_MAIN) return;
+  $('page-overview').onchange = (e) => {
+    if (e.target.id !== 'ovPrestige') return;
+    localStorage.setItem(prestigeKey(), e.target.value);
+    renderOverview();
+  };
   $('page-overview').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;

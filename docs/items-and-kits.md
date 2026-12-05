@@ -6,7 +6,7 @@
 Three tabs:
 - **Items I need:** every item your unfinished quests and hideout levels require, with found-in-raid (FiR) counts and prices. Mark how many you've collected with **−/+** (Shift adds 10). The total cost of what's missing is at the top.
 - **Keys:** keys your unfinished quests need and their maps, active quests first. Totals at the top: needed, owned, missing, what the missing ones cost and keys you own but no longer need. Keys are grouped by map. Mark the ones you have with **Owned** and filter by needed, missing, owned, in active quests or no longer needed.
-- **Watch:** items you starred (☆ in the item panel), each with a target count of your own. The F3 tooltip says when a scanned item is on this list.
+- **Watch:** items you starred (☆ in the item panel), each with a target count of your own and an optional **price alert**: you get one notification when the flea price drops to your limit. The F3 tooltip says when a scanned item is on this list, and when a scanned key is needed for a quest and whether you have it.
 - **All items:** search everything.
 
 The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, which quest unlocks buying it from a trader, and where it's used in barters and crafts.
@@ -35,6 +35,7 @@ List the gear you take into every raid once (for example "Customs kit": Gamma, 2
 
 - In game, open **Character → Gear** (or the pre-raid inventory) and take a screenshot. Within a few seconds the app reads it and tells you what's missing, by notification and voice: "Customs kit: 2 missing — Salewa, Morphine 0/2".
 - When a match is found or the map is loading, you get a reminder if something was still missing.
+- **Quest items:** when ticked, the check also covers the keys and items to plant for your active quests on the selected map. Keys may sit in a key case, which the screenshot doesn't show.
 - **Create a kit from a screenshot** fills a kit from your current gear; remove extras with ✕.
 - Items in grids (pockets, rig, backpack, secure container, open cases) are recognized by icon. Items in equipment slots (weapons, armor, helmet, headset, container, knife) and special slots (CMS, compass…) are recognized by their short-name text. The stash on the right and the quick-access bar aren't counted.
 - Limits: the inside of a case is only visible while it's open, so open it and take a second screenshot; both are counted together. Ammo counts stacks, not rounds. Weapon parts (scope, magazine on the gun) aren't counted separately.

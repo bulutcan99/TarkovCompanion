@@ -21,7 +21,11 @@ Limits: times are base times (Hideout Management, fuel and GPU count change them
 ![Traders](images/traders.png)
 
 Restock countdowns (tarkov.dev's estimate; tick "notify" for a Windows notification), your loyalty level and what the next one needs, and how many of the trader's quests you've done.
-**Profitable flips** (the second tab): trader offers that sell for more on the flea market, after the fee, sorted by profit per restock (purchase limit × profit), per item or by percent. The traders' restock countdowns are shown above the list. Offers locked by your loyalty level or a quest are marked; set your loyalty levels so this is right. Flea prices are tarkov.dev's 24-hour average, so check the price in game before buying a lot.
+**Profitable flips** (the second tab) lists only trades you can make. Items bought from traders aren't found in raid (FiR), so they can't be sold on the flea market. Two views:
+- **Cheaper than flea:** trader offers at least 500 ₽ below the flea price, items you still need first. Buy these from the trader instead of the flea market.
+- **Buy from trader → sell to trader:** offers another trader buys back for more. Traders usually price things so this doesn't happen, so the list is often empty.
+
+The traders' restock countdowns are shown above the list. Offers locked by your loyalty level or a quest are marked; set your loyalty levels so this is right. Flea prices are tarkov.dev's 24-hour average, so check the price in game before buying a lot.
 
 **Inventory** opens everything the trader sells: cash and barter tabs, search, "only unlocked". Each row shows the loyalty level, quest lock and purchase limit. Items cheaper than flea are marked, and so are items you need. Barters show profit or loss.
 

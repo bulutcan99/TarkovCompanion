@@ -14,7 +14,7 @@
 | The screen around your cursor | Only when you press the recognition key or Shift+Click an item in the game window. Processed in memory, never saved or sent. |
 
 ## What goes online
-- Game data from free [tarkov.dev](https://tarkov.dev) services: api.tarkov.dev, json.tarkov.dev, assets.tarkov.dev, and tarkov.dev's map settings on GitHub. Nothing about you is sent.
+- Game data from free [tarkov.dev](https://tarkov.dev) services: api.tarkov.dev, json.tarkov.dev, assets.tarkov.dev, and tarkov.dev's map settings on GitHub. The season dates and EFT server status also come from json.tarkov.dev. Nothing about you is sent.
 - A version check against GitHub Releases for updates (can be turned off).
 - **Optional wipe stats:** your account ID goes to players.tarkov.dev only if you tick the consent box.
 - Squad and phone traffic stay between your own devices; there's no server in the middle.
@@ -31,4 +31,4 @@ Everything is on your PC in `%APPDATA%\tarkov-yardimci`:
 - Quests: `push-notifications_000.log` → `ChatMessageReceived` JSON; `message.type` 10 = started (11 = failed, 12 = completed), `templateId` = quest ID.
 
 ## Data source note
-tarkov.dev's GraphQL API is tried first; if it's down, the app falls back to the json.tarkov.dev files the tarkov.dev site uses itself (both free). Data is cached for 6 hours.
+Quest, item and price data come from the json.tarkov.dev files the tarkov.dev site uses itself; tarkov.dev's GraphQL API is used only if those can't be reached (both free). Data is cached for 6 hours.

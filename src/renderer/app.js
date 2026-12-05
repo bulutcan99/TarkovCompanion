@@ -527,14 +527,12 @@ function questListHtml(rows, filtered) {
     }
   }
   const ordered = byMap ? [...groups].sort((x, y) => y[1].length - x[1].length) : [...groups];
-  let shown = 0;
   for (const [name, list] of ordered) {
     const closed = collapsedTraders.has(name) && !filtered;
     const icon = byMap ? `<span class="tav ph">◎</span>` : traderImg(name);
     html += `<li class="qgroup ${closed ? 'closed' : ''}" data-tgroup="${esc(name)}">${icon}<b>${esc(name)}</b><span class="n">${list.length}</span><span class="chev">▾</span></li>`;
     if (closed) continue;
     for (const [t, st] of list) {
-      if (shown++ > 400) break;
       html += questHtml(t, st);
     }
   }
@@ -750,7 +748,7 @@ async function setQuestWithChain(id, status) {
     ]
   );
   if (choice === 'cancel' || !choice) return;
-  const list = choice === 'all' ? [...chain, { id, status }] : [{ id, status }];
+  const list = choice === 'all' ? [...chain.map((c) => ({ ...c, bulk: true })), { id, status }] : [{ id, status }];
   state.progress = await tq.setQuests(list);
   toast(T('{n} görev güncellendi', { n: list.length }));
   if (status === 'completed') announceUnlocks(id);
@@ -1040,10 +1038,36 @@ async function applyProgress(p) {
   state.logMode = p.logMode;
   if (modeChanged) {
     toast(T('Oyun modu: {mode} — görevler yükleniyor', { mode: MODE_TR[p.mode] }));
+    resetModeData();
     await loadTasks(false);
   }
   renderAll();
 }
+
+// Prices, hideout, traders and Raid Intel differ per game mode: drop them so each page loads the new mode's data
+function resetModeData() {
+  Object.assign(idb, { data: null, error: null, barterById: null, qIndex: null });
+  Object.assign(hs, { data: null, stationById: null, error: null });
+  page.traders = null;
+  intel.data = null;
+  intel.error = null;
+  ov.loadingItems = ov.loadingHideout = false;
+}
+
+// Retry after a load error, and keep prices fresh: the backend cache decides when to refetch
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-retry]');
+  if (!b) return;
+  const what = b.dataset.retry;
+  if (what === 'items') (idb.error = null), renderItems();
+  else if (what === 'hideout') (hs.error = null), renderHideout();
+  else if (what === 'traders') renderTraders();
+  else if (what === 'intel') (intel.error = null), renderIntel();
+});
+setInterval(() => {
+  if (idb.data && !idb.loading) tq.getItems({ force: false }).then((d) => { if (d) Object.assign(idb, { data: d, barterById: null, qIndex: null }); checkPriceAlerts(); }).catch(() => {});
+  if (hs.data && !hs.loading) tq.getHideout({ force: false }).then((d) => d && Object.assign(hs, { data: d, stationById: new Map(d.stations.map((s) => [s.id, s])) })).catch(() => {});
+}, 30 * 60e3);
 
 async function loadTasks(force) {
   $('questStatus').textContent = T("Görevler tarkov.dev'den yükleniyor…");
@@ -1052,6 +1076,7 @@ async function loadTasks(force) {
     state.apiMaps = r.data.maps || [];
     state.tasks = r.data.tasks || [];
     state.taskById = new Map(state.tasks.map((t) => [t.id, t]));
+    state.prestige = r.data.prestige || [];
     $('questStatus').textContent =
       T('{mode}: {n} görev — kaynak: {src}', { mode: MODE_TR[r.mode] || r.mode, n: state.tasks.length, src: r.data.source || 'tarkov.dev' }) +
       (r.fromCache ? ' ' + T('(önbellekten)') : '') +

@@ -39,9 +39,13 @@ async function loadHideout(force) {
     .getHideout({ force })
     .then((d) => {
       hs.data = d;
+      hs.error = null;
       hs.stationById = new Map(d.stations.map((s) => [s.id, s]));
     })
-    .catch((e) => ($('hideoutStatus').textContent = T('Hideout verisi alınamadı: {err}', { err: e.message })))
+    .catch((e) => {
+      hs.error = e.message;
+      $('hideoutStatus').textContent = T('Hideout verisi alınamadı: {err}', { err: e.message });
+    })
     .finally(() => (hs.loading = null));
   return hs.loading;
 }
@@ -92,8 +96,12 @@ function renderHideout() {
   $('craftSort').value = hs.sort;
   renderTimers();
   if (!hs.data) {
+    if (hs.error) {
+      $('hideoutBody').innerHTML = `<p class="bad pad">${T('Hideout verisi alınamadı: {err}', { err: esc(hs.error) })} <button data-retry="hideout">${T('Tekrar dene')}</button></p>`;
+      return;
+    }
     $('hideoutBody').innerHTML = `<p class="muted pad">${T('Yükleniyor…')}</p>`;
-    loadHideout(false).then(() => hs.data && page.current === 'hideout' && renderHideout());
+    loadHideout(false).then(() => page.current === 'hideout' && renderHideout());
     return;
   }
   const lowLvl = state.progress.level && state.progress.level < hs.data.flea.minPlayerLevel;
@@ -137,7 +145,7 @@ function renderBuild() {
           return `<span class="${cls}" title="${mine == null ? T('Tüccarlar sayfasında LL seçilmemiş') : ''}">${esc(r.name)} LL${r.level} ${mine == null ? '?' : mine >= r.level ? '✓' : '✗'}</span>`;
         });
         const sk = next.skills.map((r) => `<span class="muted">${esc(r.name)} ${r.level}</span>`);
-        ready = next.stations.every((r) => lvlOf(r.station) >= r.level) && next.traders.every((r) => (tl[r.trader] ?? 0) >= r.level);
+        ready = next.stations.every((r) => lvlOf(r.station) >= r.level) && next.traders.every((r) => tl[r.trader] == null || tl[r.trader] >= r.level); // LL not entered: shown as "?", not a lock
         const missingItems = next.items.filter((r) => !CASH[r.item] && haveOf(r.item) < r.count).length;
         strip.push({ s, cur, max, state: ready && !missingItems ? 'go' : ready ? 'items' : 'locked', missing: missingItems });
         upgrade = ready ? `<div class="st-up"><button class="primary" data-upgrade="${s.id}">${T('Yükselt → Sv {n}', { n: next.level })}</button>${missingItems ? `<span class="muted small">${T('{n} eşya eksik', { n: missingItems })}</span>` : `<span class="ok small">${T('Her şey elinde')}</span>`}</div>` : '';

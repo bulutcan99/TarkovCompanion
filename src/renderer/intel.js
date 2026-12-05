@@ -115,7 +115,7 @@ async function renderIntel() {
   let body = '';
   if (intel.tab === 'session') body = sessionTabHtml();
   else if (!intel.data) {
-    body = intel.error ? `<div class="err">${esc(T('Veri yüklenemedi: {e}', { e: intel.error }))}</div>` : `<div class="muted">${esc(T('Yükleniyor…'))}</div>`;
+    body = intel.error ? `<div class="err">${esc(T('Veri yüklenemedi: {e}', { e: intel.error }))} <button data-retry="intel">${esc(T('Tekrar dene'))}</button></div>` : `<div class="muted">${esc(T('Yükleniyor…'))}</div>`;
     if (!intel.error) loadIntel(false).then(() => intel.tab !== 'session' && renderIntel());
   } else {
     body = intel.tab === 'bosses' ? bossesHtml() : ammoHtml();

@@ -45,7 +45,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
    Görevler **tüccara göre gruplu** (başlığa tıkla → aç/kapa). **Alınabilir** sekmesinin başında **Önerilen** görevler (çok görev açanlar, Kappa, aktif görevlerinle aynı harita). Haritası şu anki haritaysa harita etiketi yeşil.
 4. Üst çubuk: sayfalar, arama, oyun üstü pencereler, mod. ☰ veya **Ctrl+B** görev panelini gizler. **Ctrl+1…6** sayfalar arasında geçer, **?** tüm kısayolları gösterir.
 5. Konum kartında: **⌖** konumuna gider, altında **en yakın 3 çıkış** (düz mesafe, yön oku; PMC/Scav seçilebilir, tıkla → haritada göster). Aynı raid'deki (son 60 dk) ekran görüntülerin haritada kesikli **iz** olarak çizilir.
-6. Alttaki **durum çubuğu**: oyun açık mı / raid'de mi (kaç dakikadır), loglar ve ekran görüntüsü klasörü çalışıyor mu, son görüntü ne zaman, veri yüklendi mi. Kırmızı olana tıkla → Ayarlar. Raid bitince bildirim gelir.
+6. Alttaki **durum çubuğu**: oyun açık mı / raid'de mi (kaç dakikadır), loglar ve ekran görüntüsü klasörü çalışıyor mu, son görüntü ne zaman, veri yüklendi mi. Kırmızı olana tıkla → Ayarlar. Raid bitince bildirim gelir. **Scav** düğmesi Scav bekleme sayacını başlatır (oyun raidin PMC mi Scav mı olduğunu loglara yazmadığı için elle); süre dolunca bildirim gelir. **Sunucular** tarkov.dev'den EFT sunucu durumunu gösterir, sorun olunca uyarır.
 7. Bildirimler sağ altta üst üste dizilir; görev olaylarında **Göster** düğmesi görevi açar. Üzerine gelince kapanmaz.
 8. **Ayarlar** (⚙): Genel (mod, klasörler, sihirbazı yeniden aç, ilerleme ve yedekler), Kısayollar (Shift+Click dahil), Gizlilik ve hakkında.
 
@@ -66,7 +66,7 @@ Haritanın sol altında: seçili haritadaki **aktif görev hedeflerin** (tıkla 
 **Eşyalar** sayfası, dört sekme:
 - **Bana gerekenler**: bitmemiş görevlerin ve yapılmamış hideout seviyelerin için gereken her eşya; FiR (raid'de bulunmuş) sayısı, fiyat. **−/+** ile kaç tane topladığını işaretle (Shift = 10'ar). Eksiklerin toplam maliyeti üstte.
 - **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar, haritaya göre gruplu; aktif görevdekiler önce. Üstte özet: gereken, elimde, eksik, eksiklerin fiyatı, artık gerekmeyen. Her anahtarda **Elimde** düğmesi ve süzgeçler (gereken, eksik, elimde, aktif görevde, artık gerekmeyen).
-- **Takip**: ☆ ile yıldızladığın eşyalar, her biri için kendi hedef sayın. F3 bilgi kutusu, taranan eşya bu listedeyse söyler.
+- **Takip**: ☆ ile yıldızladığın eşyalar, her biri için kendi hedef sayın ve isteğe bağlı **fiyat alarmı**: bit pazarı fiyatı yazdığın değere inince bir kez bildirim gelir. F3 bilgi kutusu, taranan eşya bu listedeyse söyler; taranan anahtar bir görevde gerekiyorsa ve elinde olup olmadığını da yazar.
 - **Tüm eşyalar**: arama.
 Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, en iyi satış, hücre başı değer, hangi görevler ve hideout seviyeleri istiyor, takasla nasıl alınır, tüccardan alımını hangi görev açar, takasta / üretimde nerede kullanılır.
 
@@ -128,6 +128,8 @@ Uygulama ilk seferde **Genel bakış** sayfasında açılır (sonra en son kulla
 - **Sıradaki görev:** alınabilir en iyi görev, nedeni (kaç görev açtığı, Kappa, aktif görevlerinle aynı harita), **Aktif yap**; altında diğer iyi seçenekler.
 - **İlerleme:** görevler, Kappa ve Lightkeeper görevleri, Kappa eşyaları, görev ve hideout için toplanan eşyalar, hideout seviyeleri.
 - **Hedefler:** Kappa ya da Lightkeeper kartına tıkla: Collector'a (Kappa) ya da Keeper's Word'e (Lightkeeper) giden yoldaki tüm görevler tüccara göre, Collector'ın istediği eşyalar ve kaçının elinde olduğu.
+- **Prestij:** şu anki prestij seviyeni seç; bir sonrakinin koşulları (seviye, görevler, hideout) işaretlenir. Uygulamanın bilemediği koşullar (ruble, beceri) "?" ile gösterilir.
+- **Sezon:** PvP sezon modunda sezonun bitişine kalan süre.
 - **Tüccar sadakati** ve **haftalık tempo:** son 8 haftada her hafta bitirdiğin görevler ve bu tempoyla Kappa'nın kaç hafta süreceği, görevlerden kazandığın XP ve ruble, son tamamladıkların.
 
 ## Görev listesi
@@ -145,7 +147,11 @@ Bir göreve tıkla: soldaki listede açılır, oradan Aktif yap / Tamamlandı de
 ## Tüccarlar
 **Tüccarlar** sayfası: stok yenileme geri sayımı (tarkov.dev tahmini; "haber ver" işaretlersen Windows bildirimi gelir),
 sadakat seviyeni (LL) seçersen bir sonraki seviye için gereken oyuncu seviyesi ve itibar, tüccarın görevlerinden kaçı bitti.
-**Kârlı al-sat** sekmesi: tüccardan alıp bit pazarında (ücret düşülünce) daha pahalıya satılan teklifler; stok başı kâr (alım limiti × kâr), adet başı kâr ya da kâr oranına göre sıralı. Sadakat seviyesi veya görev kilidi olanlar işaretlenir. Listenin üstünde tüccarların stok yenileme sayaçları var. Bit pazarı fiyatı 24 saatlik ortalamadır; çok almadan önce fiyatı oyunda kontrol et.
+**Kârlı al-sat** sekmesi sadece yapılabilir işlemleri gösterir. Tüccardan alınan eşya raid'de bulunmuş (FiR) sayılmaz, bu yüzden bit pazarında satılamaz. İki görünüm var:
+- **Bit pazarından ucuz alım:** bit pazarı fiyatından en az 500 ₽ ucuz tüccar teklifleri; ihtiyacın olanlar önce.
+- **Tüccardan al → tüccara sat:** başka bir tüccarın daha pahalıya geri aldığı teklifler. Tüccarlar genelde buna izin vermeyen fiyat koyar, liste çoğu zaman boştur.
+
+Sadakat seviyesi veya görev kilidi olanlar işaretlenir. Listenin üstünde tüccarların stok yenileme sayaçları var. Bit pazarı fiyatı 24 saatlik ortalamadır; çok almadan önce fiyatı oyunda kontrol et.
 **Envanter** düğmesi tüccarın sattığı her şeyi açar: nakit / takas sekmeleri, arama, "sadece açık olanlar". Her satırda LL ve görev kilidi, alım limiti gösterilir. Bit pazarından ucuzsa "bit pazarından %x ucuz" yazar, ihtiyacın olan eşyalar işaretlenir. Takaslarda kâr / zarar hesaplanır.
 
 ## Hideout
@@ -179,6 +185,7 @@ Raid'deyken üstte "Şu an raid'de: … · 8 dk" görünür. Süzgeç: bu mod / 
 **Kitler** sayfası (Ctrl+8): her raid'e girmek istediğin eşyaları bir kere listele (ör. "Customs kiti": Gamma, 2× 1911 şarjör, CMS, Grizzly, Salewa, 2× Morphine). Birden çok kit tutabilirsin, ★ ile biri aktif.
 - Oyunda **Karakter → Ekipman** (ya da raid öncesi envanter) ekranını aç, ekran görüntüsü tuşuna bas. Uygulama birkaç saniye içinde görüntüyü okur ve eksikleri söyler (bildirim + ses): "Customs kit: 2 eksik — Salewa, Morphine 0/2".
 - **Eşleşme bulununca / harita yüklenirken** son kontrolde eksik varsa tekrar hatırlatır (kapatılabilir).
+- **Görev eşyaları:** işaretliyse, seçili haritadaki aktif görevlerin anahtarları ve yerleştirilecek eşyaları da kontrol edilir (anahtarlar anahtar kutusunda olabilir, görüntüde görünmeyebilir).
 - **Ekran görüntüsünden kit oluştur:** mevcut ekipmanının görüntüsünden kiti otomatik doldurur; fazlaları ✕ ile kaldırırsın.
 - Nasıl tanıyor: ızgaradaki eşyalar (cepler, yelek, çanta, güvenli kap içi, açık kutu pencereleri) simgeden; ekipman yuvalarındaki eşyalar (silah, zırh, kask, kulaklık, güvenli kap, bıçak) ve özel yuvalar (CMS, pusula…) sağ üstteki kısa ad yazısından. Sağdaki depo ve alttaki hızlı kullanım çubuğu sayılmaz.
 - Sınırlar: kutuların (enjektör, doküman çantası) içi sadece açıkken görünür — kutuyu açıp ikinci bir görüntü al, ikisi birlikte sayılır. Mermi yığınlarında adet değil yığın sayılır. Silahın üzerindeki parçalar (nişangah, şarjör) ayrıca sayılmaz.
@@ -237,7 +244,7 @@ Ayarlar (⚙) penceresinden modu sabitleyebilir, log ve ekran görüntüsü klas
 ## Veri kaynağı notu
 Oyunun güncel sürümünde birçok görev ön görevle değil, oyun içi değişken veya diyalogla açılıyor; tarkov.dev verisinde bu görevlerin ön koşulu yok (~300 görev). Bu yüzden **Alınabilir** listesi gerçekte açık olandan geniş olabilir; seviyeni girmek listeyi daraltır.
 
-2026-12-03'te api.tarkov.dev "GraphQL server unavailable" veriyordu. Uygulama önce GraphQL'i dener, olmazsa tarkov.dev sitesinin kendi kullandığı json.tarkov.dev dosyalarına geçer (ikisi de ücretsiz). Veri 6 saat önbellekte tutulur.
+2026-12-03'te api.tarkov.dev "GraphQL server unavailable" veriyordu. Uygulama önce tarkov.dev sitesinin kendi kullandığı json.tarkov.dev dosyalarını kullanır, onlara ulaşılamazsa GraphQL'i dener (ikisi de ücretsiz). Sezon tarihleri ve EFT sunucu durumu da json.tarkov.dev'den gelir. Veri 6 saat önbellekte tutulur.
 
 ## Geliştirici
 - `cargo test --workspace --exclude tarkov-companion` — ayrıştırıcı, ekip, telefon, veri, yazı tanıma ve kit testleri (Rust). Yapı ve kurallar: `docs/architecture.md`.

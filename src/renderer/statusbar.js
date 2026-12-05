@@ -69,6 +69,7 @@ function initStatusBar() {
   if (!IS_MAIN) return;
   sbTick();
   setInterval(sbTick, 5000);
+  initScavAndServer();
   $('sbVer').textContent = '🔒 ' + T('salt okunur · oyuna dokunmaz');
   $('sbVer').title = T('Sadece oyunun diske yazdığı log ve ekran görüntüsü dosyalarını okur. Oyun işlemine, belleğe, ağ trafiğine dokunmaz.');
   $('sbLogs').onclick = $('sbShots').onclick = () => openSettings();
@@ -121,3 +122,58 @@ async function showShortcutHelp() {
 // i18n.js translates static HTML on DOMContentLoaded; the (already translated) text here should be written after that
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initStatusBar, { once: true });
 else initStatusBar();
+
+// ---------- Scav cooldown (a timer you start when you go into a Scav raid; the game doesn't log the side) ----------
+const scavMin = () => +localStorage.getItem('scavMin') || 20;
+const scavTimer = () => (state.progress?.timers || []).find((t) => t.craftId === 'scav');
+function sbScavTick() {
+  const b = $('sbScav');
+  if (!b) return;
+  const t = scavTimer();
+  const left = t ? t.endsAt - Date.now() : null;
+  b.classList.toggle('live', left != null && left > 0);
+  b.classList.toggle('ok', left != null && left <= 0);
+  b.textContent = left == null ? 'Scav' : left > 0 ? `Scav ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` : T('Scav hazır');
+}
+async function sbScavClick() {
+  const t = scavTimer();
+  const choice = await modal(
+    T('Scav bekleme süresi'),
+    `<p>${T('Oyun, raidin PMC mi Scav mı olduğunu loglara yazmıyor. Scav raidine girince bu sayacı başlat; süre dolunca Windows bildirimi gelir.')}</p>
+     <div class="field"><label>${T('Bekleme süresi (dakika, oyunda gördüğün)')}</label><input type="number" id="scavMinInput" min="1" max="60" value="${scavMin()}"/></div>`,
+    [...(t ? [{ id: 'stop', label: T('Durdur') }] : []), { id: 'cancel', label: T('Vazgeç') }, { id: 'start', label: t ? T('Yeniden başlat') : T('Başlat'), primary: true }]
+  );
+  const m = Math.max(1, Math.min(60, +$('scavMinInput')?.value || scavMin()));
+  localStorage.setItem('scavMin', String(m));
+  if (choice === 'stop' || choice === 'start') if (t) state.progress = await tq.removeTimer(t.id);
+  if (choice === 'start') state.progress = await tq.addTimer({ craftId: 'scav', name: T('Scav hazır'), seconds: m * 60 });
+  sbScavTick();
+}
+
+// ---------- EFT server status (tarkov.dev, every 5 minutes) ----------
+const SERVER_ST = { 0: 'ok', 1: 'warn', 2: 'warn', 3: 'bad' };
+async function sbServerTick() {
+  let s;
+  try {
+    s = await tq.getServerStatus({});
+  } catch {
+    return sbSet('sbServer', 'off', T('Sunucular ?'), T('Sunucu durumu alınamadı'));
+  }
+  const bad = (s.services || []).filter((x) => x.status);
+  const worst = Math.max(s.general?.status || 0, ...bad.map((x) => x.status));
+  const names = bad.map((x) => x.name).join(', ');
+  sbSet('sbServer', SERVER_ST[worst] || 'warn', worst ? T('Sunucu sorunu: {list}', { list: names || T('genel') }) : T('Sunucular OK'), (s.general?.message || '') + (s.messages?.length ? ' · ' + s.messages.join(' · ') : '') || T('EFT sunucu durumu (tarkov.dev)'));
+  if (worst && !sbState.serverWarned) {
+    sbState.serverWarned = true;
+    if (typeof toast === 'function') toast(T('EFT sunucularında sorun var: {list}', { list: names || T('genel') }), { type: 'err', ms: 8000 });
+  }
+  if (!worst) sbState.serverWarned = false;
+}
+function initScavAndServer() {
+  if (!IS_MAIN || !$('sbScav')) return;
+  $('sbScav').onclick = sbScavClick;
+  sbScavTick();
+  setInterval(sbScavTick, 1000);
+  sbServerTick();
+  setInterval(sbServerTick, 5 * 60e3);
+}

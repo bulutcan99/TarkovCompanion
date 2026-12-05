@@ -45,7 +45,10 @@ async function runKitCheck({ pick = false, since = null, create = false, auto = 
       if (!pick) toast(T('Son 3 dakikada menüde alınmış ekran görüntüsü yok. Oyunda envanter ekranını açıp ekran görüntüsü tuşuna bas.'), 7000);
       return;
     }
-    const want = create ? null : new Set(kit.items.map((x) => x.id));
+    // quest kit: keys and items your active quests on the selected map need
+    const qMap = state.currentMap;
+    const qk = !create && localStorage.getItem('kitQuest') !== '0' ? questKitFor(qMap) : [];
+    const want = create ? null : new Set([...kit.items.map((x) => x.id), ...qk.map((x) => x.id)]);
     const found = {};
     const per = [];
     let n = 0;
@@ -80,7 +83,11 @@ async function runKitCheck({ pick = false, since = null, create = false, auto = 
       return;
     }
     const cmp = kitCompare(kit, found);
-    await kitsSave({ lastCheck: { at: Date.now(), kitId: kit.id, files: per.map((p) => p.name), found, missing: cmp.missing } });
+    for (const q of qk) {
+      const have = found[q.id] || 0;
+      if (have < q.need && !kit.items.some((x) => x.id === q.id)) cmp.missing.push({ id: q.id, need: q.need, have, quest: true });
+    }
+    await kitsSave({ lastCheck: { at: Date.now(), kitId: kit.id, files: per.map((p) => p.name), found, missing: cmp.missing, quest: qk, questMap: qMap } });
     announceKit(kit, cmp.missing, false);
   } catch (e) {
     toast(T('Kit kontrolü yapılamadı: {e}', { e: e.message }), { type: 'err' });
@@ -151,11 +158,21 @@ function kitResultHtml(kit) {
       return `<li class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${itemImg(x.id, 'kt-ico')}<span>${esc(itName(x.id))}</span><b>${have}/${x.count}</b></li>`;
     })
     .join('');
-  const extra = Object.entries(found).filter(([id]) => !kit.items.some((x) => x.id === id) && itemOf(id));
+  const quest = (lc.quest || []).filter((q) => !kit.items.some((x) => x.id === q.id));
+  const qRows = quest
+    .map((q) => {
+      const have = found[q.id] || 0;
+      const ok = have >= q.need;
+      return `<li class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${itemImg(q.id, 'kt-ico')}<span>${esc(itName(q.id))} <span class="muted small">${esc(state.taskById.get(q.task)?.name || '')}${q.kind === 'key' ? ' · ' + esc(T('anahtar kutusunda olabilir')) : ''}</span></span><b>${have}/${q.need}</b></li>`;
+    })
+    .join('');
+  const qMapName = state.apiMaps.find((x) => x.normalizedName === lc.questMap)?.name || lc.questMap || '';
+  const extra = Object.entries(found).filter(([id]) => !kit.items.some((x) => x.id === id) && !quest.some((q) => q.id === id) && itemOf(id));
   return `<div class="kt-res-head ${lc.missing.length ? 'bad' : 'ok'}">${
     lc.missing.length ? esc(T('{n} eksik', { n: lc.missing.length })) : esc(T('Kit tamam ✓'))
   } <span class="muted small">· ${esc(T('{n} dk önce', { n: ago }))} · ${esc(lc.files.join(', '))}</span></div>
     <ul class="kt-res">${rows}</ul>
+    ${qRows ? `<div class="label">${esc(T('Görev eşyaları ({map})', { map: qMapName }))}</div><ul class="kt-res">${qRows}</ul>` : ''}
     ${extra.length ? `<details class="small"><summary>${esc(T('Kitte olmayan, tanınan eşyalar ({n})', { n: extra.length }))}</summary><div class="kt-extra">${extra.map(([id, n]) => `<span>${esc(itShort(id))}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div></details>` : ''}`;
 }
 
@@ -186,6 +203,7 @@ function renderKits() {
       <ul class="kt-list">${list || `<li class="muted small">${esc(T('Henüz kit yok.'))}</li>`}</ul>
       <button data-kcreate="1" title="${esc(T('Son envanter ekran görüntüsündeki eşyalardan yeni kit yap'))}">📷 ${esc(T('Ekran görüntüsünden kit oluştur'))}</button>
       <label class="check small"><input type="checkbox" id="kRemind" ${d.remind ? 'checked' : ''}/> ${esc(T('Eşleşme bulununca eksikleri hatırlat (sesli)'))}</label>
+      <label class="check small" title="${esc(T('Seçili haritadaki aktif görevlerin anahtarları ve yerleştirilecek eşyaları da kontrol edilir'))}"><input type="checkbox" id="kQuest" ${localStorage.getItem('kitQuest') !== '0' ? 'checked' : ''}/> ${esc(T('Görev eşyalarını da kontrol et (seçili harita)'))}</label>
     </aside>
     <section class="kt-main">
       ${
@@ -310,5 +328,6 @@ function initKitsUi() {
       const name = e.target.value.trim();
       if (name) await kitMutate((k) => ({ ...k, name }));
     } else if (e.target.id === 'kRemind') await kitsSave({ remind: e.target.checked });
+    else if (e.target.id === 'kQuest') localStorage.setItem('kitQuest', e.target.checked ? '1' : '0');
   });
 }

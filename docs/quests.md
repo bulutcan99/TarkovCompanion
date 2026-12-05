@@ -9,6 +9,8 @@ The **Overview** page is where the app opens the first time (after that it opens
 - **Next quest:** the best available quest to take, why (how many quests it unlocks, Kappa, same map as your active ones) and **Make active**, plus a few other good options.
 - **Progress:** quests, Kappa and Lightkeeper quests, Kappa items, items collected for quests and hideout, hideout levels.
 - **Goals:** click the Kappa or Lightkeeper card to see every quest on the way to Collector (Kappa) or Keeper's Word (Lightkeeper), grouped by trader, and the items Collector wants with how many you have.
+- **Prestige:** pick your current prestige level; the next level's conditions (level, quests, hideout) are checked off. Conditions the app can't know (roubles, skills) show "?".
+- **Season:** in PvP season mode, how long until the season ends.
 - **Trader loyalty:** your level and quest progress for each trader.
 - **Weekly pace:** quests you finished each week for the last 8 weeks, how many weeks Kappa takes at your recent pace, the XP and roubles your finished quests gave and your latest completions.
 

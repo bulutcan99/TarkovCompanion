@@ -169,12 +169,36 @@ pub fn clean_kits(d: &Value) -> Value {
                 .filter(|m| is_id(m.get("id")))
                 .map(|m| json!({ "id": m["id"], "need": num(num_or(m.get("need"), 1.0)), "have": num(num_or(m.get("have"), 0.0)) }))
                 .collect();
+            // quest kit: keys and items the active quests on the selected map need
+            let quest: Vec<Value> = lc
+                .get("quest")
+                .and_then(Value::as_array)
+                .unwrap_or(&empty)
+                .iter()
+                .filter(|q| is_id(q.get("id")))
+                .take(40)
+                .map(|q| {
+                    let kind = if q.get("kind").and_then(Value::as_str) == Some("key") { "key" } else { "item" };
+                    let task = q.get("task").and_then(Value::as_str).filter(|t| ID_RE.is_match(t)).unwrap_or("");
+                    json!({ "id": q["id"], "need": num(num_or(q.get("need"), 1.0)), "kind": kind, "task": task })
+                })
+                .collect();
+            let quest_map: String = lc
+                .get("questMap")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .take(40)
+                .collect();
             json!({
                 "at": num(num_or(lc.get("at"), 0.0)),
                 "kitId": if truthy(lc.get("kitId")) { js_string(&lc["kitId"]) } else { String::new() },
                 "files": files,
                 "found": found,
                 "missing": missing,
+                "quest": quest,
+                "questMap": quest_map,
             })
         }
         _ => Value::Null,

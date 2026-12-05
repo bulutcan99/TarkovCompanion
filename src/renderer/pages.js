@@ -254,7 +254,10 @@ async function renderTraders() {
   if (!page.traders) {
     $('traderGrid').innerHTML = `<p class="muted">${T('Yükleniyor…')}</p>`;
     await loadTraders(false);
-    if (!page.traders) return;
+    if (!page.traders) {
+      $('traderGrid').innerHTML = `<p class="bad">${T('Tüccar verisi alınamadı.')} <button data-retry="traders">${T('Tekrar dene')}</button></p>`;
+      return;
+    }
   }
   const r = page.traders;
   const lvl = state.progress.level;
@@ -310,22 +313,26 @@ async function renderTraders() {
 
 // ---------- profitable flips: buy from a trader, sell on the flea market ----------
 // Flea price is tarkov.dev's 24-hour average, so the real profit can differ. The fee uses the same formula as Hideout.
-function flipRows() {
+// Trader deals. Items bought from a trader aren't found in raid, so they can't be listed on the flea market:
+// - "trader": buy from one trader, sell to the trader that pays the most (profit per item and per restock)
+// - "cheap": offers cheaper than the flea market price, for things you need to buy anyway
+function flipRows(kind) {
   const d = idb.data;
   const mine = state.progress.traderLevels || {};
-  const lvl = state.progress.level;
   const out = [];
   for (const o of d.offers || []) {
     const it = itemOf(o.item);
-    if (!it?.flea || !o.priceRUB) continue;
-    if (it.fleaMinLevel && lvl && lvl < it.fleaMinLevel) continue;
-    const fee = fleaFeeUnit(it.basePrice, it.flea, d.flea);
-    const unit = it.flea - fee - o.priceRUB;
+    if (!it || !o.priceRUB) continue;
+    const sellTo = kind === 'cheap' ? it.flea : it.sell?.price;
+    if (!sellTo) continue;
+    const unit = sellTo - o.priceRUB;
     if (unit <= 0) continue;
+    if (kind === 'cheap' && unit < 500) continue; // rounding noise
     const ll = mine[o.traderKey];
     const taskDone = !o.task || state.progress.quests[o.task]?.status === 'completed';
     const open = (ll == null || o.level <= ll) && taskDone;
-    out.push({ o, it, fee, unit, pct: unit / o.priceRUB, restock: o.limit ? unit * o.limit : null, open, known: ll != null, taskDone });
+    const need = kind === 'cheap' ? Math.max(0, needsOf(o.item).total - haveOf(o.item)) : 0;
+    out.push({ o, it, sellTo, sellWho: kind === 'cheap' ? T('bit pazarı') : it.sell.trader, unit, pct: unit / o.priceRUB, restock: o.limit ? unit * o.limit : null, open, known: ll != null, taskDone, need });
   }
   return out;
 }
@@ -337,39 +344,43 @@ function renderFlips() {
     if (!idb.loading) loadItemDb(false).then(() => page.current === 'traders' && renderTraders());
     return;
   }
-  if (!fleaOpen()) {
+  const kind = $('flipKind').value;
+  if (kind === 'cheap' && !fleaOpen()) {
     $('tradersStatus').textContent = '';
-    $('flipList').innerHTML = `<p class="muted pad">${T('Bit pazarı {n}. seviyede açılır; o zamana kadar al-sat hesabı yapılmaz.', { n: idb.data.flea.minPlayerLevel })}</p>`;
+    $('flipList').innerHTML = `<p class="muted pad">${T('Bit pazarı {n}. seviyede açılır; o zamana kadar karşılaştırma yapılmaz.', { n: idb.data.flea.minPlayerLevel })}</p>`;
     return;
   }
   const q = lc($('flipSearch').value.trim());
   const onlyOpen = $('flipOpen').checked;
   const sort = $('flipSort').value;
-  const rows = flipRows()
+  const rows = flipRows(kind)
     .filter((r) => (!onlyOpen || r.open) && (!q || lc(`${r.it.name} ${r.it.short}`).includes(q)))
-    .sort((a, b) => (sort === 'unit' ? b.unit - a.unit : sort === 'pct' ? b.pct - a.pct : (b.restock ?? b.unit) - (a.restock ?? a.unit)));
+    .sort((a, b) => (kind === 'cheap' && b.need - a.need) || (sort === 'unit' ? b.unit - a.unit : sort === 'pct' ? b.pct - a.pct : (b.restock ?? b.unit) - (a.restock ?? a.unit)));
   const trName = (k) => page.traders?.list.find((t) => t.normalizedName === k)?.name || k;
-  $('tradersStatus').textContent = T('{n} kârlı teklif · bit pazarı fiyatı 24 saatlik ortalama, ücret düşülmüş', { n: rows.length });
+  $('tradersStatus').textContent = kind === 'cheap'
+    ? T('{n} teklif bit pazarından ucuz · ihtiyacın olanlar önce', { n: rows.length })
+    : T('{n} kârlı teklif · tüccardan alıp başka tüccara satış', { n: rows.length });
   const restock = (page.traders?.list || [])
     .filter((t) => t.resetTime && rows.some((r) => r.o.traderKey === t.normalizedName))
     .map((t) => `<span class="timer">${esc(t.name)} · <span data-reset="${Date.parse(t.resetTime)}">${fmtLeft(Date.parse(t.resetTime) - Date.now())}</span></span>`)
     .join('');
+  const head = kind === 'cheap'
+    ? `<th class="num">${T('Tüccarda')}</th><th class="num">${T('Bit pazarında')}</th><th class="num">${T('Fark')}</th><th class="num">${T('Gereken')}</th>`
+    : `<th class="num">${T('Alış')}</th><th>${T('Kime sat')}</th><th class="num">${T('Satış')}</th><th class="num">${T('Adet başı kâr')}</th><th class="num">${T('Limit')}</th><th class="num">${T('Stok başı kâr')}</th>`;
+  const cells = (r) => kind === 'cheap'
+    ? `<td class="num">${rub(r.o.priceRUB)}</td><td class="num">${rub(r.sellTo)}</td><td class="num ok">-${rub(r.unit)} <span class="muted small">${fmtNum(Math.round((r.unit / r.sellTo) * 100))}%</span></td><td class="num">${r.need ? `<b class="need">${r.need}</b>` : '—'}</td>`
+    : `<td class="num">${rub(r.o.priceRUB)}</td><td>${esc(r.sellWho)}</td><td class="num">${rub(r.sellTo)}</td><td class="num ok">+${rub(r.unit)} <span class="muted small">${fmtNum(Math.round(r.pct * 100))}%</span></td><td class="num">${r.o.limit ?? '—'}</td><td class="num"><b>${r.restock != null ? '+' + rub(r.restock) : '—'}</b></td>`;
   $('flipList').innerHTML = (restock ? `<div class="timers flip-restock"><b>${T('Stok yenileme:')}</b> ${restock}</div>` : '') + (rows.length
-    ? `<table class="crafts flips"><thead><tr><th>${T('Eşya')}</th><th>${T('Tüccar')}</th><th class="num">${T('Alış')}</th><th class="num">${T('Bit pazarı')}</th><th class="num">${T('Ücret')}</th><th class="num">${T('Adet başı kâr')}</th><th class="num">${T('Limit')}</th><th class="num">${T('Stok başı kâr')}</th></tr></thead><tbody>${rows
+    ? `<table class="crafts flips"><thead><tr><th>${T('Eşya')}</th><th>${T('Tüccar')}</th>${head}</tr></thead><tbody>${rows
         .slice(0, 150)
         .map((r) => `<tr class="${r.open ? '' : 'missing'}" data-item="${r.o.item}">
           <td><span class="flip-item">${itemImg(r.o.item)}<span>${esc(r.it.name)}</span></span></td>
           <td>${esc(trName(r.o.traderKey))} <span class="pill ${r.open ? (r.known ? 'ok' : '') : 'bad'}" title="${esc(!r.taskDone ? T('görev: {name}', { name: state.taskById.get(r.o.task)?.name || '' }) : '')}">LL${r.o.level}${r.taskDone ? '' : ' + ' + T('görev')}</span></td>
-          <td class="num">${rub(r.o.priceRUB)}</td>
-          <td class="num">${rub(r.it.flea)}</td>
-          <td class="num muted">${rub(r.fee)}</td>
-          <td class="num ok">+${rub(r.unit)} <span class="muted small">${fmtNum(Math.round(r.pct * 100))}%</span></td>
-          <td class="num">${r.o.limit ?? '—'}</td>
-          <td class="num"><b>${r.restock != null ? '+' + rub(r.restock) : '—'}</b></td>
+          ${cells(r)}
         </tr>`)
         .join('')}</tbody></table>
-      <p class="muted small pad">${T('Sadakat seviyelerini seçersen kilitli teklifler doğru ayrılır. Bit pazarında satış fiyatı ve satılma hızı değişebilir; büyük alımdan önce fiyatı oyunda kontrol et.')}</p>`
-    : `<p class="muted pad">${T('Şu an kârlı bir al-sat bulunamadı.')}</p>`);
+      <p class="muted small pad">${rows.length > 150 ? T('İlk 150 gösteriliyor.') + ' ' : ''}${T("Tüccardan alınan eşyalar raid'de bulunmuş (FiR) sayılmaz, bu yüzden bit pazarında satılamaz; burada sadece tüccara satış ve ucuz alım var. Sadakat seviyelerini seçersen kilitli teklifler doğru ayrılır.")}</p>`
+    : `<p class="muted pad">${kind === 'cheap' ? T('Şu an bit pazarından ucuz bir teklif yok.') : T('Şu an tüccardan alıp başka tüccara kârla satılabilecek bir teklif yok; tüccarlar genelde buna izin vermeyecek fiyat koyar. Ucuz alım görünümüne bak.')}</p>`);
 }
 
 // Countdown every second; notification and data refresh when it hits zero
@@ -443,6 +454,8 @@ function wirePages() {
   };
   $('flipOpen').onchange = () => renderFlips();
   $('flipSort').onchange = () => renderFlips();
+  $('flipKind').value = localStorage.getItem('flipKind') || 'cheap';
+  $('flipKind').onchange = () => (localStorage.setItem('flipKind', $('flipKind').value), renderFlips());
   $('flipList').onclick = (e) => {
     const r = e.target.closest('[data-item]');
     if (r && typeof openItem === 'function') openItem(r.dataset.item);

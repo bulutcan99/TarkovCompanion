@@ -57,6 +57,8 @@
     questShots: (o) => call('ocr:questShots', o),
     getSession: () => call('session:get'),
     getIntel: (o) => call('data:intel', o),
+    getSeason: (o) => call('data:season', o),
+    getServerStatus: (o) => call('data:serverStatus', o),
     onSession: on('session'),
     onGameEvent: on('game-event'),
     onOcrProgress: on('ocr-progress'),

@@ -941,3 +941,12 @@ table.flips tr:hover td { background: var(--hover); }
 .istar { background: none; border: 0; padding: 0 0 0 4px; cursor: pointer; color: var(--line-2); font-size: 15px; vertical-align: 1px; }
 .istar:hover, .istar.on { color: var(--accent); }
 input.fav-target { width: 58px; padding: 1px 4px; font-size: 11px; margin-left: 3px; }
+
+/* prestige card */
+.ov-prestige { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.ov-prestige li { font-size: 13px; }
+.ov-prestige li.ok { color: var(--ok); }
+.ov-prestige li.bad { color: var(--text); }
+.ov-prestige li.bad::first-letter { color: var(--bad); }
+.ov-link.inline { display: inline; padding: 0 4px; font-size: 12px; }
+input.fav-target.price { width: 84px; }

@@ -1,4 +1,4 @@
-//! src/tarkovdata.js: quests + maps. Primary: GraphQL (api.tarkov.dev). Fallback/extra: json.tarkov.dev files.
+//! src/tarkovdata.js: quests + maps. Primary: json.tarkov.dev files. Fallback: GraphQL (api.tarkov.dev, retired in 2026).
 use crate::js::{self, arr, at, entries, nullish, or, to_str, truthy, values, Obj};
 use crate::maplayers::get_text;
 use anyhow::{anyhow, Result};
@@ -117,7 +117,24 @@ pub async fn from_json(game_mode: &str, lang: &str) -> Result<Value> {
         get_json(format!("{mode}/traders")),
         get_json(format!("{mode}/traders_{lang}")),
     )?;
-    Ok(from_json_parts(mode, &tasks, &tasks_l, &maps, &maps_l, &traders, &traders_l))
+    let mut out = from_json_parts(mode, &tasks, &tasks_l, &maps, &maps_l, &traders, &traders_l);
+    // Prestige levels and their conditions (level, quests, hideout, roubles…), for the Overview's prestige card
+    let mut prestige: Vec<Value> = js::data(&tasks)
+        .and_then(|d| d.get("prestige"))
+        .map(|p| match p {
+            Value::Object(o) => o.values().cloned().collect(),
+            Value::Array(a) => a.clone(),
+            _ => vec![],
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| json!({ "level": p.get("prestigeLevel"), "conditions": p.get("conditions") }))
+        .collect();
+    prestige.sort_by_key(|p| p["level"].as_i64().unwrap_or(0));
+    if let Some(o) = out.as_object_mut() {
+        o.insert("prestige".into(), Value::Array(prestige));
+    }
+    Ok(out)
 }
 
 /// The conversion part of fromJson (from the 6 downloaded files); `mode` must be one of JSON_MODES
@@ -238,27 +255,20 @@ pub fn from_json_parts(
 
 /// `loadTasks(gameMode, lang)`: `{ maps, tasks, source, note? }`
 pub async fn load_tasks(game_mode: &str, lang: &str) -> Result<Value> {
-    // GraphQL only has the regular/pve modes; Season data is on json.tarkov.dev
-    if !["regular", "pve"].contains(&game_mode) {
-        return from_json(game_mode, lang).await;
-    }
-    match from_graphql(game_mode, lang).await {
-        Ok(mut g) => {
-            // Objective locations, counts and delays come from json.tarkov.dev; if unavailable, continue without them
-            if let Ok(j) = from_json(game_mode, lang).await {
-                merge_json_extras(&mut g, &j);
-            }
-            Ok(g)
-        }
-        Err(e1) => match from_json(game_mode, lang).await {
-            Ok(mut d) => {
-                if let Some(o) = d.as_object_mut() {
-                    o.insert("note".into(), json!(T!("GraphQL API erişilemedi ({err}); json.tarkov.dev kullanıldı.", err = e1)));
+    // json.tarkov.dev is the main source (it has every mode). The GraphQL API was retired in 2026;
+    // it is only tried if the JSON files can't be fetched.
+    match from_json(game_mode, lang).await {
+        Ok(d) => Ok(d),
+        Err(e1) if ["regular", "pve"].contains(&game_mode) => match from_graphql(game_mode, lang).await {
+            Ok(mut g) => {
+                if let Some(o) = g.as_object_mut() {
+                    o.insert("note".into(), json!(T!("json.tarkov.dev erişilemedi ({err}); GraphQL API kullanıldı.", err = e1)));
                 }
-                Ok(d)
+                Ok(g)
             }
             Err(e2) => Err(anyhow!("{e1} / {e2}")),
         },
+        Err(e) => Err(e),
     }
 }
 

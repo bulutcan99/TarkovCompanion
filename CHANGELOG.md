@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+- Traders → **Profitable flips** now lists only trades you can actually make. Items bought from traders aren't found in raid, so they can't go on the flea market; the old "buy from trader, sell on flea" list is gone. Two views instead: **Cheaper than flea** (trader offers at least 500 ₽ below the flea price, items you need first) and **Buy from trader → sell to trader**.
+- Status bar: a **Scav** cooldown timer you start yourself (the game doesn't log whether a raid was PMC or Scav), with a Windows notification when it's over, and the **EFT server status** from tarkov.dev, with a notice when a service has problems.
+- Overview: a **Prestige** card that checks the next prestige level's conditions (level, quests, hideout) and a **Season** countdown in PvP season mode.
+- Items → Watch: a **price alert** per item. You get a notification once when its flea price drops to your limit.
+- Kits: the check can also cover the keys and items to plant for your active quests on the selected map.
+- The F3 tooltip now says when a scanned key is needed for a quest and whether you have it.
+- Fixed: the quest list stopped after 400 quests; currency showed in Items I need; switching PvP ↔ PvE kept the other mode's prices, hideout, traders and Raid Intel; marking earlier quests in the setup wizard or a quest chain counted them as finished today in your weekly pace; quick −/+ clicks could lose a count; a trader loyalty level you never set locked hideout stations.
+- Items, hideout, traders and Raid Intel show a **Retry** button when loading fails, and prices refresh every 30 minutes.
+- Quest data now loads from json.tarkov.dev first (tarkov.dev's GraphQL API was retired).
+
 ## 1.1.0-beta.3 (2026-12-05)
 - Optional, off by default: **Settings → General** can move a raid's position screenshots to the Recycle Bin when the raid ends and you are back in the menu. Only screenshots with a position in their name, taken during that raid or its transits, are moved; other screenshots are never touched.
 

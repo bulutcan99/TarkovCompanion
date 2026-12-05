@@ -32,6 +32,7 @@
   "Kod biçimi yanlış (TYS1-… ile başlamalı)": "Wrong code format (must start with TYS1-…)",
   "GraphQL yanıtı okunamadı (HTTP {status})": "Couldn't read GraphQL response (HTTP {status})",
   "GraphQL API erişilemedi ({err}); json.tarkov.dev kullanıldı.": "GraphQL API unreachable ({err}); using json.tarkov.dev.",
+  "json.tarkov.dev erişilemedi ({err}); GraphQL API kullanıldı.": "json.tarkov.dev unreachable ({err}); using the GraphQL API.",
   "Öde: {amount}": "Pay: {amount}",
   "Gerekli: {item}": "Requires: {item}",
   "özel eşya": "special item",

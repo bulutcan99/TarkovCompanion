@@ -88,7 +88,9 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
                 }
                 match it.get("status").filter(|s| !s.is_null() && s.as_str() != Some("")) {
                     Some(status) => {
-                        m["quests"][id] = json!({ "status": status, "source": "manual", "time": now });
+                        // "bulk": marked with the setup wizard or a whole chain; not counted in the weekly pace
+                        let source = if it.get("bulk").and_then(Value::as_bool) == Some(true) { "bulk" } else { "manual" };
+                        m["quests"][id] = json!({ "status": status, "source": source, "time": now });
                     }
                     None => {
                         m["quests"].as_object_mut().unwrap().remove(id);

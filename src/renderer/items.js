@@ -21,6 +21,7 @@ function loadItemDb(force) {
       idb.data = d;
       idb.error = null;
       idb.stationLevels = new Map();
+      setTimeout(checkPriceAlerts, 0);
     })
     .catch((e) => (idb.error = e.message))
     .finally(() => {
@@ -99,6 +100,7 @@ function needsOf(id) {
 function needList() {
   const rows = [];
   for (const id of Object.keys(idb.data.uses)) {
+    if (CURRENCY.has(id)) continue; // money isn't an item to collect (overview.js)
     const n = needsOf(id);
     if (!n.total && !(n.alt && n.questRefs.length)) continue;
     if (idb.filter === 'quest' && !n.quest && !n.questRefs.length) continue;
@@ -121,7 +123,7 @@ function renderItems() {
   $('itemNeedFilter').hidden = idb.tab !== 'need';
   if (!idb.data) {
     $('itemsList').innerHTML = idb.error
-      ? `<p class="bad pad">${T('Eşya verisi alınamadı: {err}', { err: esc(idb.error) })}</p>`
+      ? `<p class="bad pad">${T('Eşya verisi alınamadı: {err}', { err: esc(idb.error) })} <button data-retry="items">${T('Tekrar dene')}</button></p>`
       : '<div class="skeleton-list">' + '<div class="sk"></div>'.repeat(10) + '</div>';
     $('itemsStatus').textContent = idb.error ? '' : T('Eşyalar ve fiyatlar yükleniyor… (ilk seferde biraz sürebilir)');
     $('itemDetail').innerHTML = '';
@@ -258,6 +260,29 @@ function keyRow(id, open, active, owned, done) {
   </div>`;
 }
 
+// Price alerts for watched items: flea price (tarkov.dev average) at or below your number → notification once per price drop
+const priceAlerts = JSON.parse(localStorage.getItem('priceAlerts') || '{}');
+function checkPriceAlerts() {
+  if (!IS_MAIN || !idb.data || !fleaOpen()) return;
+  const fired = JSON.parse(localStorage.getItem('priceAlertsFired') || '{}');
+  for (const [id, max] of Object.entries(priceAlerts)) {
+    const it = itemOf(id);
+    if (!it?.flea) continue;
+    if (it.flea > max) {
+      delete fired[id]; // back above: can fire again next time
+      continue;
+    }
+    if (fired[id]) continue;
+    fired[id] = it.flea;
+    const msg = T('{name}: bit pazarında {price} (hedefin {max})', { name: it.name, price: rub(it.flea), max: rub(max) });
+    toast(msg, 8000);
+    try {
+      new Notification(T('Fiyat alarmı'), { body: msg });
+    } catch {}
+  }
+  localStorage.setItem('priceAlertsFired', JSON.stringify(fired));
+}
+
 function favRow(id) {
   const it = itemOf(id);
   const n = needsOf(id);
@@ -265,7 +290,7 @@ function favRow(id) {
   const have = haveOf(id);
   const pct = Math.min(100, Math.round((have / target) * 100));
   return `<div class="irow ${have >= target ? 'done' : ''}" data-item="${id}">${itemImg(id, 'ic')}
-    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${T('hedef')} <input class="fav-target" type="number" min="1" max="9999" value="${target}" data-ftarget="${id}"/></span></div></div>
+    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${T('hedef')} <input class="fav-target" type="number" min="1" max="9999" value="${target}" data-ftarget="${id}"/></span><span class="muted small" title="${T('Bit pazarı fiyatı bunun altına inince bildirim (tarkov.dev ortalaması, fiyatlar yenilenince kontrol edilir)')}">${T('fiyat ≤')} <input class="fav-target price" type="number" min="0" step="1000" value="${priceAlerts[id] || ''}" placeholder="₽" data-falert="${id}"/></span></div></div>
     <div class="have"><button data-dec="${id}">−</button><span><b>${have}</b>/${target}</span><button data-inc="${id}">+</button><div class="bar"><i style="width:${pct}%"></i></div></div>
     ${priceTag(id)}</div>`;
 }
@@ -367,7 +392,10 @@ function renderItemDetail() {
 
 async function changeHave(id, delta) {
   const next = Math.max(0, Math.min(9999, haveOf(id) + delta));
-  state.progress = await tq.setMeta({ itemHave: { item: id, count: next } });
+  // update locally first: a second click before the save returns builds on this value
+  state.progress.items = { ...(state.progress.items || {}), [id]: next };
+  const p = await tq.setMeta({ itemHave: { item: id, count: next } });
+  if (haveOf(id) === next) state.progress = p; // a newer click already moved on: keep its value
   if (page.current === 'items') {
     // refresh only the row and details without re-sorting the list (so the row doesn't jump away while clicking)
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
@@ -427,6 +455,26 @@ function questExtrasHtml(t) {
 }
 
 // ---------- raid plan (map page) ----------
+// Quest kit: what your active quests on this map need you to bring (keys, items to plant or mark).
+// "One of several keys" objectives are left out: any of them works, so none is "missing".
+function questKitFor(m) {
+  const out = new Map();
+  if (!idb.data || !m) return [];
+  const started = (task) => state.progress.quests[task]?.status === 'started';
+  for (const [id, u] of Object.entries(idb.data.uses)) {
+    const k = (u.keyFor || []).find((x) => x.map === m && started(x.task) && !x.alt);
+    if (k) out.set(id, { id, need: 1, kind: 'key', task: k.task });
+    for (const q of u.quests || []) {
+      if ((q.kind !== 'plant' && q.kind !== 'mark') || !started(q.task) || state.progress.objectives[q.obj] || q.alt) continue;
+      const o = state.taskById.get(q.task)?.objectives?.find((x) => x.id === q.obj);
+      if (!o || !((o.maps || []).some((x) => x.normalizedName === m) || (o.places || []).some((p) => p.map === m))) continue;
+      const prev = out.get(id);
+      out.set(id, { id, need: (prev?.kind === 'item' ? prev.need : 0) + (q.count || 1), kind: 'item', task: q.task });
+    }
+  }
+  return [...out.values()];
+}
+
 function renderPlanner() {
   if (!IS_MAIN || !$('planner')) return;
   const m = state.currentMap;
@@ -538,7 +586,7 @@ function wireItems() {
       saveItemFav();
       return renderItems();
     }
-    if (e.target.dataset.ftarget) return;
+    if (e.target.dataset.ftarget || e.target.dataset.falert) return;
     const own = e.target.closest('[data-own]');
     if (own) return changeHave(own.dataset.own, haveOf(own.dataset.own) > 0 ? -haveOf(own.dataset.own) : 1);
     const inc = e.target.closest('[data-inc]');
@@ -558,6 +606,14 @@ function wireItems() {
   };
   $('itemsList').onclick = onClick;
   $('itemsList').onchange = (e) => {
+    const aid = e.target.dataset.falert;
+    if (aid) {
+      const v = parseInt(e.target.value, 10);
+      if (v > 0) priceAlerts[aid] = v;
+      else delete priceAlerts[aid];
+      localStorage.setItem('priceAlerts', JSON.stringify(priceAlerts));
+      return checkPriceAlerts();
+    }
     const id = e.target.dataset.ftarget;
     if (!id) return;
     itemFav[id] = Math.max(1, Math.min(9999, parseInt(e.target.value, 10) || 1));

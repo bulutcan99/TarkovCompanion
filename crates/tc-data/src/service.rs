@@ -103,15 +103,36 @@ fn cached_with(r: Cached, data: Value, extra: &[(&str, Value)]) -> Value {
     Value::Object(o)
 }
 
-/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; cache `tasks-v5-<mode>-<lang>.json`, 6 hours
+/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; cache `tasks-v6-<mode>-<lang>.json`, 6 hours
 pub async fn tasks(mode: &str, lang: &str, force: bool) -> Result<Value> {
-    let key = format!("tasks-v5-{mode}-{lang}.json");
+    let key = format!("tasks-v6-{mode}-{lang}.json");
     let (m, l) = (mode.to_string(), lang.to_string());
     let r =
         cached_fetch(&key, age(force, 6 * HOUR), move || async move { Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, &l).await?)?) })
             .await?;
     let data = parse_blocking(r.data.clone()).await?;
     Ok(cached_with(r, data, &[("mode", json!(mode))]))
+}
+
+/// data:season — PvP Season dates `{ start, end }` in ms (json.tarkov.dev/pvp-season/season); 6 hours
+pub async fn season(force: bool) -> Result<Value> {
+    let v = raw_json("season.json".into(), "pvp-season/season".into(), age(force, 6 * HOUR)).await?;
+    let d = js::data(&v).cloned().unwrap_or(Value::Null);
+    Ok(json!({ "start": d.get("start"), "end": d.get("end") }))
+}
+
+/// data:serverStatus — EFT server status as tarkov.dev reports it: `{ general: {status, message}, services: [{name, status}] }`
+/// (status 0 = OK, 1 = updating, 2 = issues, 3 = down); 5 minutes
+pub async fn server_status(force: bool) -> Result<Value> {
+    let v = raw_json("status.json".into(), "status".into(), age(force, 5 * 60_000)).await?;
+    let d = js::data(&v).cloned().unwrap_or(Value::Null);
+    let services: Vec<Value> =
+        arr(d.get("currentStatuses")).iter().map(|s| json!({ "name": s.get("name"), "status": s.get("status") })).collect();
+    let g = d.get("generalStatus").cloned().unwrap_or(Value::Null);
+    let msgs: Vec<Value> = arr(d.get("messages")).iter().filter_map(|m| m.get("content").cloned()).take(3).collect();
+    Ok(
+        json!({ "general": { "status": g.get("status"), "message": g.get("message") }, "services": services, "messages": msgs, "fetchedAt": now_ms() }),
+    )
 }
 
 /// data:mapsJson — `{ data, fromCache, stale?, error? }`; cache `maps.json`, 24 hours
@@ -387,7 +408,7 @@ pub async fn task_name_candidates(mode: &str, lang: &str) -> Result<Value> {
     }
     if lang != "en" {
         let m = mode.to_string();
-        let r = cached_fetch(&format!("tasks-v5-{mode}-en.json"), 6 * HOUR, move || async move {
+        let r = cached_fetch(&format!("tasks-v6-{mode}-en.json"), 6 * HOUR, move || async move {
             Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, "en").await?)?)
         })
         .await;
