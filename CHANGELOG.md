@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Fixed: the minimap and GPS windows could open hidden and never appear (the hotkey then seemed to do nothing). They also grew a little each time the app started.
+- Fixed: the minimap and GPS windows could open hidden and never appear (the hotkey then seemed to do nothing), and the GPS showed an empty box around its circle. They also grew a little each time the app started.
 - Hotkeys (F10 minimap, F9 GPS, F8 whole map, F3 recognition and the rest) now work while the game is in front. Windows hotkeys don't reach the app there, so the same keys are also read by a listen-only keyboard hook, like the mouse one: keys are passed on unchanged and count only while the game's window is in front.
 - The position updates within about 0.2 s of a screenshot (the folder was checked once a second).
 - Recognition from the item picture works again on highlighted items: the item under the cursor and items the game marks have a cyan glow inside their border and a lighter background, which hid the border and spoiled the comparison. In a test on a 1440p stash screenshot, 13 of 15 items were recognized from the picture alone in under 50 ms each, so the name box is rarely needed.

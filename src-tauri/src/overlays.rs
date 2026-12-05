@@ -210,7 +210,7 @@ pub fn open(k: &str, inactive: bool) -> Option<WebviewWindow> {
         .always_on_top(true)
         .skip_taskbar(true)
         .resizable(!kd.tip && (kd.interactive || !locked))
-        .shadow(!kd.tip)
+        .shadow(!kd.transparent) // a transparent window (GPS, info box) would show its shadow and edge as an empty box
         .minimizable(false)
         .maximizable(false)
         .focused(false)
