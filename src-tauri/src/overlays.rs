@@ -70,12 +70,15 @@ struct Ov {
     big_prev: Option<(i32, i32, u32, u32)>,
     /// the minimap was closed and F8 opened it: the next F8 closes it again
     big_opened: bool,
+    /// minimap/GPS made ahead of time but kept hidden, so opening them later is instant (no page to load)
+    warm: std::collections::HashSet<String>,
 }
 static OV: Lazy<Mutex<Ov>> = Lazy::new(|| {
     Mutex::new(Ov {
         locked: true,
         big_prev: None,
         big_opened: false,
+        warm: std::collections::HashSet::new(),
         loaded: HashMap::new(),
         pending: HashMap::new(),
         key_errors: vec![],
@@ -190,14 +193,40 @@ fn visible_on_some_screen(b: (f64, f64, f64, f64)) -> bool {
     work_areas().iter().any(|a| b.0 < a.0 + a.2 - 40.0 && b.0 + b.2 > a.0 + 40.0 && b.1 < a.1 + a.3 - 40.0 && b.1 + b.3 > a.1)
 }
 
+/// Minimap and GPS are kept (hidden) when closed so they open instantly; for them "open" means shown.
+fn kept(k: &str) -> bool {
+    kind(k).is_some_and(|kd| !kd.interactive && !kd.tip)
+}
 pub fn is_open(k: &str) -> bool {
-    win(k).is_some()
+    win(k).is_some_and(|w| !kept(k) || w.is_visible().unwrap_or(false))
 }
 
 pub fn open(k: &str, inactive: bool) -> Option<WebviewWindow> {
     if let Some(w) = win(k) {
+        if kept(k) && !w.is_visible().unwrap_or(false) {
+            cfg_set(k, "visible", json!(true));
+            OV.lock().warm.remove(k); // still loading: on_loaded shows it, since it's no longer in "warm"
+            if loaded(k) {
+                // made ahead of time (or closed earlier) and ready: just show it
+                apply_lock(k);
+                win32::show_inactive(&w);
+                apply_see_through(k);
+                emit("overlay-state", state(), None);
+            }
+        }
         return Some(w);
     }
+    create(k, inactive)
+}
+/// Makes the minimap/GPS window now but leaves it hidden (see Ov::warm).
+fn prewarm(k: &str) {
+    if win(k).is_none() {
+        OV.lock().warm.insert(k.to_string());
+        create(k, true);
+    }
+}
+fn create(k: &str, inactive: bool) -> Option<WebviewWindow> {
+    let warm = OV.lock().warm.contains(k);
     let kd = kind(k)?;
     let c = cfg_get(k);
     let b = c
@@ -244,11 +273,14 @@ pub fn open(k: &str, inactive: bool) -> Option<WebviewWindow> {
             }
             tauri::WindowEvent::Destroyed => {
                 OV.lock().loaded.remove(&kk);
+                OV.lock().warm.remove(&kk);
                 emit("overlay-state", state(), None);
             }
             _ => {}
         });
-        cfg_set(k, "visible", json!(true));
+        if !warm {
+            cfg_set(k, "visible", json!(true));
+        }
     }
     emit("overlay-state", state(), None);
     Some(w)
@@ -258,7 +290,7 @@ fn on_loaded(k: &str, inactive: bool) {
     let kd = kind(k).unwrap();
     OV.lock().loaded.insert(k.to_string(), true);
     apply_lock(k); // before showing: it changes the window's styles
-    if !kd.tip {
+    if !kd.tip && !OV.lock().warm.contains(k) {
         if kd.interactive && !inactive {
             let _ = w.show(); // focus is needed to type
             let _ = w.set_focus();
@@ -300,17 +332,27 @@ fn remember(k: &str) {
 pub fn close(k: &str) {
     if k == "minimap" {
         let mut ov = OV.lock();
-        ov.big_prev = None; // it opens again at its own size
         ov.big_opened = false;
     }
+    let prev = if k == "minimap" { OV.lock().big_prev.take() } else { None };
     cfg_set(k, "visible", json!(false));
     if let Some(w) = win(k) {
-        let _ = w.destroy();
+        if kept(k) {
+            // hide instead of destroying it: it opens again instantly
+            let _ = w.hide();
+            if let Some((x, y, wd, ht)) = prev {
+                let _ = w.set_position(PhysicalPosition::new(x, y)); // closed while enlarged (F8): back to its own size
+                let _ = w.set_size(PhysicalSize::new(wd, ht));
+                emit_to("minimap", "overlay-cmd", "overviewOff");
+            }
+        } else {
+            let _ = w.destroy();
+        }
     }
     emit("overlay-state", state(), None);
 }
 pub fn toggle(k: &str) {
-    let Some(w) = win(k) else {
+    let Some(w) = win(k).filter(|_| is_open(k) || !kept(k)) else {
         open(k, false);
         return;
     };
@@ -354,8 +396,8 @@ pub fn state() -> Value {
     let finder_open = win("finder").is_some_and(|w| w.is_visible().unwrap_or(false));
     json!({
         "locked": ov.locked,
-        "minimap": { "open": win("minimap").is_some(), "seeThrough": see("minimap") },
-        "gps": { "open": win("gps").is_some(), "seeThrough": see("gps") },
+        "minimap": { "open": is_open("minimap"), "seeThrough": see("minimap") },
+        "gps": { "open": is_open("gps"), "seeThrough": see("gps") },
         "finder": { "open": finder_open },
         "keys": keys(),
         "defaults": DEFAULT_KEYS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>(),
@@ -368,8 +410,13 @@ pub fn state() -> Value {
 /// F8: enlarge the minimap to nearly the whole screen and show the whole map; again: back to its own size and the player.
 fn whole_map() {
     let Some(w) = win("minimap").filter(|w| w.is_visible().unwrap_or(false)) else {
-        // closed: open it and enlarge it in the same press, once its page has loaded
+        // closed: open it and enlarge it in the same press (at once if it was made ahead of time)
         open("minimap", true);
+        if loaded("minimap") && is_open("minimap") {
+            whole_map();
+            OV.lock().big_opened = true;
+            return;
+        }
         std::thread::spawn(|| {
             for _ in 0..100 {
                 std::thread::sleep(Duration::from_millis(50));
@@ -636,8 +683,12 @@ pub fn finder_visible() -> bool {
 
 pub fn restore() {
     for (k, kd) in KINDS.iter() {
-        if !kd.interactive && !kd.tip && cfg_get(k).get("visible").and_then(Value::as_bool).unwrap_or(false) {
-            open(k, true);
+        if !kd.interactive && !kd.tip {
+            if cfg_get(k).get("visible").and_then(Value::as_bool).unwrap_or(false) {
+                open(k, true);
+            } else {
+                prewarm(k);
+            }
         }
     }
 }
