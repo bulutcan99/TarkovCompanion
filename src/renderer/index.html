@@ -63,6 +63,10 @@
         <select id="questGroup" title="Grupla"><option value="trader">Tüccara göre</option><option value="map">Haritaya göre</option><option value="none">Gruplama yok</option></select>
         <label class="check"><input type="checkbox" id="thisMapOnly" /> bu harita</label>
       </div>
+      <div class="row">
+        <select id="questOnly" title="Süz"><option value="">Bütün görevler</option><option value="kappa">Kappa için gerekli</option><option value="lightkeeper">Lightkeeper için gerekli</option><option value="items">Eşya isteyenler</option><option value="fir">FiR eşya isteyenler</option><option value="keys">Anahtar isteyenler</option></select>
+        <select id="questSort" title="Sırala"><option value="level">Seviyeye göre</option><option value="xp">XP'ye göre</option><option value="progress">İlerlemeye göre</option><option value="unlocks">Açtığı görevlere göre</option><option value="name">Ada göre</option></select>
+      </div>
       <div id="questStatus" class="muted"></div>
       <ul id="questList"></ul>
     </section>
@@ -147,6 +151,7 @@
           <div class="tabs seg" id="itemTabs">
             <button data-itab="need" class="active">Bana gerekenler</button>
             <button data-itab="keys">Anahtarlar</button>
+            <button data-itab="have">Toplananlar</button>
             <button data-itab="fav">Takip</button>
             <button data-itab="all">Tüm eşyalar</button>
           </div>

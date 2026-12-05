@@ -1092,3 +1092,7 @@ summary { padding-block: 3px; }
 .obj-it.ok { border-color: rgba(69,184,156,.4); color: var(--ok); }
 .obj-it .fir { margin-left: 2px; }
 .quest ul.obj li.done .obj-items { opacity: .5; }
+/* item details: act on a quest or hideout level right there */
+.dl .dl-act { margin-top: 6px; padding: 3px 10px; min-height: 24px; font-size: 12px; }
+.dl .q-also { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+#questOnly, #questSort { flex: 1 1 0; min-width: 0; }

@@ -447,6 +447,46 @@ function onCurrentMap(t) {
   return t.map?.normalizedName === m || (t.objectives || []).some((o) => (o.maps || []).some((x) => x.normalizedName === m));
 }
 
+// Weighted progress 0-100: optional objectives don't count, counted objectives (2/5 kills) count partially
+function questPct(t) {
+  const req = (t.objectives || []).filter((o) => !o.optional);
+  if (!req.length) return 0;
+  const got = req.reduce((s, o) => {
+    if (state.progress.objectives[o.id]) return s + 1;
+    const n = state.progress.objCounts?.[o.id] || 0;
+    return s + (o.count > 1 ? Math.min(1, n / o.count) : 0);
+  }, 0);
+  return Math.round((got / req.length) * 100);
+}
+
+// Extra quest filter (Kappa, Lightkeeper, quests that need items / FiR items / keys) and the sort inside each group
+state.questOnly = localStorage.getItem('questOnly') || '';
+state.questSort = localStorage.getItem('questSort') || 'level';
+function questOnlyOk(t) {
+  const f = state.questOnly;
+  if (!f) return true;
+  if (f === 'kappa') return !!t.kappaRequired;
+  if (f === 'lightkeeper') return !!t.lightkeeperRequired;
+  if (typeof objItemsOf !== 'function') return true;
+  if (!idb.data) {
+    // these filters need the item data: show everything until it has loaded
+    if (!idb.loading && !idb.error) loadItemDb(false).then(() => idb.data && renderQuests());
+    return true;
+  }
+  const open = (t.objectives || []).filter((o) => !state.progress.objectives[o.id]);
+  if (f === 'items') return open.some((o) => objItemsOf(o.id).length);
+  if (f === 'fir') return open.some((o) => objItemsOf(o.id).some((x) => x.fir));
+  if (f === 'keys') return !!idb.data && (questIndex().get(t.id)?.keys.size || 0) > 0;
+  return true;
+}
+const QUEST_SORT = {
+  level: (a, b) => (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0),
+  xp: (a, b) => (b.experience || 0) - (a.experience || 0),
+  progress: (a, b) => questPct(b) - questPct(a),
+  unlocks: (a, b) => (typeof graph !== 'undefined' ? (graph.unlocks.get(b.id) || 0) - (graph.unlocks.get(a.id) || 0) : 0),
+  name: (a, b) => a.name.localeCompare(b.name, LOCALE),
+};
+
 function renderQuests() {
   const list = $('questList');
   if (!state.tasks.length) {
@@ -464,6 +504,7 @@ function renderQuests() {
     if (state.tab !== 'all' && st !== state.tab) continue;
     if (thisMap && !onCurrentMap(t)) continue;
     if (q && !lc(`${t.name} ${t.trader?.name}`).includes(q)) continue;
+    if (!questOnlyOk(t)) continue;
     if (questHidden.has(t.id) && !state.showHidden && !q) {
       hiddenN++;
       continue;
@@ -474,7 +515,9 @@ function renderQuests() {
     const n = counts[b.dataset.tab];
     b.innerHTML = `${b.textContent.replace(/\s*\d+$/, '')}<span class="n">${n}</span>`;
   }
-  rows.sort((a, b) => (a[0].trader?.name || '').localeCompare(b[0].trader?.name || '', LOCALE) || (a[0].minPlayerLevel || 0) - (b[0].minPlayerLevel || 0));
+  if (state.questSort === 'unlocks' && typeof buildGraph === 'function') buildGraph();
+  const by = QUEST_SORT[state.questSort] || QUEST_SORT.level;
+  rows.sort((a, b) => (a[0].trader?.name || '').localeCompare(b[0].trader?.name || '', LOCALE) * (state.groupBy === 'trader' ? 1 : 0) || by(a[0], b[0]) || QUEST_SORT.level(a[0], b[0]));
   const hiddenLine = hiddenN || state.showHidden ? `<li class="qhidden"><button data-showhidden="1">${state.showHidden ? T('Gizli görevleri sakla') : T('{n} gizli görev · göster', { n: hiddenN })}</button></li>` : '';
   list.innerHTML = (questListHtml(rows, q || thisMap) || emptyQuestHtml(q, thisMap)) + hiddenLine;
   renderQuestMarkers();
@@ -553,19 +596,7 @@ function questHtml(t, st, why) {
   const open = state.expanded.has(t.id);
   const objList = t.objectives || [];
   const doneN = objList.filter((o) => state.progress.objectives[o.id]).length;
-  // Weighted progress: optional objectives don't count, counted objectives (2/5 kills) count partially
-  const req = objList.filter((o) => !o.optional);
-  const pct = req.length
-    ? Math.round(
-        (req.reduce((s, o) => {
-          if (state.progress.objectives[o.id]) return s + 1;
-          const n = state.progress.objCounts?.[o.id] || 0;
-          return s + (o.count > 1 ? Math.min(1, n / o.count) : 0);
-        }, 0) /
-          req.length) *
-          100
-      )
-    : 0;
+  const pct = questPct(t);
   const pctTxt = LANG === 'tr' ? `%${pct}` : `${pct}%`;
   const rw = t.rewards || {};
   const rwItems = (rw.items || []).map((r) => {
@@ -609,7 +640,7 @@ function questHtml(t, st, why) {
       <div><div class="name"><button class="qstar${fav ? ' on' : ''}" data-fav="${t.id}" title="${esc(fav ? T('Favorilerden çıkar') : T('Favorilere ekle'))}">${fav ? '★' : '☆'}</button>${esc(t.name)}${newTag(t)}</div>
       <div class="meta">${metaHtml(t, st, why, objList, doneN, pctTxt, opens)}</div>${why ? `<div class="why">★ ${esc(why)}</div>` : ''}</div>
       ${badge}
-    </div>${st === 'started' && req.length ? `<div class="qbar" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))} · ${pctTxt}"><i style="width:${pct}%"></i></div>` : ''}${open ? note : ''}${objs}${helps}</li>`;
+    </div>${st === 'started' && objList.some((o) => !o.optional) ? `<div class="qbar" title="${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))} · ${pctTxt}"><i style="width:${pct}%"></i></div>` : ''}${open ? note : ''}${objs}${helps}</li>`;
 }
 
 // The small grey line under a quest's name: trader (in mixed lists), level, map, Kappa, how many quests it opens, progress
@@ -1186,6 +1217,18 @@ function wire() {
     if (!b) return;
     state.tab = b.dataset.tab;
     for (const x of document.querySelectorAll('#questTabs button')) x.classList.toggle('active', x === b);
+    renderQuests();
+  };
+  $('questOnly').value = state.questOnly;
+  $('questSort').value = state.questSort;
+  $('questOnly').onchange = (e) => {
+    state.questOnly = e.target.value;
+    localStorage.setItem('questOnly', state.questOnly);
+    renderQuests();
+  };
+  $('questSort').onchange = (e) => {
+    state.questSort = e.target.value;
+    localStorage.setItem('questSort', state.questSort);
     renderQuests();
   };
   $('questGroup').value = state.groupBy;

@@ -1,5 +1,5 @@
 'use strict';
-/* global tq, state, $, esc, toast, page, IS_MAIN, map, pos, questStatus, STATUS_TR, revealQuest, showPage, fleaFeeUnit, rub, dur, setQuestWithChain */
+/* global buildStationTo, renderAll, tq, state, $, esc, toast, page, IS_MAIN, map, pos, questStatus, STATUS_TR, revealQuest, showPage, fleaFeeUnit, rub, dur, setQuestWithChain */
 // Items page (what you need for quests + hideout, how many you've collected, prices, barters)
 // and the "Raid plan" panel on the map (active quest objectives on this map, required keys, items you need to bring).
 
@@ -97,6 +97,20 @@ function objItemsHtml(objId) {
       return `<button class="obj-it${ok ? ' ok' : ''}" data-qitem="${x.id}" title="${esc(tip)}">${itemImg(x.id)}<span>${ok ? '✓' : x.count > 1 ? `×${x.count}` : ''}${x.fir ? '<i class="fir">FiR</i>' : ''}</span></button>`;
     })
     .join('')}${list[0].alt ? `<span class="muted small">${T('(biri yeter)')}</span>` : ''}</div>`;
+}
+// Every item a quest's unfinished objectives ask for, except `skip` (the item already being shown)
+function questItemsHtml(t, skip) {
+  const seen = new Set([skip]);
+  const chips = [];
+  for (const o of t.objectives || []) {
+    if (state.progress.objectives[o.id]) continue;
+    for (const x of objItemsOf(o.id)) {
+      if (seen.has(x.id)) continue;
+      seen.add(x.id);
+      chips.push(`<span class="ichip" title="${esc(itemOf(x.id)?.name || '')}${x.fir ? ' · FiR' : ''}">${itemImg(x.id)}<b>${x.count}</b></span>`);
+    }
+  }
+  return chips.length ? `<div class="rc q-also"><span class="muted small">${T('Bu görev ayrıca:')}</span>${chips.join('')}</div>` : '';
 }
 // The FiR counter under the collected one: shown when some of the need has to be found in raid
 const firStepper = (id, firNeed) =>
@@ -246,6 +260,16 @@ function renderItems() {
       <div class="chips key-chips">${chip('needed', T('Gereken'), needed.length)}${chip('missing', T('Eksik'), missing.length)}${chip('owned', T('Elimde'), needed.length - missing.length)}${chip('active', T('Aktif görevde'), all.filter((r) => r.active).length)}${chip('spare', T('Artık gerekmeyen'), spare.length)}</div>` +
       (keyGroupsHtml(rows) ||
         `<p class="muted pad">${f === 'spare' ? T('Elinde artık gerekmeyen anahtar yok.') : f === 'missing' ? T('Eksik anahtarın yok.') : T('Bitmemiş görevlerin için anahtar gerekmiyor.')}</p>`);
+  } else if (idb.tab === 'have') {
+    // Everything you marked as collected; what's beyond your remaining needs is spare and can be sold
+    const rows = Object.keys(state.progress.items || {})
+      .filter((id) => haveOf(id) > 0 && itemOf(id) && matches(id, q))
+      .map((id) => ({ id, spare: spareOf(id) }));
+    const value = (r) => (bestSell(r.id)?.price || 0) * r.spare;
+    rows.sort((a, b) => value(b) - value(a) || itemOf(a.id).name.localeCompare(itemOf(b.id).name, LOCALE));
+    const spareRows = rows.filter((r) => r.spare > 0);
+    $('itemsStatus').textContent = T('{n} eşya elinde · {m} tanesinin fazlası var · fazlaların satış değeri ~{v}', { n: rows.length, m: spareRows.length, v: rub(spareRows.reduce((sum, r) => sum + value(r), 0)) });
+    html = rows.map((r) => haveRow(r.id)).join('') || `<p class="muted pad">${T('Henüz topladığın eşya yok. Bana gerekenler sekmesindeki + ile say.')}</p>`;
   } else if (idb.tab === 'fav') {
     const ids = Object.keys(itemFav).filter((id) => itemOf(id) && matches(id, q));
     $('itemsStatus').textContent = T('{n} eşya takipte', { n: ids.length });
@@ -265,6 +289,33 @@ function renderItems() {
 function priceTag(id) {
   const b = bestBuy(id);
   return b ? `<span class="price" title="${T('En ucuz: {how}', { how: esc(b.how) })}">${rub(b.price)}</span>` : `<span class="price muted">${T('fiyat yok')}</span>`;
+}
+
+// Collected beyond what unfinished quests and hideout levels still need
+function spareOf(id) {
+  return Math.max(0, haveOf(id) - gotOf(id, needsOf(id)));
+}
+function haveRow(id) {
+  const it = itemOf(id);
+  const n = needsOf(id);
+  const spare = spareOf(id);
+  const s = bestSell(id);
+  const tags = [];
+  if (n.total) tags.push(`<span class="tag q">${T('{got}/{n} gerekene sayılıyor', { got: gotOf(id, n), n: n.total })}</span>`);
+  else tags.push(`<span class="tag">${T('Artık gerekmiyor')}</span>`);
+  if (firOf(id)) tags.push(`<span class="tag"><i class="fir">FiR</i> ${firOf(id)}</span>`);
+  if (spare) tags.push(`<span class="tag h">${T('{n} fazla', { n: spare })}</span>`);
+  return `<div class="irow" data-item="${id}">
+    ${itemImg(id, 'ic')}
+    <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
+    <div class="have" title="${T('Topladığın')}">
+      <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
+      <span><b>${haveOf(id)}</b></span>
+      <button data-inc="${id}" title="${T('Bir artır')}">+</button>
+      ${firStepper(id, n.fir)}
+    </div>
+    ${spare && s ? `<span class="price" title="${esc(T('Fazlaların satışı: {how}', { how: s.how }))}">${rub(s.price * spare)}</span>` : '<span class="price muted">—</span>'}
+  </div>`;
 }
 
 function needRow(id, n) {
@@ -458,13 +509,17 @@ function itemDetailHtml(id, { compact = false } = {}) {
   const fee = fleaOpen() && it.flea ? fleaFeeUnit(it.basePrice, it.flea, idb.data.flea) : null;
   const perSlot = s && it.slots ? Math.round(s.price / it.slots) : null;
 
+  const actFor = new Set(); // one Complete button (and one item strip) per quest, on its first row
   const quests = (u.quests || []).map((q) => {
     const t = state.taskById.get(q.task);
     if (!t) return '';
+    const first = !actFor.has(t.id);
+    actFor.add(t.id);
     const st = questStatus(t);
     const doneObj = !!state.progress.objectives[q.obj];
     return `<li class="s-${st}" data-quest="${q.task}"><b>${esc(t.name)}</b> <span class="muted">${esc(t.trader?.name || '')}</span>
-      <div class="sub">${q.kind === 'give' ? T('Teslim') : q.kind === 'plant' ? T('Yerleştir') : q.kind === 'mark' ? T('İşaretle') : T('Bul')} ${q.alt ? T('(seçeneklerden biri)') + ' ' : ''}× ${q.count}${q.fir ? ' <i class="fir">FiR</i>' : ''} · <span class="st">${STATUS_TR[st]}${doneObj ? ' · ' + T('hedef işaretli') : ''}</span></div></li>`;
+      <div class="sub">${q.kind === 'give' ? T('Teslim') : q.kind === 'plant' ? T('Yerleştir') : q.kind === 'mark' ? T('İşaretle') : T('Bul')} ${q.alt ? T('(seçeneklerden biri)') + ' ' : ''}× ${q.count}${q.fir ? ' <i class="fir">FiR</i>' : ''} · <span class="st">${STATUS_TR[st]}${doneObj ? ' · ' + T('hedef işaretli') : ''}</span></div>
+      ${compact || !first ? '' : questItemsHtml(t, id)}${compact || !first || st === 'completed' ? '' : `<button class="dl-act" data-qdone="${q.task}">${T('Görevi tamamla')}</button>`}</li>`;
   }).join('');
   const hl = state.progress.hideout || {};
   const hideout = (u.hideout || [])
@@ -472,7 +527,7 @@ function itemDetailHtml(id, { compact = false } = {}) {
     .sort((a, b2) => a.name.localeCompare(b2.name, LOCALE) || a.level - b2.level)
     .map((h) => {
       const built = (hl[h.station] ?? 0) >= h.level;
-      return `<li class="${built ? 's-completed' : 's-available'}"><b>${esc(h.name)}</b> ${T('seviye {n}', { n: h.level })} <span class="muted">× ${h.count}</span>${h.fir ? ' <i class="fir">FiR</i>' : ''}${built ? ` <span class="ok">✓ ${T('yapıldı')}</span>` : ''}</li>`;
+      return `<li class="${built ? 's-completed' : 's-available'}"><b>${esc(h.name)}</b> ${T('seviye {n}', { n: h.level })} <span class="muted">× ${h.count}</span>${h.fir ? ' <i class="fir">FiR</i>' : ''}${built ? ` <span class="ok">✓ ${T('yapıldı')}</span>` : compact ? '' : `<button class="dl-act" data-hbuilt="${h.station}" data-level="${h.level}">${T('Yapıldı olarak işaretle')}</button>`}</li>`;
     })
     .join('');
   const barterById = idb.barterById || (idb.barterById = new Map(idb.data.barters.map((x) => [x.id, x])));
@@ -547,6 +602,7 @@ async function changeHave(id, delta, fir = false) {
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
     if (row && idb.tab === 'need') row.outerHTML = needRow(id, needView(id));
     if (row && idb.tab === 'fav') row.outerHTML = favRow(id);
+    if (row && idb.tab === 'have') row.outerHTML = haveRow(id);
     if (idb.tab === 'keys') return renderItems();
     markSelected();
     renderItemDetail();
@@ -719,7 +775,7 @@ function wireItems() {
     clearTimeout(t);
     t = setTimeout(renderItems, 120);
   };
-  const onClick = (e) => {
+  const onClick = async (e) => {
     const kf = e.target.closest('[data-kf]');
     if (kf) {
       idb.keyFilter = kf.dataset.kf;
@@ -747,6 +803,19 @@ function wireItems() {
     if (fdec) return changeHave(fdec.dataset.firdec, e.shiftKey ? -10 : -1, true);
     const w = e.target.closest('[data-wiki]');
     if (w) return tq.openExternal(w.dataset.wiki);
+    // Complete a quest (with the quests before it, after asking) or mark a hideout level built, right from the item
+    const qd = e.target.closest('[data-qdone]');
+    if (qd) {
+      await setQuestWithChain(qd.dataset.qdone, 'completed');
+      return renderItemDetail();
+    }
+    const hb = e.target.closest('[data-hbuilt]');
+    if (hb) {
+      const n = await buildStationTo(hb.dataset.hbuilt, +hb.dataset.level);
+      if (n) toast(n > 1 ? T('{n} istasyon seviyesi yapıldı olarak işaretlendi (gerekenlerle birlikte)', { n }) : T('Yapıldı olarak işaretlendi'), { type: 'ok' });
+      renderAll();
+      return renderItemDetail();
+    }
     const q = e.target.closest('[data-quest]');
     if (q && e.currentTarget.id === 'itemDetail') return revealQuest(q.dataset.quest);
     const row = e.target.closest('[data-item]');

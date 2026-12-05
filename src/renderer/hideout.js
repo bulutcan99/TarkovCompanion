@@ -361,7 +361,12 @@ function wireHideout() {
     }
     const id = e.target.dataset.station;
     if (!id) return;
-    state.progress = await tq.setMeta({ stationLevel: { station: id, level: parseInt(e.target.value, 10) } });
+    const lvl = parseInt(e.target.value, 10);
+    if (lvl > lvlOf(id)) {
+      // raising a level also marks the levels it requires (this station's and other stations')
+      const n = await buildStationTo(id, lvl);
+      if (n > 1) toast(T('{n} istasyon seviyesi yapıldı olarak işaretlendi (gerekenlerle birlikte)', { n }), { type: 'ok' });
+    } else state.progress = await tq.setMeta({ stationLevel: { station: id, level: lvl } });
     renderHideout();
   };
   $('page-hideout').onclick = async (e) => {
@@ -386,6 +391,22 @@ function wireHideout() {
   };
 }
 wireHideout();
+
+// Mark a station level as built, together with everything it needs: the station's earlier levels and,
+// level by level, the other stations those require. Returns how many station levels were raised.
+async function buildStationTo(id, level) {
+  if (!hs.data) await loadHideout(false);
+  if (!hs.stationById) return 0;
+  const want = new Map(); // station → level it must reach
+  const need = (sid, lvl) => {
+    if ((want.get(sid) ?? lvlOf(sid)) >= lvl) return;
+    want.set(sid, lvl);
+    for (const l of hs.stationById.get(sid)?.levels || []) if (l.level <= lvl) for (const r of l.stations || []) need(r.station, r.level);
+  };
+  need(id, level);
+  for (const [sid, lvl] of want) state.progress = await tq.setMeta({ stationLevel: { station: sid, level: lvl } });
+  return want.size;
+}
 
 // Manual timer: for jobs like Scav Case whose duration is visible in-game but which have no data
 // Raise a station one level; optionally take the items it used out of your collected counts
