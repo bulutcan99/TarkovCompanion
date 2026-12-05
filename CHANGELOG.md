@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.4 (2026-12-05)
 - Traders → **Profitable flips** now lists only trades you can actually make. Items bought from traders aren't found in raid, so they can't go on the flea market; the old "buy from trader, sell on flea" list is gone. Two views instead: **Cheaper than flea** (trader offers at least 500 ₽ below the flea price, items you need first) and **Buy from trader → sell to trader**.
 - Status bar: a **Scav** cooldown timer you start yourself (the game doesn't log whether a raid was PMC or Scav), with a Windows notification when it's over, and the **EFT server status** from tarkov.dev, with a notice when a service has problems.
 - Overview: a **Prestige** card that checks the next prestige level's conditions (level, quests, hideout) and a **Season** countdown in PvP season mode.
