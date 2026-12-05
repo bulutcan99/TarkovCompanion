@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Much lighter during a raid: the pulsing "In raid" dot in the status bar was an endless animation that made the app redraw every frame, even behind the game (about a quarter of a CPU core plus GPU work in a test). It now pulses three times and stays still; the app uses about 1 % of a core.
 - Fixed: the game could stutter when turning with the mouse. Alt+Shift+Click used a low-level mouse hook, which makes Windows pass every mouse movement through the app before the game gets it (worse with high-polling-rate mice). There are no hooks any more: the click and the in-game hotkeys are noticed by reading the key state about 60 times a second, which is never in the way of the game's input.
 - Fixed: F10/F9 could not close the minimap or GPS, and the recognition box and the Item finder didn't always hide themselves.
 - The minimap and GPS open at once: they are made, hidden, when the app starts and are only hidden when closed, so F10, F9 and F8 no longer wait for the window to load the first time.

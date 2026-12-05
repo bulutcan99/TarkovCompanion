@@ -552,7 +552,7 @@ body.view-main #statusbar { grid-row: 3; grid-column: 1 / -1; display: flex; ali
 #statusbar .bad { color: var(--bad); }
 #statusbar .off .dot { background: #666; }
 #statusbar .live { color: var(--accent); }
-#statusbar .live .dot { background: var(--accent); box-shadow: 0 0 0 0 rgba(232,190,90,.7); animation: sbPulse 1.6s infinite; }
+#statusbar .live .dot { background: var(--accent); box-shadow: 0 0 0 0 rgba(232,190,90,.7); animation: sbPulse 1.6s 3; /* a few pulses, then still: an endless animation repaints every frame, even behind the game */ }
 @keyframes sbPulse { 70% { box-shadow: 0 0 0 7px rgba(232,190,90,0); } 100% { box-shadow: 0 0 0 0 rgba(232,190,90,0); } }
 #statusbar .sb-gap { flex: 1; }
 #statusbar .sb-btn { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
