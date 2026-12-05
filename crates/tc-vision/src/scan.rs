@@ -88,7 +88,11 @@ pub fn name_scan(img: &RgbaImage, cx: f64, cy: f64, cands: &[Candidate]) -> Resu
     if from_box.as_ref().is_some_and(|b| b.score >= 0.8) {
         return Ok(from_box);
     }
-    let line = name_line_scan(img, cx, cy, cands)?;
+    // the line around the cursor: full names only. The grid shows other items' short names (e.g. "Krasavch.") on
+    // the same line, and matching those gave the wrong item.
+    let full: Vec<Candidate> =
+        cands.iter().map(|c| Candidate { key: c.key.clone(), names: c.names.iter().take(1).cloned().collect() }).collect();
+    let line = name_line_scan(img, cx, cy, &full)?;
     Ok(match (from_box, line) {
         (Some(a), Some(b)) => Some(if a.score >= b.score { a } else { b }),
         (a, b) => a.or(b),
@@ -429,59 +433,60 @@ impl Scanner {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Vec<Candidate>>,
     {
-        let mut name_cands = Some(name_cands);
-        let mut cands: Option<Arc<Vec<Candidate>>> = None;
-        let mut r = Value::Null;
-        // Two tries: right after a click the game may not have drawn its hover box (with the item's name) yet,
-        // or the item is still highlighted. The second capture is taken once, half a second later.
-        // how long each step took ("cap 12 · ui 80 · name 140"), for the timing log
+        // item names are ready long before (cached); taken once
+        let cands: Arc<Vec<Candidate>> = Arc::new(name_cands().await);
+        // how long each step took ("cap 12 · both 80 · …"), for the timing log
         let mut steps: Vec<String> = Vec::new();
         let mut t = Instant::now();
         let mut lap = |label: &str, t: &mut Instant| {
             steps.push(format!("{label} {}", t.elapsed().as_millis()));
             *t = Instant::now();
         };
-        for attempt in 0..2 {
-            if attempt > 0 {
-                tokio::time::sleep(Duration::from_millis(450)).await;
-                lap("wait", &mut t);
+        let strong = |n: &Option<NameScan>| n.as_ref().is_some_and(|n| n.score >= 0.8 && n.score - n.second >= 0.04);
+        let by_name = |n: NameScan, r: &Value| {
+            let rid = r.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+            let old_alts = r.get("alts").and_then(Value::as_array).cloned().unwrap_or_default();
+            let alts: Vec<Value> = match rid {
+                Some(id) if id != n.key => std::iter::once(json!({ "id": id })).chain(old_alts).collect(),
+                _ => old_alts,
+            };
+            json!({ "ok": true, "id": n.key, "score": n.score, "alts": alts, "via": "name" })
+        };
+
+        // 1) one capture: the icon (in the page) and the name (OCR) are read at the same time
+        let cap = Arc::new(tokio::task::spawn_blocking(capture_screen_at_cursor).await??);
+        lap("cap", &mut t);
+        if is_blank(&cap.img) {
+            return Err(anyhow!(T!("Ekran görüntüsü boş (oyun tam ekran \"Fullscreen\" modundaysa \"Borderless\" seç)")));
+        }
+        let (c2, c3, cl) = (cap.clone(), cap.clone(), cands.clone());
+        let icon = async {
+            let payload = tokio::task::spawn_blocking(move || crop_around(&c2.img, c2.cx, c2.cy)).await;
+            match payload {
+                Ok(p) => self.recognize(&p, json!({}), Duration::from_secs(15)).await,
+                Err(e) => json!({ "ok": false, "error": e.to_string() }),
             }
-            let cap = tokio::task::spawn_blocking(capture_screen_at_cursor).await??;
-            lap("cap", &mut t);
-            if is_blank(&cap.img) {
-                return Err(anyhow!(T!("Ekran görüntüsü boş (oyun tam ekran \"Fullscreen\" modundaysa \"Borderless\" seç)")));
-            }
-            let cap = Arc::new(cap);
-            let c2 = cap.clone();
-            let payload = tokio::task::spawn_blocking(move || crop_around(&c2.img, c2.cx, c2.cy)).await?;
-            lap("crop", &mut t);
-            r = self.recognize(&payload, json!({}), Duration::from_secs(15)).await;
-            drop(payload);
-            lap("ui", &mut t);
-            if r.get("ok").and_then(Value::as_bool) == Some(true) {
-                break;
-            }
-            // not sure from the icon: try from the text
-            if cands.is_none() {
-                if let Some(f) = name_cands.take() {
-                    cands = Some(Arc::new(f().await));
-                    lap("names", &mut t);
-                }
-            }
-            let cl = cands.clone().unwrap_or_default();
-            let c3 = cap.clone();
-            let n = tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cl).ok().flatten()).await.ok().flatten();
-            lap("ocr", &mut t);
-            if let Some(n) = n {
-                if n.score >= 0.8 && n.score - n.second >= 0.04 {
-                    let rid = r.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
-                    let old_alts = r.get("alts").and_then(Value::as_array).cloned().unwrap_or_default();
-                    let alts: Vec<Value> = match rid {
-                        Some(id) if id != n.key => std::iter::once(json!({ "id": id })).chain(old_alts).collect(),
-                        _ => old_alts,
-                    };
-                    r = json!({ "ok": true, "id": n.key, "score": n.score, "alts": alts, "via": "name" });
-                    break;
+        };
+        let name = async { tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cl).ok().flatten()).await.ok().flatten() };
+        let (mut r, n) = tokio::join!(icon, name);
+        lap("both", &mut t);
+        if r.get("ok").and_then(Value::as_bool) != Some(true) {
+            if strong(&n) {
+                r = by_name(n.unwrap(), &r);
+            } else {
+                // 2) right after a click the game may not have drawn its hover box (with the full name) yet:
+                // look again a few times, name only (cheap), for at most ~0.6 s
+                for _ in 0..5 {
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                    let Ok(Ok(cap)) = tokio::task::spawn_blocking(capture_screen_at_cursor).await else { break };
+                    let cl = cands.clone();
+                    let n =
+                        tokio::task::spawn_blocking(move || name_scan(&cap.img, cap.cx, cap.cy, &cl).ok().flatten()).await.ok().flatten();
+                    lap("again", &mut t);
+                    if strong(&n) {
+                        r = by_name(n.unwrap(), &r);
+                        break;
+                    }
                 }
             }
         }
