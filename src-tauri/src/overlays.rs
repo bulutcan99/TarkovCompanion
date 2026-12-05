@@ -130,9 +130,15 @@ fn apply_lock(k: &str) {
         win32::set_no_activate(&w, true);
         return;
     }
+    // the window library re-applies its own idea of the window's styles here, and it doesn't know about the
+    // no-focus show (win32::show_inactive), so it would hide the window again: show it again if so
+    let was_visible = w.is_visible().unwrap_or(false);
     let _ = w.set_ignore_cursor_events(locked);
     let _ = w.set_resizable(!locked);
     win32::set_no_activate(&w, locked);
+    if was_visible && !w.is_visible().unwrap_or(false) {
+        win32::show_inactive(&w);
+    }
     emit_to(k, "overlay-lock", locked);
 }
 fn apply_see_through(k: &str) {
@@ -245,6 +251,7 @@ fn on_loaded(k: &str, inactive: bool) {
     let Some(w) = win(k) else { return };
     let kd = kind(k).unwrap();
     OV.lock().loaded.insert(k.to_string(), true);
+    apply_lock(k); // before showing: it changes the window's styles
     if !kd.tip {
         if kd.interactive && !inactive {
             let _ = w.show(); // focus is needed to type
@@ -254,7 +261,6 @@ fn on_loaded(k: &str, inactive: bool) {
         }
         apply_see_through(k);
     }
-    apply_lock(k);
     let pending = OV.lock().pending.remove(k);
     if let Some(cmd) = pending {
         emit_to(k, "overlay-cmd", cmd);
@@ -276,7 +282,8 @@ fn send_cmd(k: &str, cmd: Value) {
 }
 fn remember(k: &str) {
     let Some(w) = win(k) else { return };
-    if let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) {
+    // inner size: the size is set back with set_size, which sets the inner size (outer would grow it each start)
+    if let (Ok(p), Ok(s)) = (w.outer_position(), w.inner_size()) {
         cfg_set(k, "bounds", json!({ "x": p.x, "y": p.y, "width": s.width, "height": s.height }));
     }
 }
