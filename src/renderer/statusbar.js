@@ -95,6 +95,9 @@ async function showShortcutHelp() {
   const global = Object.keys(ov.defaults)
     .filter((k) => ov.keys[k])
     .map((k) => [kbd(showAccel(ov.keys[k])), esc(ov.labels[k])]);
+  // the mouse click that recognizes an item (Settings → Shortcuts → Mouse recognition), when it's on
+  const st = await tq.getSettings();
+  if (st.shiftClick !== false) global.push([kbd(clickLabel()), T('Tıkladığın eşyayı tanı')]);
   const body = `<div class="kgrid">
     <div><h3>${T('Bu pencerede')}</h3>${rows([
       [kbd('Ctrl+K'), T('Her şeyi ara (görev, eşya, harita, tüccar)')],
