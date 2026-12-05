@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.7 (2026-12-05)
 - Hotkeys another program holds (often a second copy of the app) no longer bring up a long list: one short line names the keys, and the app quietly tries again every 15 seconds for 10 minutes and says when they work.
 - The Kappa items are counted in one place: Overview → Items to collect with the Kappa quests filter (it already held Collector's items). Goals now shows just how many Collector items you have, with a button that opens that list.
 - Overview → Items to collect is grouped by item type, the same types as the in-game handbook (Electronics, Valuables, Household materials, Tools…), with the types that have the most items first. Pick one type from the menu above the tiles, or click a type heading to show only that type; the choice is remembered.
