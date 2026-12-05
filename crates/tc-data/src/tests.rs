@@ -172,7 +172,7 @@ fn pipeline_matches_js() {
     assert!(db["items"].as_object().unwrap().len() > 1000);
     assert_eq!(
         db.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["mode", "items", "uses", "barters", "offers", "crafts", "flea", "fetchedAt"]
+        ["mode", "items", "uses", "barters", "offers", "crafts", "flea", "cats", "fetchedAt"]
     );
     assert_eq!(hideout.as_object().unwrap().keys().collect::<Vec<_>>(), ["mode", "stations", "crafts", "items", "flea", "fetchedAt"]);
     assert_eq!(hideout["items"][hideout::RUB]["unit"], 1);

@@ -76,5 +76,9 @@
   "Stok başı kâr": "Profit / restock",
   "Sadakat seviyelerini seçersen kilitli teklifler doğru ayrılır. Bit pazarında satış fiyatı ve satılma hızı değişebilir; büyük alımdan önce fiyatı oyunda kontrol et.": "Set your loyalty levels so locked offers are marked correctly. Flea prices and how fast things sell change; check the price in the game before buying a lot.",
   "Şu an kârlı bir al-sat bulunamadı.": "No profitable flips right now.",
-  "en çok görev açan": "unlocks the most quests"
+  "en çok görev açan": "unlocks the most quests",
+  "Diğer": "Other",
+  "Sadece bu türü göster": "Show only this type",
+  "Eşya türü": "Item type",
+  "Bütün türler": "All types"
 }

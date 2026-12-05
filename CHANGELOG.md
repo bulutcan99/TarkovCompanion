@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Overview → Items to collect is grouped by item type, the same types as the in-game handbook (Electronics, Valuables, Household materials, Tools…), with the types that have the most items first. Pick one type from the menu above the tiles, or click a type heading to show only that type; the choice is remembered.
 - Overview: Ground Zero and Ground Zero 21+ now really show as one map under Next raid; the next quest card no longer repeats how many quests it unlocks under Why.
 - The BEAR + USEC picker next to your level is wide enough to show its whole label.
 

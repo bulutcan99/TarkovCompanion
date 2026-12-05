@@ -1062,7 +1062,13 @@ summary { padding-block: 3px; }
 /* Overview: items to collect, counted with −/+ (also used for the Kappa items under Goals) */
 .ov-items-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ov-items-bar input[type=search] { flex: 0 1 260px; }
-.ov-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; max-height: 380px; overflow-y: auto; padding-right: 2px; }
+.ov-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
+.ov-items-scroll { max-height: 460px; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 14px; }
+.ov-items-sub { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+#ovItemCat { flex: 0 1 260px; }
+.ov-cat-h { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; margin-bottom: 6px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .9px; color: var(--muted); min-height: 24px; }
+.ov-cat-h:hover { color: var(--text); }
+.ov-cat-h:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: 4px; }
 .ov-it { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 6px 6px; min-width: 0; }
 .ov-it:hover { border-color: var(--line-2); }
 .ov-it.ok { border-color: rgba(69,184,156,.4); }

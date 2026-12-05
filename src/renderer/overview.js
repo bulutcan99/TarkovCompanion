@@ -9,7 +9,7 @@ const ov = {
   loadingHideout: false,
   goal: localStorage.getItem('ovGoal') || 'kappa',
   // "Items to collect": filter (all | kappa | quest | hideout | next | fir), hide finished ones, search text
-  items: { f: localStorage.getItem('ovItemF') || 'all', hideDone: localStorage.getItem('ovItemHide') !== '0', q: '' },
+  items: { f: localStorage.getItem('ovItemF') || 'all', hideDone: localStorage.getItem('ovItemHide') !== '0', q: '', cat: localStorage.getItem('ovItemCat') || '' },
 };
 
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
@@ -182,21 +182,58 @@ function ovItemRows() {
   }
   return out;
 }
+// Item type, from the in-game handbook (Electronics, Valuables, Household materials…).
+// Keys and ammo are grouped one level up (Mechanical keys, not one group per map).
+const OV_CAT_UP = new Set(['mechanical-keys', 'electronic-keys', 'rounds']);
+function ovCatOf(id) {
+  const cats = idb.data?.cats || {};
+  let c = itemOf(id)?.cat;
+  if (c && OV_CAT_UP.has(cats[cats[c]?.parent]?.nn)) c = cats[c].parent;
+  return c && cats[c] ? c : '_other';
+}
+const ovCatName = (c) => (c === '_other' ? T('Diğer') : idb.data?.cats?.[c]?.name || c);
+// Rows of the current filter and item type
+function ovRowsInCat() {
+  const rows = ovItemRows();
+  return ov.items.cat ? rows.filter((r) => ovCatOf(r.id) === ov.items.cat) : rows;
+}
+const ovCountText = (rows) => T('{done} / {total} eşya tamam', { done: rows.filter((r) => coverNeed(r.id, r.need, r.firNeed) >= r.need).length, total: rows.length });
 function ovItemsListHtml() {
   const q = ov.items.q.trim().toLocaleLowerCase();
-  let rows = ovItemRows();
+  const all = ovItemRows();
+  // types in this filter, the ones with the most items first
+  const byCat = new Map();
+  for (const r of all) {
+    const c = ovCatOf(r.id);
+    byCat.set(c, (byCat.get(c) || 0) + 1);
+  }
+  const catList = [...byCat].sort((a, b) => b[1] - a[1] || ovCatName(a[0]).localeCompare(ovCatName(b[0])));
+  if (ov.items.cat && !byCat.has(ov.items.cat)) ov.items.cat = '';
+  let rows = ov.items.cat ? all.filter((r) => ovCatOf(r.id) === ov.items.cat) : all;
   const total = rows.length;
   const got = (r) => coverNeed(r.id, r.need, r.firNeed);
-  const done = rows.filter((r) => got(r) >= r.need).length;
   if (q) rows = rows.filter((r) => `${itemOf(r.id)?.name || ''} ${itemOf(r.id)?.short || ''}`.toLocaleLowerCase().includes(q));
   if (ov.items.hideDone) rows = rows.filter((r) => got(r) < r.need);
   // the most still missing first, then by name
   const left = (r) => r.need - got(r);
   rows.sort((a, b) => left(b) - left(a) || (itemOf(a.id)?.name || '').localeCompare(itemOf(b.id)?.name || ''));
-  const grid = rows.length
-    ? `<div class="ov-items">${rows.map((r) => ovItemTile(r.id, r.need, r.firNeed)).join('')}</div>`
-    : `<p class="muted">${total && !q ? T('Bu listedeki her şeyi topladın.') : T('Eşleşen eşya yok.')}</p>`;
-  return `<div class="muted small">${T('{done} / {total} eşya tamam', { done, total })}</div>${grid}`;
+  const tiles = (list) => `<div class="ov-items">${list.map((r) => ovItemTile(r.id, r.need, r.firNeed)).join('')}</div>`;
+  let body;
+  if (!rows.length) body = `<p class="muted">${total && !q ? T('Bu listedeki her şeyi topladın.') : T('Eşleşen eşya yok.')}</p>`;
+  else if (ov.items.cat) body = `<div class="ov-items-scroll">${tiles(rows)}</div>`;
+  else {
+    // all types: one heading per type, in the same order as the type menu
+    const groups = new Map(catList.map(([c]) => [c, []]));
+    for (const r of rows) groups.get(ovCatOf(r.id))?.push(r);
+    body = `<div class="ov-items-scroll">${[...groups]
+      .filter(([, list]) => list.length)
+      .map(([c, list]) => `<div class="ov-cat"><button class="ov-cat-h" data-ovcat="${esc(c)}" title="${esc(T('Sadece bu türü göster'))}">${esc(ovCatName(c))} <span class="muted">${list.length}</span></button>${tiles(list)}</div>`)
+      .join('')}</div>`;
+  }
+  const sel = `<select id="ovItemCat" aria-label="${esc(T('Eşya türü'))}"><option value="">${T('Bütün türler')} (${all.length})</option>${catList
+    .map(([c, n]) => `<option value="${esc(c)}"${c === ov.items.cat ? ' selected' : ''}>${esc(ovCatName(c))} (${n})</option>`)
+    .join('')}</select>`;
+  return `<div class="ov-items-sub">${sel}<span class="muted small ov-items-count">${ovCountText(ov.items.cat ? all.filter((r) => ovCatOf(r.id) === ov.items.cat) : all)}</span></div>${body}`;
 }
 function ovItemsHtml() {
   if (!idb.data)
@@ -242,10 +279,10 @@ function goalHtml() {
     .join('');
   const itemGrid = items
     ? `<div class="label" style="margin-top:6px">${T('Kappa eşyaları')} <span class="muted" id="ovKDone">${itemsDone}/${items.length}</span></div>
-      <div class="ov-items">${items
+      <div class="ov-items-scroll"><div class="ov-items">${items
         .sort((a, b) => kappaOk(a) - kappaOk(b))
         .map((i) => ovItemTile(i.id, i.count, i.fir ? i.count : 0, { ok: kappaOk(i), kappa: true }))
-        .join('')}</div>`
+        .join('')}</div></div>`
     : g === 'kappa'
       ? `<p class="muted small">${T('Yükleniyor…')}</p>`
       : '';
@@ -516,11 +553,8 @@ function ovRefreshItem(id) {
   if ($('ovCards')) $('ovCards').innerHTML = progressCardsHtml();
   const ki = kappaItems();
   if (ki && $('ovKDone')) $('ovKDone').textContent = `${ki.filter(kappaOk).length}/${ki.length}`;
-  const sum = root.querySelector('#ovItemList > .small');
-  if (sum) {
-    const rows = ovItemRows();
-    sum.textContent = T('{done} / {total} eşya tamam', { done: rows.filter((r) => coverNeed(r.id, r.need, r.firNeed) >= r.need).length, total: rows.length });
-  }
+  const sum = root.querySelector('#ovItemList .ov-items-count');
+  if (sum) sum.textContent = ovCountText(ovRowsInCat());
 }
 function ovRedrawItemList() {
   if ($('ovItemList')) $('ovItemList').innerHTML = ovItemsListHtml();
@@ -532,6 +566,11 @@ function wireOverview() {
     if (e.target.id === 'ovItemHide') {
       ov.items.hideDone = e.target.checked;
       localStorage.setItem('ovItemHide', e.target.checked ? '1' : '0');
+      return ovRedrawItemList();
+    }
+    if (e.target.id === 'ovItemCat') {
+      ov.items.cat = e.target.value;
+      localStorage.setItem('ovItemCat', ov.items.cat);
       return ovRedrawItemList();
     }
     if (e.target.id !== 'ovPrestige') return;
@@ -556,6 +595,12 @@ function wireOverview() {
       ovRefreshItem(id); // the count is already updated locally
       await saved;
       return ovRefreshItem(id);
+    }
+    if (d.ovcat != null) {
+      ov.items.cat = d.ovcat;
+      localStorage.setItem('ovItemCat', ov.items.cat);
+      ovRedrawItemList();
+      return $('ovItemCat')?.focus();
     }
     if (b.dataset.ovif) {
       ov.items.f = b.dataset.ovif;

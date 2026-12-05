@@ -266,7 +266,21 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
                 .set("w", w)
                 .set("h", h)
                 .set("grid", or(it.get("gridImageLink"), None).cloned().unwrap_or(Value::Null))
+                .set("cat", arr(it.get("handbookCategories")).first().cloned().unwrap_or(Value::Null))
                 .set("types", types.iter().filter(|t| t.as_str().is_some_and(|s| KEEP_TYPES.contains(&s))).cloned().collect::<Vec<_>>())
+                .build(),
+        );
+    }
+    // Handbook categories (the in-game handbook tree), for grouping items by type: id -> { name, nn, parent }
+    let mut cats = Map::new();
+    for (key, c) in entries(at(i.items.get("data"), "handbookCategories")) {
+        let id = if truthy(c.get("id")) { to_str(c.get("id")) } else { key };
+        cats.insert(
+            id,
+            Obj::new()
+                .opt("name", nullish(js::get(il, &to_str(c.get("name"))), c.get("normalizedName")))
+                .opt("nn", c.get("normalizedName"))
+                .set("parent", c.get("parent").cloned().unwrap_or(Value::Null))
                 .build(),
         );
     }
@@ -278,5 +292,6 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
         "offers": out_offers,
         "crafts": out_crafts,
         "flea": flea_info(i.items),
+        "cats": cats,
     })
 }
