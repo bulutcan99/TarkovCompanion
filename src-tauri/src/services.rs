@@ -260,13 +260,18 @@ fn log_scan_timing(r: &Value) {
 /// Recognition result: a small box next to the cursor or (per setting) the Item finder window
 pub fn on_scan_result(r: Value) {
     log_scan_timing(&r);
-    if r.get("id").is_some_and(|v| !v.is_null()) {
+    // Only a sure result is shown as the item. An unsure guess (often an item you don't even have) is shown as
+    // "not recognized" with the guesses listed as candidates, and isn't added to the scan history.
+    let sure = r.b("ok") && r.get("id").is_some_and(|v| !v.is_null());
+    if sure {
         add_scan(&r);
     }
-    let payload = if r.get("id").is_some_and(|v| !v.is_null()) {
+    let payload = if sure {
         json!({ "id": r["id"], "alts": r.get("alts").cloned().unwrap_or(json!([])), "score": r.get("score"), "ms": r.get("ms"), "sure": r.b("ok"), "note": if r.b("ok") { Value::Null } else { r.get("error").cloned().unwrap_or(Value::Null) }, "via": r.s("via").unwrap_or("icon") })
     } else {
-        json!({ "id": null, "alts": r.get("alts").cloned().unwrap_or(json!([])), "error": r.s("error").map(String::from).unwrap_or_else(|| T!("Eşya tanınamadı")), "ms": r.get("ms") })
+        let guess = r.get("id").filter(|v| !v.is_null()).map(|id| json!({ "id": id }));
+        let alts: Vec<Value> = guess.into_iter().chain(r.get("alts").and_then(Value::as_array).cloned().unwrap_or_default()).collect();
+        json!({ "id": null, "alts": alts, "error": r.s("error").map(String::from).unwrap_or_else(|| T!("Eşya tanınamadı")), "ms": r.get("ms") })
     };
     let window = setting("scanDisplay").as_str() == Some("window");
     let _ = app().run_on_main_thread(move || {

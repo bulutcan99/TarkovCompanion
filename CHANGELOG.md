@@ -1,7 +1,8 @@
 # Changelog
 
 ## Unreleased
-- Recognition reads the picture and the name at the same time, and when the game hasn't drawn its name box yet it looks again every 0.12 s (name only) instead of waiting half a second and starting over.
+- Recognition shows an item only when it is sure. An unsure guess (it could be an item you don't have) now shows as Not recognized with the guesses listed, and isn't added to the scan history.
+- Recognition reads the picture and the name at the same time, and when the game hasn't drawn its name box yet it looks again every 0.06 s (name only, up to about a second) instead of waiting half a second and starting over.
 - Fixed: recognition could name a neighbouring item, because it matched the short names printed on nearby grid tiles (for example Krasavch. next to Aramid fiber fabric); the line around the cursor now only counts full names.
 - Faster item recognition: the screen piece around the cursor now goes to the recognizer as compact data instead of ~15 MB of numbers per scan. The time each step took is written to scan-timing.log in the data folder (times only, no images).
 - Item lookups are instant: the item data and prices loaded when the app starts stay in memory and are refreshed in the background when you are back in the menu after a raid (and every 30 minutes while you are not in a raid), instead of being downloaded again in the middle of a lookup.

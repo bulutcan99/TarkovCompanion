@@ -475,9 +475,9 @@ impl Scanner {
                 r = by_name(n.unwrap(), &r);
             } else {
                 // 2) right after a click the game may not have drawn its hover box (with the full name) yet:
-                // look again a few times, name only (cheap), for at most ~0.6 s
-                for _ in 0..5 {
-                    tokio::time::sleep(Duration::from_millis(120)).await;
+                // look again often, name only (cheap, ~35 ms a look), for at most ~0.9 s
+                for _ in 0..10 {
+                    tokio::time::sleep(Duration::from_millis(55)).await;
                     let Ok(Ok(cap)) = tokio::task::spawn_blocking(capture_screen_at_cursor).await else { break };
                     let cl = cands.clone();
                     let n =
