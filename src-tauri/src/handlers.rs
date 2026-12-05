@@ -58,6 +58,12 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
     }
     Ok(match ch {
         // ---------- settings ----------
+        // Windows notification from the page (price alerts, trader restocks); the webview's own Notification API isn't exposed
+        "app:notify" => {
+            let cut = |k: &str, n: usize| a.s(k).unwrap_or("").chars().take(n).collect::<String>();
+            notify(&cut("title", 80), &cut("body", 300));
+            json!(true)
+        }
         "settings:get" => settings_get(),
         "settings:set" => settings_set(&a)?,
         "settings:browse" => {

@@ -22,6 +22,7 @@ function loadItemDb(force) {
       idb.error = null;
       idb.stationLevels = new Map();
       setTimeout(checkPriceAlerts, 0);
+      if (typeof renderFlea === 'function' && page.current === 'flea') setTimeout(renderFlea, 0);
     })
     .catch((e) => (idb.error = e.message))
     .finally(() => {
@@ -352,9 +353,7 @@ function checkPriceAlerts() {
     fired[id] = it.flea;
     const msg = T('{name}: bit pazarında {price} (hedefin {max})', { name: it.name, price: rub(it.flea), max: rub(max) });
     toast(msg, 8000);
-    try {
-      new Notification(T('Fiyat alarmı'), { body: msg });
-    } catch {}
+    tq.notify(T('Fiyat alarmı'), msg).catch(() => {});
   }
   localStorage.setItem('priceAlertsFired', JSON.stringify(fired));
 }

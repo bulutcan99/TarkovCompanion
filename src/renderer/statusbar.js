@@ -81,9 +81,9 @@ function initStatusBar() {
     if (e.key === '?' || (e.key === 'F1' && !e.ctrlKey)) {
       e.preventDefault();
       showShortcutHelp();
-    } else if (e.ctrlKey && !e.shiftKey && /^[0-8]$/.test(e.key) && typeof showPage === 'function') {
+    } else if (e.ctrlKey && !e.shiftKey && /^[0-9]$/.test(e.key) && typeof showPage === 'function') {
       e.preventDefault();
-      showPage(['overview', 'map', 'tree', 'items', 'hideout', 'traders', 'raids', 'intel', 'kits'][+e.key]);
+      showPage(['overview', 'map', 'tree', 'items', 'hideout', 'traders', 'raids', 'intel', 'kits', 'flea'][+e.key]);
     }
   });
 }
@@ -101,7 +101,7 @@ async function showShortcutHelp() {
       [kbd('/'), T('Hızlı arama')],
       [kbd('Ctrl+B'), T('Görev panelini gizle / göster')],
       [kbd('Ctrl+0'), T('Genel bakış')],
-      [`${kbd('Ctrl+1')} … ${kbd('8')}`, T('Sayfalar: Harita, Ağaç, Eşyalar, Hideout, Tüccarlar, Raid, Intel, Kitler')],
+      [`${kbd('Ctrl+1')} … ${kbd('9')}`, T('Sayfalar: Harita, Ağaç, Eşyalar, Hideout, Tüccarlar, Raid, Intel, Kitler, Bit pazarı')],
       [kbd('?'), T('Bu yardım')],
       [kbd('Esc'), T('Pencereyi / aramayı kapat')],
     ])}</div>

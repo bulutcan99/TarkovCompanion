@@ -11,6 +11,9 @@ Three tabs:
 
 Every row has a ☆ to add it to Watch. Right-click an item to watch it or set a price alert.
 
+## Flea page
+The **Flea** page (Ctrl+9) lists your price alerts with the current flea price, your limit and whether the price is at or below it. Search an item to add an alert, or change and remove one. Prices are tarkov.dev's 24-hour flea average for the selected mode, checked when the app starts, every 30 minutes and when you set an alert; the app must be running (the tray is enough). It doesn't watch live listings.
+
 The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, which quest unlocks buying it from a trader, and where it's used in barters and crafts.
 
 ## Item finder (Ctrl+Shift+F)

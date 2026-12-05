@@ -95,6 +95,7 @@
     removeTimer: (id) => call('timers:remove', id),
     getMarkers: (map) => call('markers:get', map),
     setMarkers: (map, list) => call('markers:set', { map, list }),
+    notify: (title, body) => call('app:notify', { title, body }),
     getSettings: () => call('settings:get'),
     setSettings: (p) => call('settings:set', p),
     browseFolder: (cur) => call('settings:browse', cur),

@@ -967,7 +967,7 @@ input.fav-target.price { width: 84px; }
 .mode-btn { cursor: pointer; font-family: inherit; }
 .mode-btn::after { content: ' ▾'; opacity: .7; }
 .mode-btn:hover { border-color: var(--info); }
-.mode-menu { position: fixed; z-index: 60; min-width: 220px; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r); padding: 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+.mode-menu { position: fixed; z-index: 5500; min-width: 220px; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r); padding: 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
 .mode-menu .label { padding: 2px 8px 6px; }
 .mode-menu button { text-align: left; background: transparent; border: 0; color: var(--text); padding: 7px 10px; border-radius: var(--r-sm); cursor: pointer; font: inherit; }
 .mode-menu button:hover { background: var(--hover); }
@@ -985,3 +985,30 @@ input.fav-target.price { width: 84px; }
 /* overview goals: names wrap instead of being cut */
 .ov-goal-quests .ov-link { white-space: normal; align-items: center; }
 .ov-goal-quests .ov-link > span:first-child { overflow: visible; }
+
+/* ---------- flea market page ---------- */
+#page-flea { overflow: auto; }
+.flea-wrap { width: 100%; padding: 18px 22px 40px; display: flex; flex-direction: column; gap: 16px; }
+.flea-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.flea-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+.flea-head p { margin: 0; }
+.flea-head button, .flea-table .acts button { background: var(--well); border: 1px solid var(--line-2); color: var(--text); border-radius: var(--r-sm); padding: 6px 12px; cursor: pointer; font: inherit; }
+.flea-head button:hover, .flea-table .acts button:hover { background: var(--hover); }
+.flea-table .acts button.danger { color: var(--bad); }
+.flea-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.flea-col { display: flex; flex-direction: column; gap: 16px; }
+.flea-add { display: flex; flex-direction: column; gap: 6px; }
+.flea-add input { max-width: 420px; }
+.flea-sug { display: flex; flex-direction: column; gap: 2px; max-width: 560px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 4px; }
+.flea-sug button { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; border: 0; color: var(--text); padding: 5px 8px; border-radius: var(--r-sm); cursor: pointer; font: inherit; }
+.flea-sug button:hover { background: var(--hover); }
+.flea-sug .ic { width: 28px; height: 28px; object-fit: contain; }
+.flea-sug .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flea-table { width: 100%; margin-top: 6px; }
+.flea-table tr.hit td { background: var(--ok-soft); }
+.flea-table .acts { text-align: right; white-space: nowrap; }
+.flea-table .acts button { padding: 3px 10px; font-size: 12px; margin-left: 4px; }
+.flea-empty { display: flex; flex-direction: column; gap: 4px; padding: 18px; border: 1px dashed var(--line-2); border-radius: var(--r); margin-top: 6px; }
+.flea-how ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; color: var(--muted); }
+.flea-how li::marker { color: var(--accent); }
+@media (max-width: 1100px) { .flea-grid { grid-template-columns: 1fr; } }

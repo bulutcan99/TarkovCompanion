@@ -18,6 +18,7 @@ function showPage(name) {
   if (name === 'items') renderItems(); // items.js
   if (name === 'intel') renderIntel(); // intel.js
   if (name === 'kits') renderKits(); // kitsui.js
+  if (name === 'flea') renderFlea(); // flea.js
 }
 
 // Refresh the open page when the quest list/progress changes (app.js renderQuests calls this)
@@ -410,9 +411,7 @@ setInterval(() => {
       refetch = true;
       if (notifyOn(t.normalizedName) && !notified.has(key) && now - at < 120000) {
         notified.add(key);
-        try {
-          new Notification(T('{name} stok yeniledi', { name: t.name }), { body: T('Tarkov Companion'), silent: false });
-        } catch {}
+        tq.notify(T('{name} stok yeniledi', { name: t.name }), T('Tarkov Companion')).catch(() => {});
       }
     }
   }
