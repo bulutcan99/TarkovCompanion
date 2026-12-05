@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.12 (2026-12-06)
 - Kits: a **shopping list** for what the check found missing. Each item shows where it's cheapest (the trader and the loyalty level the offer needs, or the flea market), the price for the count you need, and a total; items are grouped by trader so you visit each once. Click a name to copy it for the flea market search (Ctrl+V); tick what you've bought. You still buy in the game yourself: the app never clicks or buys anything.
 
 ## 1.1.0-beta.11 (2026-12-06)
