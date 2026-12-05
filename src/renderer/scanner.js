@@ -181,7 +181,18 @@ function scIsLine(img, x, y, axis) {
   const l = scLum(d, i);
   if (l < 50 || l > 170) return false;
   const o = axis === 'v' ? 2 * 4 : 2 * w * 4;
-  return l - Math.max(scLum(d, i - o), scLum(d, i + o)) >= 12;
+  const n1 = scLum(d, i - o);
+  const n2 = scLum(d, i + o);
+  if (l - Math.max(n1, n2) >= 12) return true;
+  if (l - Math.min(n1, n2) < 12) return false;
+  // A highlighted item (hovered, or marked by the game) has a bright cyan glow right inside its grey border, so the
+  // border is darker than that side: still a border when the brighter side is that cyan glow.
+  const step = (n1 > n2 ? -1 : 1) * (axis === 'v' ? 4 : w * 4);
+  for (let k = 1; k <= 2; k++) {
+    const j = i + k * step;
+    if (d[j + 1] - d[j + 2] >= 15 && d[j] - d[j + 2] >= 15) return true;
+  }
+  return false;
 }
 function scLineFrac(img, fixed, from, to, axis) {
   let n = 0;
@@ -221,12 +232,10 @@ function scCells(a, b, S) {
 // Are all four edges of the box lines from end to end? (eliminates short lines in item images)
 function scVerify(img, L, R, U, D) {
   const m = 4;
-  return (
-    scLineFrac(img, L, U + m, D - m, 'v') >= 0.72 &&
-    scLineFrac(img, R, U + m, D - m, 'v') >= 0.72 &&
-    scLineFrac(img, U, L + m, R - m, 'h') >= 0.72 &&
-    scLineFrac(img, D, L + m, R - m, 'h') >= 0.72
-  );
+  const f = [scLineFrac(img, L, U + m, D - m, 'v'), scLineFrac(img, R, U + m, D - m, 'v'), scLineFrac(img, U, L + m, R - m, 'h'), scLineFrac(img, D, L + m, R - m, 'h')];
+  if (f.every((x) => x >= 0.72)) return true;
+  // the game's own name box (shown next to the cursor) can cover part of one edge: three clean edges are enough then
+  return f.filter((x) => x >= 0.72).length === 3 && Math.min(...f) >= 0.3;
 }
 function scBounds(img, px, py, S) {
   const Ls = scEdges(img, px, py, S, 'L');
@@ -263,9 +272,39 @@ async function scRecognize(p) {
     rgba[i + 2] = p.data[i];
     rgba[i + 3] = 255;
   }
+  scUnhighlight(rgba, p.w, b);
   const cv = new OffscreenCanvas(p.w, p.h);
   cv.getContext('2d').putImageData(new ImageData(rgba, p.w, p.h), 0, 0);
   return scClassify(cv, b, p.S, p.debug);
+}
+
+// The item under the cursor is drawn highlighted: a lighter background and a cyan glow inside its border. tarkov.dev's
+// images have the normal dark background, so turn the highlighted background (and the glow) back to dark before
+// comparing. Items with a normal background are left as they are. rgba: RGBA pixels of the crop, b: the item box.
+function scUnhighlight(rgba, w, b) {
+  const lum = (i) => (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
+  const at = (x, y) => (y * w + x) * 4;
+  const inset = 5;
+  const samples = [];
+  for (let x = b.L + inset; x <= b.R - inset; x += 3) samples.push(at(x, b.U + inset), at(x, b.D - inset));
+  for (let y = b.U + inset; y <= b.D - inset; y += 3) samples.push(at(b.L + inset, y), at(b.R - inset, y));
+  if (samples.length < 8) return;
+  samples.sort((p, q) => lum(p) - lum(q));
+  const mid = samples[samples.length >> 1];
+  if (lum(mid) < 60) return; // normal dark background
+  const bg = [rgba[mid], rgba[mid + 1], rgba[mid + 2]];
+  for (let y = b.U + 1; y < b.D; y++)
+    for (let x = b.L + 1; x < b.R; x++) {
+      const i = at(x, y);
+      const edge = Math.min(x - b.L, b.R - x, y - b.U, b.D - y) <= 3;
+      const cyan = rgba[i + 1] - rgba[i] >= 15 && rgba[i + 2] - rgba[i] >= 15;
+      const near = Math.abs(rgba[i] - bg[0]) + Math.abs(rgba[i + 1] - bg[1]) + Math.abs(rgba[i + 2] - bg[2]) <= 36;
+      if (near || (edge && cyan)) {
+        rgba[i] = 24;
+        rgba[i + 1] = 27;
+        rgba[i + 2] = 28;
+      }
+    }
 }
 
 // Compare an item with a known box (b: L,R,U,D, w×h cells) against the index. The kit check uses this too.

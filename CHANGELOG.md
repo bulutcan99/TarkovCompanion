@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Recognition from the item picture works again on highlighted items: the item under the cursor and items the game marks have a cyan glow inside their border and a lighter background, which hid the border and spoiled the comparison. In a test on a 1440p stash screenshot, 13 of 15 items were recognized from the picture alone in under 50 ms each, so the name box is rarely needed.
 - Recognition shows an item only when it is sure. An unsure guess (it could be an item you don't have) now shows as Not recognized with the guesses listed, and isn't added to the scan history.
 - Recognition reads the picture and the name at the same time, and when the game hasn't drawn its name box yet it looks again every 0.06 s (name only, up to about a second) instead of waiting half a second and starting over.
 - Fixed: recognition could name a neighbouring item, because it matched the short names printed on nearby grid tiles (for example Krasavch. next to Aramid fiber fabric); the line around the cursor now only counts full names.
