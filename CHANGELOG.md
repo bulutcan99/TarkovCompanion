@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.3 (2026-12-05)
 - Optional, off by default: **Settings → General** can move a raid's position screenshots to the Recycle Bin when the raid ends and you are back in the menu. Only screenshots with a position in their name, taken during that raid or its transits, are moved; other screenshots are never touched.
 
 ## 1.1.0-beta.2 (2026-12-05)
