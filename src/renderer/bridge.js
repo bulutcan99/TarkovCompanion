@@ -91,6 +91,7 @@
     getHideout: (o) => call('data:hideout', o),
     getRaids: () => call('raids:get'),
     getItems: (o) => call('data:items', o),
+    itemInfo: (id) => call('data:itemInfo', id),
     addTimer: (t) => call('timers:add', t),
     removeTimer: (id) => call('timers:remove', id),
     getMarkers: (map) => call('markers:get', map),

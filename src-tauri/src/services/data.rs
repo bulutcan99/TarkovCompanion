@@ -71,6 +71,7 @@ pub async fn dispatch(ch: &str, a: &Value) -> Option<Result<Value>> {
         "data:hideout" => service::hideout(&mode(), &lang(), force(a)).await.map(|v| (*v).clone()),
         "data:items" => item_db(force(a)).await.map(|v| (*v).clone()),
         "data:intel" => intel(force(a)).await.map(|v| (*v).clone()),
+        "data:itemInfo" => service::item_info(&mode(), &lang(), a.as_str().unwrap_or("")).await,
         "data:season" => service::season(force(a)).await,
         "data:serverStatus" => service::server_status(force(a)).await,
         "data:asset" => asset(a.as_str().unwrap_or("")).await.map(Value::String),

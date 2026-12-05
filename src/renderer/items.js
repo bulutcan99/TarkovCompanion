@@ -44,6 +44,8 @@ const itemOf = (id) => idb.data?.items[id];
 // Items you chose to follow (stars), with an optional target count: { id: target }
 const itemFav = JSON.parse(localStorage.getItem('itemFav') || '{}');
 const saveItemFav = () => localStorage.setItem('itemFav', JSON.stringify(itemFav));
+// 🔔 on a list row: price alert in one click (only for items the flea market sells)
+const bellBtn = (id) => (itemOf(id)?.flea ? `<button class="ibell${priceAlerts[id] ? ' on' : ''}" data-ialert="${id}" title="${esc(priceAlerts[id] ? T('Alarm: ≤ {price}', { price: rub(priceAlerts[id]) }) : T('Fiyat alarmı kur'))}" aria-label="${esc(T('Fiyat alarmı'))}">🔔</button>` : '');
 const starBtn = (id) => `<button class="istar${id in itemFav ? ' on' : ''}" data-istar="${id}" title="${esc(id in itemFav ? T('Takipten çıkar') : T('Takip et'))}">${id in itemFav ? '★' : '☆'}</button>`;
 const haveOf = (id) => state.progress.items?.[id] || 0;
 // How many of the collected ones are found in raid (part of haveOf, never more)
@@ -307,7 +309,7 @@ function haveRow(id) {
   if (spare) tags.push(`<span class="tag h">${T('{n} fazla', { n: spare })}</span>`);
   return `<div class="irow" data-item="${id}">
     ${itemImg(id, 'ic')}
-    <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
+    <div class="nm"><b>${starBtn(id)}${esc(it.name)}${bellBtn(id)}</b><div class="tags">${tags.join('')}</div></div>
     <div class="have" title="${T('Topladığın')}">
       <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
       <span><b>${haveOf(id)}</b></span>
@@ -330,7 +332,7 @@ function needRow(id, n) {
   if (n.hideout) tags.push(`<span class="tag h">Hideout ${n.hideout}${n.hideoutFir ? ` <i class="fir">FiR ${n.hideoutFir}</i>` : ''}</span>`);
   return `<div class="irow ${done ? 'done' : ''}" data-item="${id}">
     ${itemImg(id, 'ic')}
-    <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
+    <div class="nm"><b>${starBtn(id)}${esc(it.name)}${bellBtn(id)}</b><div class="tags">${tags.join('')}</div></div>
     <div class="have" title="${T('Topladığın / gereken')}">
       ${n.fir && n.fir >= n.total ? '' : `<button data-dec="${id}" title="${T('Bir azalt')}">−</button>
       <span><b>${have}</b>/${n.total || '?'}</span>
@@ -424,9 +426,68 @@ async function askItemAlert(id) {
 // "Price alert" button in the item details: sets, changes or shows the alert in one click
 function alertBtn(id) {
   const it = itemOf(id);
-  if (!it?.flea) return `<div class="id-acts"><span class="muted small">${T('Bit pazarında satılmıyor; fiyat alarmı kurulamaz.')}</span></div>`;
+  if (!it?.flea) return `<div class="id-acts"><button data-iinfo="${id}">ℹ ${T('Eşya bilgisi')}</button><span class="muted small">${T('Bit pazarında satılmıyor; fiyat alarmı kurulamaz.')}</span></div>`;
   const cur = priceAlerts[id];
-  return `<div class="id-acts"><button class="${cur ? 'on' : ''}" data-ialert="${id}" title="${esc(T('Bit pazarı fiyatı bu değere ya da altına inince bir kez bildirim gelir'))}">🔔 ${cur ? T('Alarm: ≤ {price}', { price: rub(cur) }) : T('Fiyat alarmı kur')}</button></div>`;
+  return `<div class="id-acts"><button data-iinfo="${id}">ℹ ${T('Eşya bilgisi')}</button><button class="${cur ? 'on' : ''}" data-ialert="${id}" title="${esc(T('Bit pazarı fiyatı bu değere ya da altına inince bir kez bildirim gelir'))}">🔔 ${cur ? T('Alarm: ≤ {price}', { price: rub(cur) }) : T('Fiyat alarmı kur')}</button></div>`;
+}
+// ---------- item info: the in-game description, weight, size and stats (ammo, armor, meds…) ----------
+// [label, format]; shown in this order, zero modifiers are skipped
+const INFO_PROPS = {
+  damage: ['Hasar'], penetrationPower: ['Delme gücü'], armorDamage: ['Zırh hasarı', 'pct100'], fragmentationChance: ['Parçalanma şansı', 'pct'],
+  initialSpeed: ['Mermi hızı', 'ms'], projectileCount: ['Saçma sayısı', 'gt1'], caliber: ['Kalibre', 'cal'], tracer: ['İz bırakan', 'bool'],
+  lightBleedModifier: ['Hafif kanama', 'mod'], heavyBleedModifier: ['Ağır kanama', 'mod'], accuracyModifier: ['İsabet', 'mod'], recoilModifier: ['Geri tepme', 'mod'],
+  class: ['Zırh sınıfı'], durability: ['Dayanıklılık'], armorType: ['Zırh türü'], bluntThroughput: ['Künt hasar geçişi', 'pct'],
+  capacity: ['Kapasite'], speedPenalty: ['Hareket hızı', 'mod'], turnPenalty: ['Dönüş hızı', 'mod'], ergoPenalty: ['Ergonomi', 'mod'],
+  hitpoints: ['Toplam can'], maxHealPerUse: ['Bir kullanımda en çok'], uses: ['Kullanım sayısı'], useTime: ['Kullanma süresi', 's'], cures: ['İyileştirir', 'cures'],
+  painkillerDuration: ['Ağrı kesici', 's'], energy: ['Enerji', 'signed'], hydration: ['Su', 'signed'], energyImpact: ['Enerji', 'signed'], hydrationImpact: ['Su', 'signed'], units: ['Birim'],
+  fireRate: ['Atış hızı', 'rpm'], fireModes: ['Atış modları', 'list'], ergonomics: ['Ergonomi'], recoilVertical: ['Dikey geri tepme'], recoilHorizontal: ['Yatay geri tepme'], effectiveDistance: ['Etkili menzil', 'm'],
+  loadModifier: ['Doldurma hızı', 'mod'], ammoCheckModifier: ['Mermi kontrolü', 'mod'], malfunctionChance: ['Tutukluk şansı', 'pct'],
+  fuse: ['Fitil', 's'], minExplosionDistance: ['Patlama alanı (en az)', 'm'], maxExplosionDistance: ['Patlama alanı (en çok)', 'm'], fragments: ['Parça sayısı'],
+};
+const CURES = { LightBleeding: 'Hafif kanama', HeavyBleeding: 'Ağır kanama', Fracture: 'Kırık', Pain: 'Ağrı', Contusion: 'Sarsıntı', Tremor: 'Titreme', TunnelVision: 'Tünel görüş', Intoxication: 'Zehirlenme', RadExposure: 'Radyasyon', DestroyedPart: 'Yok olmuş uzuv' };
+function infoValue(v, f) {
+  const n = typeof v === 'number' ? v : NaN;
+  const pct = (x) => fmtNum(Math.round(x * 1000) / 10) + '%';
+  switch (f) {
+    case 'pct': return n ? pct(n) : null;
+    case 'pct100': return n ? fmtNum(n) + '%' : null;
+    case 'mod': return n ? (n > 0 ? '+' : '') + pct(n) : null;
+    case 'signed': return n ? (n > 0 ? '+' : '') + fmtNum(n) : null;
+    case 'ms': return n ? fmtNum(n) + ' m/s' : null;
+    case 'm': return n ? fmtNum(n) + ' m' : null;
+    case 's': return n ? fmtNum(n) + ' ' + T('sn') : null;
+    case 'rpm': return n ? fmtNum(n) + ' ' + T('/dk') : null;
+    case 'gt1': return n > 1 ? fmtNum(n) : null;
+    case 'bool': return v ? T('evet') : null;
+    case 'cal': return String(v).replace(/^Caliber/, '');
+    case 'cures': return Array.isArray(v) ? v.map((c) => T(CURES[c] || c.replace(/([a-z])([A-Z])/g, '$1 $2'))).join(', ') : null;
+    case 'list': return Array.isArray(v) ? v.join(', ') : null;
+    default: return v === '' || v == null ? null : typeof v === 'number' ? fmtNum(v) : String(v);
+  }
+}
+async function showItemInfo(id) {
+  const it = itemOf(id);
+  if (!it) return;
+  let info;
+  try {
+    info = await tq.itemInfo(id);
+  } catch (e) {
+    return toast(T('Eşya bilgisi alınamadı: {err}', { err: e.message || e }), { type: 'err' });
+  }
+  const p = info.props || {};
+  const facts = [
+    info.weight != null ? [T('Ağırlık'), fmtNum(info.weight, { maximumFractionDigits: 3 }) + ' kg'] : null,
+    info.w ? [T('Boyut'), `${info.w}×${info.h}`] : null,
+    ...Object.entries(INFO_PROPS).map(([k, [label, f]]) => (k in p ? [T(label), infoValue(p[k], f)] : null)),
+  ].filter((x) => x && x[1] != null);
+  await modal(
+    it.name,
+    `<div class="iinfo"><div class="iinfo-img">${info.image ? `<img src="${esc(info.image)}" alt=""/>` : itemImg(id)}</div><div>
+      ${info.desc ? `<p class="iinfo-desc">${esc(info.desc)}</p>` : ''}
+      <div class="iinfo-facts">${facts.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    </div></div>`,
+    [{ id: 'ok', label: T('Kapat'), primary: true }]
+  );
 }
 function itemMenu(id, x, y) {
   document.getElementById('itemMenu')?.remove();
@@ -439,7 +500,7 @@ function itemMenu(id, x, y) {
   m.innerHTML = `<div class="label">${esc(it.short || it.name)}</div>
     <button data-m="fav">${fav ? '★ ' + T('Takipten çıkar') : '☆ ' + T('Takip et')}</button>
     ${it.flea ? `<button data-m="alert">🔔 ${priceAlerts[id] ? T('Fiyat alarmını değiştir ({price})', { price: rub(priceAlerts[id]) }) : T('Fiyat alarmı kur…')}</button>` : `<p class="muted small">${T('Bit pazarında satılmıyor; fiyat alarmı kurulamaz.')}</p>`}
-    <button data-m="open">${T('Ayrıntıyı aç')}</button>`;
+    <button data-m="info">ℹ ${T('Eşya bilgisi')}</button>`;
   document.body.append(m);
   m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
   m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
@@ -455,16 +516,7 @@ function itemMenu(id, x, y) {
       saveItemFav();
       renderItems();
     } else if (b.dataset.m === 'alert') askItemAlert(id);
-    else {
-      idb.selected = id;
-      markSelected();
-      renderItemDetail();
-      const d = $('itemDetail');
-      d.scrollTop = 0;
-      d.classList.remove('flash');
-      void d.offsetWidth; // restart the flash
-      d.classList.add('flash');
-    }
+    else showItemInfo(id);
   };
 }
 function checkPriceAlerts() {
@@ -502,7 +554,7 @@ function plainRow(id) {
   const it = itemOf(id);
   const n = needsOf(id);
   return `<div class="irow" data-item="${id}">${itemImg(id, 'ic')}
-    <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${esc(it.short)}</span>${priceAlerts[id] ? `<span class="tag a" title="${esc(T('Fiyat alarmı'))}">≤ ${rub(priceAlerts[id])}</span>` : ''}</div></div>
+    <div class="nm"><b>${starBtn(id)}${esc(it.name)}${bellBtn(id)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${esc(it.short)}</span>${priceAlerts[id] ? `<span class="tag a" title="${esc(T('Fiyat alarmı'))}">≤ ${rub(priceAlerts[id])}</span>` : ''}</div></div>
     ${priceTag(id)}</div>`;
 }
 
@@ -795,6 +847,8 @@ function wireItems() {
       localStorage.setItem('keyFilter', idb.keyFilter);
       return renderItems();
     }
+    const inf = e.target.closest('[data-iinfo]');
+    if (inf) return showItemInfo(inf.dataset.iinfo);
     const al = e.target.closest('[data-ialert]');
     if (al) return askItemAlert(al.dataset.ialert);
     const star = e.target.closest('[data-istar]');

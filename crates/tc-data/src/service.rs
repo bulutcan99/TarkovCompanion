@@ -334,6 +334,35 @@ pub async fn intel(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
 }
 
 /// itemNameCandidates — `[{ key, names: [name, short] }]` (from the item database)
+/// data:itemInfo — one item's in-game description, weight, size and plain stats (ammo, armor, meds…),
+/// from the same cached tarkov.dev files as the item list. Lists of slots, grids and zones are left out.
+pub async fn item_info(mode: &str, lang: &str, id: &str) -> Result<Value> {
+    let (items, items_l) =
+        tokio::try_join!(hget(mode, "items".into(), false, 3 * HOUR), hget(mode, format!("items_{lang}"), false, 24 * HOUR))?;
+    let il = js::data(&items_l);
+    let it = js::get(crate::js::at(items.get("data"), "items"), id).ok_or_else(|| anyhow!("unknown item"))?;
+    let mut props = Map::new();
+    if let Some(Value::Object(p)) = it.get("properties") {
+        for (k, v) in p {
+            let keep = match v {
+                Value::Number(_) | Value::Bool(_) | Value::String(_) => true,
+                Value::Array(a) => !a.is_empty() && a.iter().all(Value::is_string),
+                _ => false,
+            };
+            if keep {
+                props.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    Ok(json!({
+        "desc": nullish(js::get(il, &to_str(it.get("description"))), None).cloned().unwrap_or(Value::Null),
+        "weight": it.get("weight").cloned().unwrap_or(Value::Null),
+        "w": it.get("width").cloned().unwrap_or(Value::Null),
+        "h": it.get("height").cloned().unwrap_or(Value::Null),
+        "image": it.get("image512pxLink").cloned().unwrap_or(Value::Null),
+        "props": props,
+    }))
+}
 pub async fn item_name_candidates(mode: &str, lang: &str) -> Result<Arc<Value>> {
     NAME_CANDS
         .get(&format!("{mode}|{lang}"), false, None, || async {

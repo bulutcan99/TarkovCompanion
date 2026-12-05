@@ -1,7 +1,8 @@
 # Changelog
 
 ## Unreleased
-- Items: a **Set a price alert** button in every item's details (it shows the alert once set), so an alert takes one click instead of watching the item and going to the Watch tab. **All items** is now the first tab. **Open details** in the right-click menu jumps the details panel to the top and briefly highlights it, so it's clear it worked.
+- Items: a **price alert** takes one click: a 🔔 shows next to an item's name in the list when you point at it (lit once an alert is set), and the item details have a **Set a price alert** button. Items the flea market doesn't sell have neither. **All items** is now the first tab.
+- Right-click an item → **Item info**: the in-game description, a large picture, weight and size, and its stats: damage, penetration and armor damage for ammo, class and durability for armor, what meds heal and cure, fire rate and recoil for weapons, and more. The item details have the same button.
 - Overview → Prestige: type your roubles and skill levels next to the conditions the game files don't tell; they turn into ✓ or ✗ and count toward the total. Item conditions use your counts from the app. Values are kept per game mode on this PC.
 
 ## 1.1.0-beta.7 (2026-12-05)
