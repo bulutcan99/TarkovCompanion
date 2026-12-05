@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Overview: Ground Zero and Ground Zero 21+ now really show as one map under Next raid; the next quest card no longer repeats how many quests it unlocks under Why.
+- The BEAR + USEC picker next to your level is wide enough to show its whole label.
+
 ## 1.1.0-beta.6 (2026-12-05)
 - Overview → **Items to collect**: every item your unfinished quests and hideout levels still need, as icon tiles with −/+ to update your count right there (Shift-click: 10). Filter by Kappa quests, other quests, hideout, next hideout levels or FiR, search, and hide finished items. The Kappa items under Goals have −/+ too.
 - Quest objectives that hand over, plant, mark or find items show those items as small pictures under the objective, with ✓ once your count covers them; click one to open the item.

@@ -27,7 +27,7 @@ function mapWork() {
       // maps that share a name (Ground Zero and its level 21+ version) count as one
       const seen = new Set();
       for (const m of maps) {
-        const key = ovMapName(m);
+        const key = ovMapKey(m);
         if (seen.has(key)) continue;
         seen.add(key);
         const e = byMap.get(key) || { map: m, objectives: 0, quests: new Set() };
@@ -40,6 +40,8 @@ function mapWork() {
   return [...byMap.values()].sort((a, b) => b.quests.size - a.quests.size || b.objectives - a.objectives);
 }
 const ovMapName = (n) => state.apiMaps?.find((m) => m.normalizedName === n)?.name || n;
+// Ground Zero and Ground Zero 21+ are one map for planning: same layout, only the level gate differs
+const ovMapKey = (n) => ovMapName(n).replace(/\s*21\+$/, '');
 
 function questCounts(filter) {
   let total = 0, done = 0, active = 0;
@@ -376,11 +378,11 @@ function renderOverview() {
     const names = [...w.quests].map((id) => state.taskById.get(id)?.name).filter(Boolean);
     raidCard = `<div class="ov-hero">
       <div class="label">${T('Sıradaki raid')}</div>
-      <h2>${esc(ovMapName(w.map))}</h2>
+      <h2>${esc(ovMapKey(w.map))}</h2>
       <p class="muted">${T('{q} aktif görevinin {o} hedefi bu haritada.', { q: w.quests.size, o: w.objectives })}</p>
       <div class="ov-chips">${names.slice(0, 4).map((n) => `<span class="pill">${esc(n)}</span>`).join('')}${names.length > 4 ? `<span class="pill">+${names.length - 4}</span>` : ''}</div>
       <div class="ov-actions"><button class="primary" data-ovmap="${esc(w.map)}">${T('Haritayı aç')}</button></div>
-      ${work.length > 1 ? `<div class="ov-also"><span class="label">${T('Sonra')}</span>${work.slice(1, 4).map((x) => `<button class="ov-link" data-ovmap="${esc(x.map)}">${esc(ovMapName(x.map))} <span class="muted">${T('{n} görev', { n: x.quests.size })}</span></button>`).join('')}</div>` : ''}
+      ${work.length > 1 ? `<div class="ov-also"><span class="label">${T('Sonra')}</span>${work.slice(1, 4).map((x) => `<button class="ov-link" data-ovmap="${esc(x.map)}">${esc(ovMapKey(x.map))} <span class="muted">${T('{n} görev', { n: x.quests.size })}</span></button>`).join('')}</div>` : ''}
     </div>`;
   } else {
     raidCard = `<div class="ov-hero">
@@ -399,7 +401,7 @@ function renderOverview() {
       <h2>${esc(s.t.name)}</h2>
       <p class="muted">${esc(s.t.trader?.name || '')}${s.t.minPlayerLevel ? ' · ' + T('Sv {n}', { n: s.t.minPlayerLevel }) : ''}${s.t.map ? ' · ' + esc(s.t.map.name) : ''}</p>
       <div class="ov-why">
-        <div><span class="label">${T('Neden')}</span><b>${esc(s.reasons.join(' · ') || T('yan görev'))}</b></div>
+        <div><span class="label">${T('Neden')}</span><b>${esc(s.reasons.slice(u ? 1 : 0).join(' · ') || (u ? T('en çok görev açan') : T('yan görev')))}</b></div>
         <div><span class="label">${T('Açtığı')}</span><b>${u ? T('{n} görev', { n: u }) : '—'}</b></div>
         <div><span class="label">${T('Durum')}</span><b class="ok">${T('Alınabilir')}</b></div>
       </div>
