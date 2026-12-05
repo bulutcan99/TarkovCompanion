@@ -69,6 +69,35 @@ function coverage(id, n) {
 // One need of `need` items, `firNeed` of them FiR: how many your items cover
 const coverNeed = (id, need, firNeed) => coverage(id, { quest: need, questFir: firNeed }).total;
 const gotOf = (id, n) => coverage(id, n).total;
+// Items each quest objective asks for (hand over, plant, mark, find): objective id → [{ id, count, fir, alt }]
+let objItemsCache = null;
+function objItemsOf(objId) {
+  if (!idb.data) return [];
+  if (objItemsCache?.data !== idb.data) {
+    const m = new Map();
+    for (const [id, u] of Object.entries(idb.data.uses))
+      for (const q of u.quests || []) {
+        if (!m.has(q.obj)) m.set(q.obj, []);
+        m.get(q.obj).push({ id, count: q.count, fir: q.fir, alt: q.alt });
+      }
+    objItemsCache = { data: idb.data, m };
+  }
+  return objItemsCache.m.get(objId) || [];
+}
+// Small item pictures under a quest objective; ✓ when your count covers it. A click opens the item.
+function objItemsHtml(objId) {
+  const list = objItemsOf(objId);
+  if (!list.length) return '';
+  return `<div class="obj-items">${list
+    .map((x) => {
+      const it = itemOf(x.id);
+      const have = x.fir ? firOf(x.id) : haveOf(x.id);
+      const ok = have >= x.count;
+      const tip = `${it?.name || ''}${x.fir ? ' · FiR' : ''} · ${T('topladığın: {n}', { n: have })}`;
+      return `<button class="obj-it${ok ? ' ok' : ''}" data-qitem="${x.id}" title="${esc(tip)}">${itemImg(x.id)}<span>${ok ? '✓' : x.count > 1 ? `×${x.count}` : ''}${x.fir ? '<i class="fir">FiR</i>' : ''}</span></button>`;
+    })
+    .join('')}${list[0].alt ? `<span class="muted small">${T('(biri yeter)')}</span>` : ''}</div>`;
+}
 // The FiR counter under the collected one: shown when some of the need has to be found in raid
 const firStepper = (id, firNeed) =>
   firNeed

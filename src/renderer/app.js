@@ -585,7 +585,7 @@ function questHtml(t, st, why) {
             ? `<span class="ctr"><button data-cdec="${esc(o.id)}" data-max="${o.count}">−</button><b>${done ? o.count : n}/${o.count}</b><button data-cinc="${esc(o.id)}" data-max="${o.count}">+</button></span>`
             : '';
           const here = (o.places || []).some((p) => p.map === state.currentMap);
-          return `<li class="${done ? 'done' : ''}"><input type="checkbox" data-obj="${esc(o.id)}" ${done ? 'checked' : ''}/><span>${esc(o.description)}${o.optional ? ` <i class="opt">${T('(isteğe bağlı)')}</i>` : ''}${here ? ` <button class="goto" data-goto="${esc(o.id)}" title="${esc(T('Haritada göster'))}">◎</button>` : ''}</span>${counter}</li>`;
+          return `<li class="${done ? 'done' : ''}"><input type="checkbox" data-obj="${esc(o.id)}" ${done ? 'checked' : ''}/><span>${esc(o.description)}${o.optional ? ` <i class="opt">${T('(isteğe bağlı)')}</i>` : ''}${here ? ` <button class="goto" data-goto="${esc(o.id)}" title="${esc(T('Haritada göster'))}">◎</button>` : ''}${typeof objItemsHtml === 'function' ? objItemsHtml(o.id) : ''}</span>${counter}</li>`;
         })
         .join('')}</ul>
       ${rewards.length ? `<div class="rewards"><span class="muted">${T('Ödül:')}</span> ${rewards.map((r) => `<span>${esc(r)}</span>`).join('')}</div>` : ''}

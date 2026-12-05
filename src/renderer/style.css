@@ -1084,3 +1084,11 @@ summary { padding-block: 3px; }
 .have.big:has(.have-fir) { flex-wrap: wrap; justify-content: flex-start; }
 .have.big .have-fir { width: auto; justify-content: flex-start; font-size: 13px; }
 .have.big .have-fir span { min-width: 80px; }
+/* item pictures under a quest objective */
+.obj-items { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.obj-it { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; padding: 2px 6px 2px 2px; background: var(--well); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; color: var(--muted); font: inherit; font-size: 11px; }
+.obj-it:hover { border-color: var(--line-2); }
+.obj-it img, .obj-it .noimg { width: 24px; height: 24px; object-fit: contain; }
+.obj-it.ok { border-color: rgba(69,184,156,.4); color: var(--ok); }
+.obj-it .fir { margin-left: 2px; }
+.quest ul.obj li.done .obj-items { opacity: .5; }
