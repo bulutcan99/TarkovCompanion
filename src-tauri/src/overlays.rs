@@ -422,8 +422,8 @@ pub fn pause_keys(pause: bool) -> Value {
     state()
 }
 
-// ---------- info box next to the cursor ----------
-const TIP_MS: u64 = 7000;
+// ---------- recognition info box: top right, next to the minimap ----------
+const TIP_MS: u64 = 3500;
 fn place_and_show_tip(height: Option<f64>) {
     let Some(w) = win("tip") else { return };
     let Some((ax, ay)) = OV.lock().tip_anchor else { return };
@@ -432,17 +432,26 @@ fn place_and_show_tip(height: Option<f64>) {
     let width = kind("tip").unwrap().w;
     let cur_h = w.outer_size().map(|s| s.height as f64).unwrap_or(150.0);
     let height = height.unwrap_or(cur_h).round().clamp(60.0, 480.0);
-    // below and to the right of the cursor; to the left / above if it doesn't fit
-    let mut x = ax + 28.0;
-    let mut y = ay + 18.0;
-    if x + width > wa.0 + wa.2 {
-        x = ax - width - 16.0;
-    }
-    if y + height > wa.1 + wa.3 {
-        y = wa.1 + wa.3 - height - 4.0;
-    }
-    x = x.max(wa.0);
-    y = y.max(wa.1);
+    // Not over the middle of the game: at the top right of the game's screen. If the minimap is open there, to its
+    // left (below it when there's no room); otherwise where the minimap would be.
+    let inside = |b: (f64, f64, f64, f64)| {
+        b.0 + b.2 / 2.0 >= wa.0 && b.0 + b.2 / 2.0 < wa.0 + wa.2 && b.1 + b.3 / 2.0 >= wa.1 && b.1 + b.3 / 2.0 < wa.1 + wa.3
+    };
+    let minimap = win("minimap").filter(|m| m.is_visible().unwrap_or(false)).and_then(|m| {
+        let (p, s) = (m.outer_position().ok()?, m.outer_size().ok()?);
+        Some((p.x as f64, p.y as f64, s.width as f64, s.height as f64))
+    });
+    let (mut x, mut y) = match minimap.filter(|b| inside(*b)) {
+        Some((mx, my, _, _)) if mx - width - 8.0 >= wa.0 => (mx - width - 8.0, my),
+        Some((mx, my, mw, mh)) => (mx + mw - width, my + mh + 8.0),
+        None => {
+            let kd = kind("minimap").unwrap();
+            let spot = (wa.0 + wa.2 - kd.w - 40.0, wa.1 + 60.0, kd.w, kd.h);
+            (spot.0 + spot.2 - width, spot.1)
+        }
+    };
+    x = x.clamp(wa.0, (wa.0 + wa.2 - width).max(wa.0));
+    y = y.clamp(wa.1, (wa.1 + wa.3 - height).max(wa.1));
     let _ = w.set_position(PhysicalPosition::new(x, y));
     let _ = w.set_size(PhysicalSize::new(width, height));
     win32::show_inactive(&w);

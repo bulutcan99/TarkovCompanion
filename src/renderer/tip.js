@@ -1,5 +1,5 @@
 'use strict';
-/* global tq, state, $, esc, idb, loadItemDb, itemOf, needsOf, haveOf, bestSell, rub, sqNeedLine, questStatus, showAccel */
+/* global MODE_TR, tq, state, $, esc, idb, loadItemDb, itemOf, needsOf, haveOf, bestSell, rub, sqNeedLine, questStatus, showAccel */
 // Small info box next to the cursor (view=tip). Clicks pass through it; it disappears after a few seconds.
 // Shows: name, best sell price and per-cell price, needed count (quest/hideout, FiR), what the squad needs, candidates if unsure.
 
@@ -48,17 +48,21 @@ function tipHtml(r) {
   const keys = [tipSt.keys.toggleFinder && T('ayrıntı {key}', { key: showAccel(tipSt.keys.toggleFinder) }), tipSt.keys.openLastWiki && `wiki ${showAccel(tipSt.keys.openLastWiki)}`].filter(Boolean).join(' · ');
   return `<div class="tp${left > 0 || qOpen.length || hOpen.length || (kOpen.length && !have) ? ' need' : ''}">
     <div class="tp-head">${it.icon ? `<img src="${esc(it.icon)}" alt=""/>` : ''}<div><b>${esc(it.name)}</b><div class="tp-sub">${esc(it.short)}${it.slots ? ' · ' + T('{n} hücre', { n: it.slots }) : ''}${r.via === 'name' ? ' · ' + T('addan okundu') : ''}</div></div></div>
-    <div class="tp-price">${s ? `<b>${rub(s.price)}</b> <span class="muted">${esc(s.how || '')}</span>` : `<span class="muted">${T('Fiyat yok')}</span>`}${per && it.slots > 1 ? ` · <span title="${esc(T('hücre başı'))}">${rub(per)}${T('/hücre')}</span>` : ''}</div>
+    <div class="tp-price">${s ? `<b>${rub(s.price)}</b> <span class="muted">${esc(s.how || '')}${idb.data.mode && typeof MODE_TR !== 'undefined' ? ' · ' + esc(MODE_TR[idb.data.mode] || '') : ''}</span>` : `<span class="muted">${T('Fiyat yok')}</span>`}${per && it.slots > 1 ? ` · <span title="${esc(T('hücre başı'))}">${rub(per)}${T('/hücre')}</span>` : ''}</div>
     ${verdict}${why.length ? `<div class="tp-sub">${why.join(' · ')}</div>` : ''}${team}${unsure}
     ${keys ? `<div class="tp-keys">${keys}</div>` : ''}
     ${r.hideMs ? `<i class="tp-timer" style="animation-duration:${+r.hideMs}ms"></i>` : ''}
   </div>`;
 }
 
+let tipHideTimer = 0;
 async function showTipCmd(r) {
   // an error needs no item data: show it at once (waiting for the item list could outlast the box's time)
   if (!idb.data && r.id) await loadItemDb(false);
   $('tip').innerHTML = tipHtml(r);
+  // the app hides the window when the time is up; empty it here too, so it can never stay on screen
+  clearTimeout(tipHideTimer);
+  if (r.hideMs) tipHideTimer = setTimeout(() => ($('tip').innerHTML = ''), +r.hideMs + 150);
   requestAnimationFrame(() => tq.tipSize(Math.ceil($('tip').getBoundingClientRect().height) + 2));
 }
 

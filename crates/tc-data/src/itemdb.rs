@@ -247,8 +247,17 @@ pub fn build_item_db(i: &ItemDbInput) -> Value {
         } else {
             Value::Null
         };
-        let flea =
-            if no_flea { Value::Null } else { or(or(it.get("avg24hPrice"), it.get("lastLowPrice")), None).cloned().unwrap_or(Value::Null) };
+        // What it sells for: the lower of the 24 h average and the lowest offer now. A few odd trades can push the
+        // average far up (often in PvP season, where the market is small), and you have to beat the lowest offer anyway.
+        let flea = if no_flea {
+            Value::Null
+        } else {
+            let p = |k: &str| it.get(k).and_then(Value::as_i64).filter(|v| *v > 0);
+            match (p("avg24hPrice"), p("lastLowPrice")) {
+                (Some(a), Some(l)) => json!(a.min(l)),
+                (a, l) => a.or(l).map(|v| json!(v)).unwrap_or(Value::Null),
+            }
+        };
         out_items.insert(
             id.clone(),
             Obj::new()

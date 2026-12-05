@@ -1,8 +1,10 @@
 # Changelog
 
 ## Unreleased
+- The recognition box no longer covers the middle of the game: it shows at the top right of the game's screen, next to the minimap when that is open (where the minimap would be otherwise), for 3.5 seconds instead of 7, and always goes away.
+- Recognition tries once more half a second later when the first look finds nothing (the game may not have drawn its name box yet).
+- Flea prices use the lower of the 24-hour average and the lowest offer now, so a few odd trades (common in PvP season) don't inflate them; the box says which game mode the price is for.
 - Item recognition reads the item's full name from the game's own black hover box when the picture alone isn't enough (for example when that box covers the short name in the item's corner).
-- Fixed: the first recognition after starting the app could leave its box (often a "Not recognized" box) on screen for good.
 - Item recognition by mouse is now **Alt + Shift + left click** by default, because Shift + left click also does something in the game. You can switch back to Shift + left click in Settings → Shortcuts → Mouse recognition.
 
 ## 1.1.0-beta.8 (2026-12-05)

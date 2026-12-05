@@ -422,20 +422,36 @@ impl Scanner {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Vec<Candidate>>,
     {
-        let cap = tokio::task::spawn_blocking(capture_screen_at_cursor).await??;
-        if is_blank(&cap.img) {
-            return Err(anyhow!(T!("Ekran görüntüsü boş (oyun tam ekran \"Fullscreen\" modundaysa \"Borderless\" seç)")));
-        }
-        let cap = Arc::new(cap);
-        let c2 = cap.clone();
-        let payload = tokio::task::spawn_blocking(move || crop_around(&c2.img, c2.cx, c2.cy)).await?;
-        let mut r = self.recognize(&payload, json!({}), Duration::from_secs(15)).await;
-        drop(payload);
-        if r.get("ok").and_then(Value::as_bool) != Some(true) {
+        let mut name_cands = Some(name_cands);
+        let mut cands: Option<Arc<Vec<Candidate>>> = None;
+        let mut r = Value::Null;
+        // Two tries: right after a click the game may not have drawn its hover box (with the item's name) yet,
+        // or the item is still highlighted. The second capture is taken once, half a second later.
+        for attempt in 0..2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(450)).await;
+            }
+            let cap = tokio::task::spawn_blocking(capture_screen_at_cursor).await??;
+            if is_blank(&cap.img) {
+                return Err(anyhow!(T!("Ekran görüntüsü boş (oyun tam ekran \"Fullscreen\" modundaysa \"Borderless\" seç)")));
+            }
+            let cap = Arc::new(cap);
+            let c2 = cap.clone();
+            let payload = tokio::task::spawn_blocking(move || crop_around(&c2.img, c2.cx, c2.cy)).await?;
+            r = self.recognize(&payload, json!({}), Duration::from_secs(15)).await;
+            drop(payload);
+            if r.get("ok").and_then(Value::as_bool) == Some(true) {
+                break;
+            }
             // not sure from the icon: try from the text
-            let cands = name_cands().await;
+            if cands.is_none() {
+                if let Some(f) = name_cands.take() {
+                    cands = Some(Arc::new(f().await));
+                }
+            }
+            let cl = cands.clone().unwrap_or_default();
             let c3 = cap.clone();
-            let n = tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cands).ok().flatten()).await.ok().flatten();
+            let n = tokio::task::spawn_blocking(move || name_scan(&c3.img, c3.cx, c3.cy, &cl).ok().flatten()).await.ok().flatten();
             if let Some(n) = n {
                 if n.score >= 0.8 && n.score - n.second >= 0.04 {
                     let rid = r.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
@@ -445,6 +461,7 @@ impl Scanner {
                         _ => old_alts,
                     };
                     r = json!({ "ok": true, "id": n.key, "score": n.score, "alts": alts, "via": "name" });
+                    break;
                 }
             }
         }
