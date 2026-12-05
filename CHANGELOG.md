@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Hotkeys (F10 minimap, F9 GPS, F8 whole map, F3 recognition and the rest) now work while the game is in front. Windows hotkeys don't reach the app there, so the same keys are also read by a listen-only keyboard hook, like the mouse one: keys are passed on unchanged and count only while the game's window is in front.
+- The position updates within about 0.2 s of a screenshot (the folder was checked once a second).
 - Recognition from the item picture works again on highlighted items: the item under the cursor and items the game marks have a cyan glow inside their border and a lighter background, which hid the border and spoiled the comparison. In a test on a 1440p stash screenshot, 13 of 15 items were recognized from the picture alone in under 50 ms each, so the name box is rarely needed.
 - Recognition shows an item only when it is sure. An unsure guess (it could be an item you don't have) now shows as Not recognized with the guesses listed, and isn't added to the scan history.
 - Recognition reads the picture and the name at the same time, and when the game hasn't drawn its name box yet it looks again every 0.06 s (name only, up to about a second) instead of waiting half a second and starting over.

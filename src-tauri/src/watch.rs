@@ -90,14 +90,15 @@ pub fn restart() {
         });
         let mut tick = 0u64;
         while GEN.load(Ordering::SeqCst) == gen {
-            tokio::time::sleep(Duration::from_millis(1000)).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
             tick += 1;
             if GEN.load(Ordering::SeqCst) != gen {
                 break;
             }
-            // screenshots: once per second (light polling instead of fs events), logs: every 2 s
+            // screenshots: 5 times a second (only the folder's file names are read, so the position follows a new
+            // screenshot almost at once), logs: every 2 s
             scan_screenshots(false);
-            if tick.is_multiple_of(2) {
+            if tick.is_multiple_of(10) {
                 scan_logs(false).await;
             }
         }

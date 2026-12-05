@@ -142,6 +142,18 @@ impl ClickHook {
         json!({ "running": st.running, "starting": st.starting, "error": st.error, "method": if st.running { Value::from("native") } else { Value::Null } })
     }
 }
+/// Is the game's window in front? (window/process check only; the game process is not opened)
+pub fn tarkov_foreground() -> bool {
+    #[cfg(windows)]
+    {
+        imp::tarkov_foreground()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 impl Drop for ClickHook {
     fn drop(&mut self) {
         self.stop();

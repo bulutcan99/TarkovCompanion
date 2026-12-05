@@ -373,15 +373,18 @@ pub fn register_keys() {
         return;
     }
     let mut errors = vec![];
+    let mut binds = vec![];
     for (action, accel) in keys() {
         let accel = accel.as_str().unwrap_or("").to_string();
         if accel.is_empty() {
             continue;
         }
+        binds.extend(tc_net::keyhook::parse_accel(&accel, &action));
         let a = action.clone();
         let ok = gs
             .on_shortcut(accel.as_str(), move |_app, _sc, ev| {
-                if ev.state() == ShortcutState::Pressed {
+                // with the game in front the keyboard hook runs it (Windows hotkeys don't arrive there); never twice
+                if ev.state() == ShortcutState::Pressed && !(tc_net::keyhook::running() && tc_net::clickhook::tarkov_foreground()) {
                     // creating a window in the hotkey handler can deadlock: leave it to the main thread
                     let a = a.clone();
                     let _ = app().run_on_main_thread(move || run_action(&a));
@@ -392,6 +395,8 @@ pub fn register_keys() {
             errors.push(accel);
         }
     }
+    tc_net::keyhook::set_binds(binds);
+    start_key_hook();
     let retry = !errors.is_empty();
     OV.lock().key_errors = errors;
     emit("overlay-state", state(), None);
@@ -407,6 +412,17 @@ pub fn register_keys() {
             }
             KEY_RETRY.store(false, Ordering::SeqCst);
         });
+    }
+}
+/// Listen-only keyboard hook: the same hotkeys while the game is in front (see tc_net::keyhook).
+fn start_key_hook() {
+    let r = tc_net::keyhook::start(|a| {
+        if !PAUSED.load(Ordering::SeqCst) {
+            let _ = app().run_on_main_thread(move || run_action(&a));
+        }
+    });
+    if let Err(e) = r {
+        eprintln!("[keyhook] {e}");
     }
 }
 static KEY_RETRY: AtomicBool = AtomicBool::new(false);

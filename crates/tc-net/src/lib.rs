@@ -47,6 +47,7 @@
 mod net;
 
 pub mod clickhook;
+pub mod keyhook;
 pub mod phone;
 pub mod squad;
 
