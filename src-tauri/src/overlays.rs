@@ -340,8 +340,18 @@ pub fn close(k: &str) {
         if kept(k) {
             // hide instead of destroying it: it opens again instantly
             win32::hide(&w);
-            if let Some((x, y, wd, ht)) = prev {
-                let _ = w.set_position(PhysicalPosition::new(x, y)); // closed while enlarged (F8): back to its own size
+            // closed while enlarged (F8): back to its own size, so it doesn't open full size next time
+            let saved = || {
+                let b = cfg_get(k).get("bounds")?.clone();
+                Some((
+                    b.get("x")?.as_f64()? as i32,
+                    b.get("y")?.as_f64()? as i32,
+                    b.get("width")?.as_f64()? as u32,
+                    b.get("height")?.as_f64()? as u32,
+                ))
+            };
+            if let Some((x, y, wd, ht)) = prev.or_else(|| if k == "minimap" { saved() } else { None }) {
+                let _ = w.set_position(PhysicalPosition::new(x, y));
                 let _ = w.set_size(PhysicalSize::new(wd, ht));
                 emit_to("minimap", "overlay-cmd", "overviewOff");
             }
@@ -433,6 +443,7 @@ fn whole_map() {
     };
     let prev = OV.lock().big_prev.take();
     if prev.is_some() && std::mem::take(&mut OV.lock().big_opened) {
+        OV.lock().big_prev = prev; // close() puts it back to this size before hiding it
         close("minimap"); // F8 opened it, so F8 closes it again
         return;
     }
