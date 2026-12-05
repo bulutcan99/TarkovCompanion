@@ -134,6 +134,32 @@ function sbScavTick() {
   b.classList.toggle('live', left != null && left > 0);
   b.classList.toggle('ok', left != null && left <= 0);
   b.textContent = left == null ? 'Scav' : left > 0 ? `Scav ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` : T('Scav hazır');
+  // ran out while the app was open: toast, chime and voice (the Windows notification comes from the backend)
+  if (sbState.scavLeft > 0 && left != null && left <= 0) {
+    if (typeof toast === 'function') toast(T('Scav hazır: Scav raidine girebilirsin.'), { type: 'ok', ms: 15000 });
+    chime();
+    if (typeof say === 'function') say(T('Scav hazır'));
+  }
+  sbState.scavLeft = left;
+}
+// Short two-note chime made in the page (no sound files)
+function chime() {
+  try {
+    const ac = new AudioContext();
+    [880, 1320].forEach((f, i) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.frequency.value = f;
+      o.connect(g).connect(ac.destination);
+      const t0 = ac.currentTime + i * 0.18;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+      o.start(t0);
+      o.stop(t0 + 0.4);
+    });
+    setTimeout(() => ac.close(), 1200);
+  } catch {}
 }
 async function sbScavClick() {
   const t = scavTimer();
@@ -146,7 +172,11 @@ async function sbScavClick() {
   const m = Math.max(1, Math.min(60, +$('scavMinInput')?.value || scavMin()));
   localStorage.setItem('scavMin', String(m));
   if (choice === 'stop' || choice === 'start') if (t) state.progress = await tq.removeTimer(t.id);
-  if (choice === 'start') state.progress = await tq.addTimer({ craftId: 'scav', name: T('Scav hazır'), seconds: m * 60 });
+  if (choice === 'start') {
+    state.progress = await tq.addTimer({ craftId: 'scav', name: T('Scav hazır'), seconds: m * 60 });
+    toast(T('Scav sayacı başladı: {n} dk. Süre dolunca bildirim ve ses gelir.', { n: m }), { type: 'ok' });
+  } else if (choice === 'stop') toast(T('Scav sayacı durduruldu.'));
+  sbState.scavLeft = null;
   sbScavTick();
 }
 

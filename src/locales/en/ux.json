@@ -1,0 +1,20 @@
+{
+  "Görevler ve ilerleme her mod için ayrı tutulur.": "Quests and progress are kept separately for each mode.",
+  "Mod değişti: {mode}": "Mode changed: {mode}",
+  "{name} bit pazarında şu an ~{price}. Fiyat yazdığın değere ya da altına inince bir kez bildirim gelir.": "{name} is ~{price} on the flea market now. You get one notification when the price drops to your limit or lower.",
+  "Fiyat sınırı (₽)": "Price limit (₽)",
+  "Alarmı kaldır": "Remove alert",
+  "Fiyat alarmı: {name} ≤ {price}": "Price alert: {name} ≤ {price}",
+  "Fiyat alarmı kaldırıldı": "Price alert removed",
+  "Fiyat alarmını değiştir ({price})": "Change price alert ({price})",
+  "Fiyat alarmı kur…": "Set a price alert…",
+  "Bit pazarında satılmıyor; fiyat alarmı kurulamaz.": "Not sold on the flea market, so no price alert.",
+  "Ayrıntıyı aç": "Open details",
+  "Scav hazır: Scav raidine girebilirsin.": "Scav ready: you can go into a Scav raid.",
+  "Scav sayacı başladı: {n} dk. Süre dolunca bildirim ve ses gelir.": "Scav timer started: {n} min. You'll get a notification and a sound when it's over.",
+  "Scav sayacı durduruldu.": "Scav timer stopped.",
+  "Gruplama yok": "No grouping",
+  "Hepsi": "All",
+  "Diğer görevler": "Other quests",
+  "Sadece FiR": "FiR only"
+}

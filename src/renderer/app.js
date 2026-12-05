@@ -517,6 +517,7 @@ function questListHtml(rows, filtered) {
   }
   const favs = rows.filter(([t]) => questFav.has(t.id));
   if (favs.length) html += `<li class="qgroup fav-head"><span class="star">★</span><b>${T('Favoriler')}</b><span class="n">${favs.length}</span></li>` + favs.map(([t, st]) => questHtml(t, st)).join('');
+  if (state.groupBy === 'none') return html + rows.filter(([t]) => !questFav.has(t.id)).map(([t, st]) => questHtml(t, st)).join('');
   const groups = new Map();
   const byMap = state.groupBy === 'map';
   for (const [t, st] of rows) {
@@ -771,7 +772,10 @@ function modal(title, bodyHtml, buttons) {
       resolve(v);
     };
     $('modalButtons').onclick = (e) => e.target.dataset.choice && done(e.target.dataset.choice);
-    document.onkeydown = (e) => e.key === 'Escape' && done(null);
+    document.onkeydown = (e) => {
+      if (e.key === 'Escape') done(null);
+      else if (e.key === 'Enter' && e.target.matches?.('#modalBody input:not([type=checkbox])')) $('modalButtons').querySelector('.primary')?.click();
+    };
   });
 }
 
@@ -1304,6 +1308,32 @@ function wire() {
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.key.toLowerCase() === 'b') setSide(!document.body.classList.contains('side-collapsed'));
   });
+  // Mode badge: pick PvP / PvP Season / PvE (or automatic from the logs) without opening Settings
+  $('modeBadge').onclick = async (e) => {
+    e.stopPropagation();
+    const old = document.getElementById('modeMenu');
+    if (old) return old.remove();
+    const s = await tq.getSettings();
+    const opts = [['auto', s.logMode ? T('Otomatik (loglardan: {mode})', { mode: MODE_TR[s.logMode] }) : T('Otomatik (loglardan)')], ['regular', 'PvP'], ['pvp-season', 'PvP Season'], ['pve', 'PvE']];
+    const m = document.createElement('div');
+    m.id = 'modeMenu';
+    m.className = 'mode-menu';
+    m.innerHTML = `<div class="label">${T('Oyun modu')}</div>` + opts.map(([v, l]) => `<button data-mode="${v}" class="${s.gameMode === v ? 'on' : ''}">${esc(l)}</button>`).join('') + `<p class="muted small">${T('Görevler ve ilerleme her mod için ayrı tutulur.')}</p>`;
+    const r = $('modeBadge').getBoundingClientRect();
+    m.style.top = r.bottom + 6 + 'px';
+    m.style.right = Math.max(8, innerWidth - r.right) + 'px';
+    document.body.append(m);
+    const close = () => (m.remove(), document.removeEventListener('click', close));
+    setTimeout(() => document.addEventListener('click', close));
+    m.onclick = async (ev) => {
+      const b = ev.target.closest('[data-mode]');
+      if (!b) return ev.stopPropagation();
+      close();
+      if (b.dataset.mode === s.gameMode) return;
+      await tq.setSettings({ gameMode: b.dataset.mode });
+      toast(T('Mod değişti: {mode}', { mode: b.textContent }), { type: 'ok' });
+    };
+  };
   $('setupWizardBtn').onclick = () => runWizard();
   $('setupDoneBtn').onclick = async () => {
     state.progress = await tq.setMeta({ setupDone: true });

@@ -121,8 +121,14 @@ function revealQuest(id) {
   $('thisMapOnly').checked = false;
   $('questSearch').value = t.name;
   state.expanded.add(id);
+  if (document.body.classList.contains('side-collapsed')) $('sideToggle').click(); // the quest list must be visible
   renderQuests();
-  document.querySelector(`#questList .quest[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  const el = document.querySelector(`#questList .quest[data-id="${id}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  el.classList.remove('flash');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('flash');
 }
 
 // ---------- quest tree ----------
@@ -304,7 +310,14 @@ async function renderTraders() {
           <div class="restock">${t.resetTime ? `${T('Stok yenileme:')} <span data-reset="${Date.parse(t.resetTime)}">${fmtLeft(Date.parse(t.resetTime) - Date.now())}</span>
             <label class="check"><input type="checkbox" data-notify="${esc(t.normalizedName)}" ${notifyOn(t.normalizedName) ? 'checked' : ''}/> ${T('haber ver')}</label>` : `<span class="muted">${T('Stok yenileme yok')}</span>`}</div>
           ${req}
-          <div class="qc">${T('Görevler: {done}/{total} bitti', { done: qc.done, total: qc.total })}${qc.active ? ` · ${T('{n} aktif', { n: qc.active })}` : ''} <button data-treeof="${esc(t.normalizedName)}">${T('ağaçta göster')}</button> <button data-inv="${esc(t.normalizedName)}" class="primary">${T('Envanter')}</button></div>
+          <div class="qc">
+            <div class="qc-line"><span>${T('Görevler: {done}/{total} bitti', { done: qc.done, total: qc.total })}</span>${qc.active ? `<span class="pill acc">${T('{n} aktif', { n: qc.active })}</span>` : ''}</div>
+            <div class="pbar"><i style="width:${qc.total ? Math.round((qc.done / qc.total) * 100) : 0}%"></i></div>
+          </div>
+          <div class="tr-actions">
+            ${t.levels.length ? `<button data-inv="${esc(t.normalizedName)}" class="primary">${T('Envanter')}</button>` : ''}
+            ${qc.total ? `<button data-treeof="${esc(t.normalizedName)}">${T('Görev ağacı')}</button>` : ''}
+          </div>
         </div>
       </div>`;
     })

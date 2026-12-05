@@ -71,18 +71,24 @@ function questNeedOpen(u) {
 }
 function needsOf(id) {
   const u = idb.data?.uses[id];
-  const out = { quest: 0, questFir: 0, hideout: 0, hideoutFir: 0, nextHideout: 0, questRefs: [], hideoutRefs: [], alt: false };
+  const out = { quest: 0, questFir: 0, kappa: 0, kappaFir: 0, kappaAlt: false, otherAlt: false, hideout: 0, hideoutFir: 0, nextHideout: 0, questRefs: [], hideoutRefs: [], alt: false };
   if (!u) return out;
   const hl = state.progress.hideout || {};
   for (const q of u.quests) {
     if (!questNeedOpen(q)) continue;
     out.questRefs.push(q);
+    const kappa = !!state.taskById.get(q.task)?.kappaRequired;
     if (q.alt) {
       out.alt = true;
+      out[kappa ? 'kappaAlt' : 'otherAlt'] = true;
       continue; // "one of several items" — don't inflate the total
     }
     out.quest += q.count;
     if (q.fir) out.questFir += q.count;
+    if (kappa) {
+      out.kappa += q.count;
+      if (q.fir) out.kappaFir += q.count;
+    }
   }
   for (const h of u.hideout) {
     const cur = hl[h.station] ?? 0;
@@ -97,15 +103,21 @@ function needsOf(id) {
   return out;
 }
 
-function needList() {
+// The need counted for one category of the "Items I need" filter: Kappa quests, other quests or hideout
+function needScope(n, f) {
+  if (f === 'kappa') return { ...n, quest: n.kappa, questFir: n.kappaFir, alt: n.kappaAlt, hideout: 0, hideoutFir: 0, total: n.kappa, fir: n.kappaFir };
+  if (f === 'quest') return { ...n, quest: n.quest - n.kappa, questFir: n.questFir - n.kappaFir, alt: n.otherAlt, hideout: 0, hideoutFir: 0, total: n.quest - n.kappa, fir: n.questFir - n.kappaFir };
+  if (f === 'hideout') return { ...n, quest: 0, questFir: 0, alt: false, total: n.hideout, fir: n.hideoutFir };
+  return n;
+}
+const needView = (id) => needScope(needsOf(id), idb.filter);
+function needList(filter = idb.filter) {
   const rows = [];
   for (const id of Object.keys(idb.data.uses)) {
     if (CURRENCY.has(id)) continue; // money isn't an item to collect (overview.js)
-    const n = needsOf(id);
+    const n = needScope(needsOf(id), filter);
     if (!n.total && !(n.alt && n.questRefs.length)) continue;
-    if (idb.filter === 'quest' && !n.quest && !n.questRefs.length) continue;
-    if (idb.filter === 'hideout' && !n.hideout) continue;
-    if (idb.filter === 'fir' && !n.fir) continue;
+    if (filter === 'fir' && !n.fir) continue;
     rows.push({ id, n });
   }
   return rows;
@@ -121,6 +133,10 @@ function matches(id, q) {
 function renderItems() {
   for (const b of document.querySelectorAll('#itemTabs button')) b.classList.toggle('active', b.dataset.itab === idb.tab);
   $('itemNeedFilter').hidden = idb.tab !== 'need';
+  for (const b of document.querySelectorAll('#itemNeedFilter [data-nf]')) {
+    b.classList.toggle('active', b.dataset.nf === idb.filter);
+    if (idb.data && idb.tab === 'need') b.innerHTML = `${esc(b.dataset.label || (b.dataset.label = b.textContent))}<span class="n">${needList(b.dataset.nf).filter((r) => haveOf(r.id) < r.n.total).length}</span>`;
+  }
   if (!idb.data) {
     $('itemsList').innerHTML = idb.error
       ? `<p class="bad pad">${T('Eşya verisi alınamadı: {err}', { err: esc(idb.error) })} <button data-retry="items">${T('Tekrar dene')}</button></p>`
@@ -198,7 +214,7 @@ function needRow(id, n) {
   if (n.hideout) tags.push(`<span class="tag h">Hideout ${n.hideout}${n.hideoutFir ? ` <i class="fir">FiR ${n.hideoutFir}</i>` : ''}</span>`);
   return `<div class="irow ${done ? 'done' : ''}" data-item="${id}">
     ${itemImg(id, 'ic')}
-    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
+    <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${tags.join('')}</div></div>
     <div class="have" title="${T('Topladığın / gereken')}">
       <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
       <span><b>${have}</b>/${n.total || '?'}</span>
@@ -262,6 +278,66 @@ function keyRow(id, open, active, owned, done) {
 
 // Price alerts for watched items: flea price (tarkov.dev average) at or below your number → notification once per price drop
 const priceAlerts = JSON.parse(localStorage.getItem('priceAlerts') || '{}');
+function setItemAlert(id, v) {
+  if (v > 0) {
+    priceAlerts[id] = v;
+    if (!(id in itemFav)) (itemFav[id] = 0), saveItemFav(); // alerts live in the Watch tab
+  } else delete priceAlerts[id];
+  localStorage.setItem('priceAlerts', JSON.stringify(priceAlerts));
+  const fired = JSON.parse(localStorage.getItem('priceAlertsFired') || '{}');
+  delete fired[id]; // a new limit may fire again
+  localStorage.setItem('priceAlertsFired', JSON.stringify(fired));
+  checkPriceAlerts();
+}
+async function askItemAlert(id) {
+  const it = itemOf(id);
+  const cur = priceAlerts[id] || Math.round((it.flea * 0.9) / 1000) * 1000 || '';
+  const choice = await modal(
+    T('Fiyat alarmı'),
+    `<p>${T('{name} bit pazarında şu an ~{price}. Fiyat yazdığın değere ya da altına inince bir kez bildirim gelir.', { name: esc(it.name), price: rub(it.flea) })}</p>
+     <div class="field"><label>${T('Fiyat sınırı (₽)')}</label><input type="number" id="alertInput" min="1" step="1000" value="${cur}"/></div>`,
+    [...(priceAlerts[id] ? [{ id: 'off', label: T('Alarmı kaldır'), danger: true }] : []), { id: 'cancel', label: T('Vazgeç') }, { id: 'ok', label: T('Kaydet'), primary: true }]
+  );
+  if (choice === 'off') setItemAlert(id, 0);
+  else if (choice === 'ok') setItemAlert(id, parseInt(document.getElementById('alertInput')?.value, 10) || 0);
+  else return;
+  toast(priceAlerts[id] ? T('Fiyat alarmı: {name} ≤ {price}', { name: it.name, price: rub(priceAlerts[id]) }) : T('Fiyat alarmı kaldırıldı'), { type: 'ok' });
+  renderItems();
+}
+function itemMenu(id, x, y) {
+  document.getElementById('itemMenu')?.remove();
+  const it = itemOf(id);
+  if (!it) return;
+  const m = document.createElement('div');
+  m.id = 'itemMenu';
+  m.className = 'mode-menu';
+  const fav = id in itemFav;
+  m.innerHTML = `<div class="label">${esc(it.short || it.name)}</div>
+    <button data-m="fav">${fav ? '★ ' + T('Takipten çıkar') : '☆ ' + T('Takip et')}</button>
+    ${it.flea ? `<button data-m="alert">🔔 ${priceAlerts[id] ? T('Fiyat alarmını değiştir ({price})', { price: rub(priceAlerts[id]) }) : T('Fiyat alarmı kur…')}</button>` : `<p class="muted small">${T('Bit pazarında satılmıyor; fiyat alarmı kurulamaz.')}</p>`}
+    <button data-m="open">${T('Ayrıntıyı aç')}</button>`;
+  document.body.append(m);
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+  const close = () => (m.remove(), document.removeEventListener('click', close), document.removeEventListener('contextmenu', close));
+  setTimeout(() => (document.addEventListener('click', close), document.addEventListener('contextmenu', close)));
+  m.onclick = (ev) => {
+    const b = ev.target.closest('[data-m]');
+    if (!b) return ev.stopPropagation();
+    close();
+    if (b.dataset.m === 'fav') {
+      if (fav) delete itemFav[id];
+      else itemFav[id] = 0;
+      saveItemFav();
+      renderItems();
+    } else if (b.dataset.m === 'alert') askItemAlert(id);
+    else {
+      idb.selected = id;
+      markSelected();
+      renderItemDetail();
+    }
+  };
+}
 function checkPriceAlerts() {
   if (!IS_MAIN || !idb.data || !fleaOpen()) return;
   const fired = JSON.parse(localStorage.getItem('priceAlertsFired') || '{}');
@@ -299,7 +375,7 @@ function plainRow(id) {
   const it = itemOf(id);
   const n = needsOf(id);
   return `<div class="irow" data-item="${id}">${itemImg(id, 'ic')}
-    <div class="nm"><b>${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${esc(it.short)}</span></div></div>
+    <div class="nm"><b>${starBtn(id)}${esc(it.name)}</b><div class="tags">${n.total ? `<span class="tag q">${T('gerekli {n}', { n: n.total })}</span>` : ''}<span class="muted small">${esc(it.short)}</span>${priceAlerts[id] ? `<span class="tag a" title="${esc(T('Fiyat alarmı'))}">≤ ${rub(priceAlerts[id])}</span>` : ''}</div></div>
     ${priceTag(id)}</div>`;
 }
 
@@ -399,7 +475,7 @@ async function changeHave(id, delta) {
   if (page.current === 'items') {
     // refresh only the row and details without re-sorting the list (so the row doesn't jump away while clicking)
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
-    if (row && idb.tab === 'need') row.outerHTML = needRow(id, needsOf(id));
+    if (row && idb.tab === 'need') row.outerHTML = needRow(id, needView(id));
     if (row && idb.tab === 'fav') row.outerHTML = favRow(id);
     if (idb.tab === 'keys') return renderItems();
     markSelected();
@@ -553,7 +629,7 @@ function gotoObjective(objId, reveal = true) {
 
 function wireItems() {
   if (!IS_MAIN) return;
-  $('itemNeedFilter').value = idb.filter;
+  if (!['all', 'kappa', 'quest', 'hideout', 'fir'].includes(idb.filter)) idb.filter = 'all';
   $('itemTabs').onclick = (e) => {
     const b = e.target.closest('button[data-itab]');
     if (!b) return;
@@ -561,8 +637,10 @@ function wireItems() {
     localStorage.setItem('itemTab', idb.tab);
     renderItems();
   };
-  $('itemNeedFilter').onchange = (e) => {
-    idb.filter = e.target.value;
+  $('itemNeedFilter').onclick = (e) => {
+    const b = e.target.closest('[data-nf]');
+    if (!b) return;
+    idb.filter = b.dataset.nf;
     localStorage.setItem('itemFilter', idb.filter);
     renderItems();
   };
@@ -608,11 +686,7 @@ function wireItems() {
   $('itemsList').onchange = (e) => {
     const aid = e.target.dataset.falert;
     if (aid) {
-      const v = parseInt(e.target.value, 10);
-      if (v > 0) priceAlerts[aid] = v;
-      else delete priceAlerts[aid];
-      localStorage.setItem('priceAlerts', JSON.stringify(priceAlerts));
-      return checkPriceAlerts();
+      return setItemAlert(aid, parseInt(e.target.value, 10) || 0);
     }
     const id = e.target.dataset.ftarget;
     if (!id) return;
@@ -621,6 +695,13 @@ function wireItems() {
     renderItems();
   };
   $('itemDetail').onclick = onClick;
+  // Right-click an item: watch it, or get a notification when its flea price drops
+  $('itemsList').oncontextmenu = (e) => {
+    const row = e.target.closest('[data-item]');
+    if (!row) return;
+    e.preventDefault();
+    itemMenu(row.dataset.item, e.clientX, e.clientY);
+  };
   $('plannerBody').onclick = (e) => {
     const g = e.target.closest('[data-goto]');
     if (g) return gotoObjective(g.dataset.goto, !g.dataset.sq);

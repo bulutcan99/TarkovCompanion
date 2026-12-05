@@ -35,7 +35,7 @@
       <button id="ovLock" class="ov">🔒</button>
       <button id="ovPhone" class="ov" title="Telefon haritası">Telefon</button><button class="ov" id="ovSquad" title="Ekip">Ekip</button>
     </div>
-    <span id="modeBadge" class="mode" title="Oyun modu"></span>
+    <button id="modeBadge" class="mode mode-btn" title="Oyun modu"></button>
     <button id="settingsBtn" class="tb-icon" title="Ayarlar">⚙</button>
   </header>
   <aside id="side">
@@ -58,7 +58,7 @@
       </div>
       <div class="row">
         <input id="questSearch" type="search" placeholder="Görev veya tüccar ara…" />
-        <select id="questGroup" title="Grupla"><option value="trader">Tüccara göre</option><option value="map">Haritaya göre</option></select>
+        <select id="questGroup" title="Grupla"><option value="trader">Tüccara göre</option><option value="map">Haritaya göre</option><option value="none">Gruplama yok</option></select>
         <label class="check"><input type="checkbox" id="thisMapOnly" /> bu harita</label>
       </div>
       <div id="questStatus" class="muted"></div>
@@ -149,9 +149,9 @@
             <button data-itab="all">Tüm eşyalar</button>
           </div>
           <input id="itemSearch" type="search" placeholder="Eşya ara (ad veya kısa ad)…" />
-          <select id="itemNeedFilter" title="Neden gerekli">
-            <option value="all">Görev + hideout</option><option value="quest">Sadece görevler</option><option value="hideout">Sadece hideout</option><option value="fir">Sadece raid'de bulunmuş (FiR)</option>
-          </select>
+          <div id="itemNeedFilter" class="tabs seg nf" title="Neden gerekli">
+            <button data-nf="all">Hepsi</button><button data-nf="kappa">Kappa görevleri</button><button data-nf="quest">Diğer görevler</button><button data-nf="hideout">Hideout</button><button data-nf="fir">Sadece FiR</button>
+          </div>
           <span id="itemsStatus" class="muted"></span>
         </div>
       </div>

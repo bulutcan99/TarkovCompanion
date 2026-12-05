@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+- Pages use the full window width: Overview's progress cards and the Goals trader groups sit in one row.
+- Click the **mode badge** (top right) to switch between PvP, PvP Season, PvE or automatic.
+- Items → Items I need: filter by **Kappa quests**, **Other quests**, **Hideout** or FiR only, with the number still missing on each.
+- Every item row has a ☆ to watch it. Right-click an item to watch it or set a **price alert**.
+- Traders: Inventory and Quest tree are real buttons, with a quest progress bar on each card.
+- Quests can be listed with **No grouping**. A quest opened from Overview, the tree or a notification opens the quest panel and is highlighted.
+- Scav timer: a toast, a chime and (with voice alerts on) a spoken alert when it's over; the Windows notification now says "Scav ready".
+- Fixed: number and text boxes in dialogs ignored the keyboard (only the arrows worked); filters showed on tabs where they don't belong.
+
 ## 1.1.0-beta.4 (2026-12-05)
 - Traders → **Profitable flips** now lists only trades you can actually make. Items bought from traders aren't found in raid, so they can't go on the flea market; the old "buy from trader, sell on flea" list is gone. Two views instead: **Cheaper than flea** (trader offers at least 500 ₽ below the flea price, items you need first) and **Buy from trader → sell to trader**.
 - Status bar: a **Scav** cooldown timer you start yourself (the game doesn't log whether a raid was PMC or Scav), with a Windows notification when it's over, and the **EFT server status** from tarkov.dev, with a notice when a service has problems.

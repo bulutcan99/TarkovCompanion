@@ -470,7 +470,9 @@ async function askName(title, value) {
     { id: 'save', label: T('Ekle'), primary: true },
   ]);
   setTimeout(() => $('mkName')?.focus(), 30);
-  $('mkName').onkeydown = (e) => e.key === 'Enter' && document.querySelector('#modalButtons .primary').click();
+  $('mkName').onkeydown = (e) => {
+    if (e.key === 'Enter') document.querySelector('#modalButtons .primary').click();
+  };
   const c = await p;
   return c === 'save' ? $('mkName').value.trim().slice(0, 80) : null;
 }

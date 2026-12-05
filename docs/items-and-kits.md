@@ -4,10 +4,12 @@
 ![Items I need](images/items.png)
 
 Three tabs:
-- **Items I need:** every item your unfinished quests and hideout levels require, with found-in-raid (FiR) counts and prices. Mark how many you've collected with **−/+** (Shift adds 10). The total cost of what's missing is at the top.
+- **Items I need:** every item your unfinished quests and hideout levels require (filter: **All**, **Kappa quests**, **Other quests**, **Hideout**, **FiR only**), with found-in-raid (FiR) counts and prices. Mark how many you've collected with **−/+** (Shift adds 10). The total cost of what's missing is at the top.
 - **Keys:** keys your unfinished quests need and their maps, active quests first. Totals at the top: needed, owned, missing, what the missing ones cost and keys you own but no longer need. Keys are grouped by map. Mark the ones you have with **Owned** and filter by needed, missing, owned, in active quests or no longer needed.
 - **Watch:** items you starred (☆ in the item panel), each with a target count of your own and an optional **price alert**: you get one notification when the flea price drops to your limit. The F3 tooltip says when a scanned item is on this list, and when a scanned key is needed for a quest and whether you have it.
 - **All items:** search everything.
+
+Every row has a ☆ to add it to Watch. Right-click an item to watch it or set a price alert.
 
 The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, which quest unlocks buying it from a trader, and where it's used in barters and crafts.
 

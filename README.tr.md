@@ -43,7 +43,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
    Görev başladı/tamamlandı/başarısız olayları loglardan otomatik işlenir ("log" rozeti).
    Görev kartında: hedef ilerleme çubuğu, çok adımlı hedeflerde **−/+ sayaç** (ör. 2/5 kill), ödüller (XP, itibar, eşya), ◎ = hedefi haritada göster.
    Görevler **tüccara göre gruplu** (başlığa tıkla → aç/kapa). **Alınabilir** sekmesinin başında **Önerilen** görevler (çok görev açanlar, Kappa, aktif görevlerinle aynı harita). Haritası şu anki haritaysa harita etiketi yeşil.
-4. Üst çubuk: sayfalar, arama, oyun üstü pencereler, mod. ☰ veya **Ctrl+B** görev panelini gizler. **Ctrl+1…6** sayfalar arasında geçer, **?** tüm kısayolları gösterir.
+4. Üst çubuk: sayfalar, arama, oyun üstü pencereler, mod (sağ üstteki mod rozetine tıklayıp PvP, PvP Season, PvE ya da otomatik seçilir). ☰ veya **Ctrl+B** görev panelini gizler. **Ctrl+1…6** sayfalar arasında geçer, **?** tüm kısayolları gösterir.
 5. Konum kartında: **⌖** konumuna gider, altında **en yakın 3 çıkış** (düz mesafe, yön oku; PMC/Scav seçilebilir, tıkla → haritada göster). Aynı raid'deki (son 60 dk) ekran görüntülerin haritada kesikli **iz** olarak çizilir.
 6. Alttaki **durum çubuğu**: oyun açık mı / raid'de mi (kaç dakikadır), loglar ve ekran görüntüsü klasörü çalışıyor mu, son görüntü ne zaman, veri yüklendi mi. Kırmızı olana tıkla → Ayarlar. Raid bitince bildirim gelir. **Scav** düğmesi Scav bekleme sayacını başlatır (oyun raidin PMC mi Scav mı olduğunu loglara yazmadığı için elle); süre dolunca bildirim gelir. **Sunucular** tarkov.dev'den EFT sunucu durumunu gösterir, sorun olunca uyarır.
 7. Bildirimler sağ altta üst üste dizilir; görev olaylarında **Göster** düğmesi görevi açar. Üzerine gelince kapanmaz.
@@ -64,10 +64,12 @@ Haritanın sol altında: seçili haritadaki **aktif görev hedeflerin** (tıkla 
 
 ## Eşyalar
 **Eşyalar** sayfası, dört sekme:
-- **Bana gerekenler**: bitmemiş görevlerin ve yapılmamış hideout seviyelerin için gereken her eşya; FiR (raid'de bulunmuş) sayısı, fiyat. **−/+** ile kaç tane topladığını işaretle (Shift = 10'ar). Eksiklerin toplam maliyeti üstte.
+- **Bana gerekenler**: bitmemiş görevlerin ve yapılmamış hideout seviyelerin için gereken her eşya (süzgeç: **Hepsi**, **Kappa görevleri**, **Diğer görevler**, **Hideout**, **Sadece FiR**); FiR (raid'de bulunmuş) sayısı, fiyat. **−/+** ile kaç tane topladığını işaretle (Shift = 10'ar). Eksiklerin toplam maliyeti üstte.
 - **Anahtarlar**: bitmemiş görevlerinde gereken anahtarlar, haritaya göre gruplu; aktif görevdekiler önce. Üstte özet: gereken, elimde, eksik, eksiklerin fiyatı, artık gerekmeyen. Her anahtarda **Elimde** düğmesi ve süzgeçler (gereken, eksik, elimde, aktif görevde, artık gerekmeyen).
 - **Takip**: ☆ ile yıldızladığın eşyalar, her biri için kendi hedef sayın ve isteğe bağlı **fiyat alarmı**: bit pazarı fiyatı yazdığın değere inince bir kez bildirim gelir. F3 bilgi kutusu, taranan eşya bu listedeyse söyler; taranan anahtar bir görevde gerekiyorsa ve elinde olup olmadığını da yazar.
 - **Tüm eşyalar**: arama.
+
+Her satırda ☆ ile takibe ekleyebilirsin. Eşyaya sağ tıklayınca takip et ve **fiyat alarmı kur** seçenekleri çıkar.
 Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, en iyi satış, hücre başı değer, hangi görevler ve hideout seviyeleri istiyor, takasla nasıl alınır, tüccardan alımını hangi görev açar, takasta / üretimde nerede kullanılır.
 
 ## Eşya bul (oyun üstü, Ctrl+Shift+F)

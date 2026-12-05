@@ -31,6 +31,7 @@ After that, the app follows the logs. You can reopen the wizard from the **Setup
 - **Top bar:** pages, search, overlay buttons, phone, squad, and the game mode badge.
 - **Search (Ctrl+K or /):** pages, commands (open minimap or GPS), maps, quests, traders, hideout stations and about 5,000 items.
 - **Shortcuts:** ☰ or **Ctrl+B** hides the quest panel, **Ctrl+0** opens Overview, **Ctrl+1…8** switches pages, **?** lists all shortcuts.
+- **Game mode:** click the mode badge at the top right to switch between PvP, PvP Season, PvE or automatic (from the logs). Quests and progress are kept separately for each mode.
 - **Status bar:** whether the game is running and you're in a raid (and for how long), whether the logs and screenshot folders are working, when the last screenshot came in, and whether data has loaded. Click a red item to open Settings. **Scav** starts a Scav cooldown timer (you start it yourself, since the logs don't say whether a raid was PMC or Scav) and notifies you when it's over. **Servers** shows the EFT server status from tarkov.dev and warns you when a service has problems.
 - **Notifications** stack at the bottom right. Quest notices have a **Show** button. Hovering keeps them open.
 
