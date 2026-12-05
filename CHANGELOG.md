@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.9 (2026-12-06)
 - The app stays out of the game's way: it runs at below-normal priority, together with the WebView processes that draw its pages, and in Windows' efficiency mode (EcoQoS; on hybrid CPUs it prefers the efficiency cores). For a few seconds after F3 or Alt+Shift+Click it runs at full speed so recognition stays quick. Only the app's own processes are changed.
 - Much lighter during a raid: the pulsing "In raid" dot in the status bar was an endless animation that made the app redraw every frame, even behind the game (about a quarter of a CPU core plus GPU work in a test). It now pulses three times and stays still; the app uses about 1 % of a core.
 - Fixed: the game could stutter when turning with the mouse. Alt+Shift+Click used a low-level mouse hook, which makes Windows pass every mouse movement through the app before the game gets it (worse with high-polling-rate mice). There are no hooks any more: the click and the in-game hotkeys are noticed by reading the key state about 60 times a second, which is never in the way of the game's input.
