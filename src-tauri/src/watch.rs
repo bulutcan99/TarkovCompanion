@@ -332,6 +332,10 @@ async fn scan_logs(initial: bool) {
     }
     if !initial {
         position_cleanup(&finished);
+        // back in the menu: fresh prices before the next raid, so a lookup in raid never waits for a download
+        if finished.iter().any(|r| r.s("endReason") == Some("menu")) {
+            crate::services::data::refresh_items_outside_raid();
+        }
     }
     add_raids(&finished);
     if !initial && (!finished.is_empty() || current_raid().map(|v| v.to_string()) != raids_before) {

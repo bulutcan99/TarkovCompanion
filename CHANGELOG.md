@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Item lookups are instant: the item data and prices loaded when the app starts stay in memory and are refreshed in the background when you are back in the menu after a raid (and every 30 minutes while you are not in a raid), instead of being downloaded again in the middle of a lookup.
 - The recognition box no longer covers the middle of the game: it shows at the top right of the game's screen, next to the minimap when that is open (where the minimap would be otherwise), for 3.5 seconds instead of 7, and always goes away.
 - Recognition tries once more half a second later when the first look finds nothing (the game may not have drawn its name box yet).
 - Flea prices use the lower of the 24-hour average and the lowest offer now, so a few odd trades (common in PvP season) don't inflate them; the box says which game mode the price is for.

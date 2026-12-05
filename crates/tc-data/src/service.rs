@@ -54,6 +54,16 @@ impl Memo {
     fn clear(&self) {
         self.0.lock().clear();
     }
+    /// Age (ms) of a finished entry, None if there is none yet.
+    fn age(&self, key: &str) -> Option<i64> {
+        let m = self.0.lock();
+        m.get(key).filter(|(_, c)| c.initialized()).map(|(at, _)| now_ms() - at)
+    }
+    /// Replace the entry with a ready value (readers keep the old one until then, nobody waits).
+    fn put(&self, key: &str, v: Value) {
+        let c: Cell = Arc::new(tokio::sync::OnceCell::new_with(Some(Arc::new(v))));
+        self.0.lock().insert(key.to_string(), (now_ms(), c));
+    }
 }
 static LAYER_RAW: Memo = Memo::new();
 static HIDEOUT_MEM: Memo = Memo::new();
@@ -253,45 +263,59 @@ pub async fn hideout(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> 
 }
 
 /// data:items — `{ mode, items, uses, barters, offers, crafts, flea, fetchedAt }`; same cache files as hideout
-/// (items 3 hours, tasks 6 hours, others 24 hours); the result is kept in memory for 30 min (per mode|lang).
+/// (items 3 hours, tasks 6 hours, others 24 hours). The result stays in memory until it is forced or refreshed
+/// (`refresh_item_db`, outside raids), so a price lookup in raid never waits for a download.
 pub async fn item_db(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
-    ITEMS_MEM
-        .get(&format!("{mode}|{lang}"), force, Some(MIN30), || async {
-            let d = 24 * HOUR;
-            let (items, items_l, traders, traders_l, tasks, tasks_l, hideout, hideout_l, crafts, barters, maps, maps_l) = tokio::try_join!(
-                hget(mode, "items".into(), force, 3 * HOUR),
-                hget(mode, format!("items_{lang}"), force, d),
-                hget(mode, "traders".into(), force, d),
-                hget(mode, format!("traders_{lang}"), force, d),
-                hget(mode, "tasks".into(), force, 6 * HOUR),
-                hget(mode, format!("tasks_{lang}"), force, d),
-                hget(mode, "hideout".into(), force, d),
-                hget(mode, format!("hideout_{lang}"), force, d),
-                hget(mode, "crafts".into(), force, d),
-                hget(mode, "barters".into(), force, d),
-                hget(mode, "maps".into(), force, d),
-                hget(mode, format!("maps_{lang}"), force, d),
-            )?;
-            let built = tokio::task::spawn_blocking(move || {
-                itemdb::build_item_db(&itemdb::ItemDbInput {
-                    items: &items,
-                    items_l: &items_l,
-                    traders: &traders,
-                    traders_l: &traders_l,
-                    tasks: &tasks,
-                    tasks_l: &tasks_l,
-                    hideout: &hideout,
-                    hideout_l: &hideout_l,
-                    crafts: &crafts,
-                    barters: &barters,
-                    maps: &maps,
-                    maps_l: &maps_l,
-                })
-            })
-            .await?;
-            Ok(wrap(mode, built, &[]))
+    ITEMS_MEM.get(&format!("{mode}|{lang}"), force, None, || build_item_db(mode, lang, force, 3 * HOUR)).await
+}
+
+/// Rebuild the item data in the background when it is older than 30 min (prices: files older than 30 min are
+/// downloaded again). Meant for moments outside a raid (back in the menu, the periodic refresh); the old data
+/// stays in use until the new one is ready. Returns true when it rebuilt.
+pub async fn refresh_item_db(mode: &str, lang: &str) -> Result<bool> {
+    let key = format!("{mode}|{lang}");
+    if ITEMS_MEM.age(&key).is_none_or(|a| a < MIN30) {
+        return Ok(false);
+    }
+    let v = build_item_db(mode, lang, false, MIN30).await?;
+    ITEMS_MEM.put(&key, v);
+    Ok(true)
+}
+
+async fn build_item_db(mode: &str, lang: &str, force: bool, items_age: i64) -> Result<Value> {
+    let d = 24 * HOUR;
+    let (items, items_l, traders, traders_l, tasks, tasks_l, hideout, hideout_l, crafts, barters, maps, maps_l) = tokio::try_join!(
+        hget(mode, "items".into(), force, items_age),
+        hget(mode, format!("items_{lang}"), force, d),
+        hget(mode, "traders".into(), force, d),
+        hget(mode, format!("traders_{lang}"), force, d),
+        hget(mode, "tasks".into(), force, 6 * HOUR),
+        hget(mode, format!("tasks_{lang}"), force, d),
+        hget(mode, "hideout".into(), force, d),
+        hget(mode, format!("hideout_{lang}"), force, d),
+        hget(mode, "crafts".into(), force, d),
+        hget(mode, "barters".into(), force, d),
+        hget(mode, "maps".into(), force, d),
+        hget(mode, format!("maps_{lang}"), force, d),
+    )?;
+    let built = tokio::task::spawn_blocking(move || {
+        itemdb::build_item_db(&itemdb::ItemDbInput {
+            items: &items,
+            items_l: &items_l,
+            traders: &traders,
+            traders_l: &traders_l,
+            tasks: &tasks,
+            tasks_l: &tasks_l,
+            hideout: &hideout,
+            hideout_l: &hideout_l,
+            crafts: &crafts,
+            barters: &barters,
+            maps: &maps,
+            maps_l: &maps_l,
         })
-        .await
+    })
+    .await?;
+    Ok(wrap(mode, built, &[]))
 }
 
 fn note_raid_minutes(maps_raw: &Value) {

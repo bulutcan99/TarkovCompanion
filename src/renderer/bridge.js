@@ -113,6 +113,8 @@
     onProgress: on('progress'),
     onQuestEvent: on('quest-event'),
     onMode: on('mode'),
+    refreshItems: () => call('data:refreshItems'),
+    onItemsRefreshed: on('items-refreshed'),
     selectMap: (name) => call('map:select', name),
     onMapSelect: on('map-select'),
     toggleOverlay: (k) => call('overlay:toggle', k),

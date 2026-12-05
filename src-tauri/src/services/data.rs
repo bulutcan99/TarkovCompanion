@@ -24,6 +24,18 @@ pub async fn map_layers(name: &str) -> Result<Value> {
 pub async fn item_db(force: bool) -> Result<std::sync::Arc<Value>> {
     service::item_db(&mode(), &lang(), force).await
 }
+/// Refresh prices while not in a raid (back in the menu, the periodic check): the old data stays in use until the new
+/// data is built, then the windows are told ('items-refreshed') to pick it up.
+pub fn refresh_items_outside_raid() {
+    if crate::watch::current_raid().is_some() {
+        return;
+    }
+    tauri::async_runtime::spawn(async {
+        if let Ok(true) = service::refresh_item_db(&mode(), &lang()).await {
+            crate::emit("items-refreshed", Value::Null, None);
+        }
+    });
+}
 pub async fn intel(force: bool) -> Result<std::sync::Arc<Value>> {
     service::intel(&mode(), &lang(), force).await
 }
@@ -70,6 +82,10 @@ pub async fn dispatch(ch: &str, a: &Value) -> Option<Result<Value>> {
         "data:traders" => service::traders(&mode(), &lang(), force(a)).await,
         "data:hideout" => service::hideout(&mode(), &lang(), force(a)).await.map(|v| (*v).clone()),
         "data:items" => item_db(force(a)).await.map(|v| (*v).clone()),
+        "data:refreshItems" => {
+            refresh_items_outside_raid();
+            Ok(Value::Null)
+        }
         "data:intel" => intel(force(a)).await.map(|v| (*v).clone()),
         "data:itemInfo" => service::item_info(&mode(), &lang(), a.as_str().unwrap_or("")).await,
         "data:season" => service::season(force(a)).await,

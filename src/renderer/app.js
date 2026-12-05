@@ -1170,8 +1170,12 @@ document.addEventListener('click', (e) => {
   else if (what === 'raids') renderRaids();
   else if (what === 'kits') (kitst.error = null), initKitsData();
 });
+// new prices (built outside a raid, see refreshItems): take them over
+tq.onItemsRefreshed(() => {
+  if (idb.data && !idb.loading) tq.getItems({ force: false }).then((d) => { if (d) Object.assign(idb, { data: d, barterById: null, qIndex: null }); if (IS_MAIN) checkPriceAlerts(); }).catch(() => {});
+});
 setInterval(() => {
-  if (idb.data && !idb.loading) tq.getItems({ force: false }).then((d) => { if (d) Object.assign(idb, { data: d, barterById: null, qIndex: null }); checkPriceAlerts(); }).catch(() => {});
+  if (IS_MAIN) tq.refreshItems().catch(() => {}); // only outside a raid; 'items-refreshed' follows when there's new data
   if (hs.data && !hs.loading) tq.getHideout({ force: false }).then((d) => d && Object.assign(hs, { data: d, stationById: new Map(d.stations.map((s) => [s.id, s])) })).catch(() => {});
 }, 30 * 60e3);
 
