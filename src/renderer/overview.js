@@ -278,11 +278,9 @@ function goalHtml() {
       .join('')}</div>`)
     .join('');
   const itemGrid = items
-    ? `<div class="label" style="margin-top:6px">${T('Kappa eşyaları')} <span class="muted" id="ovKDone">${itemsDone}/${items.length}</span></div>
-      <div class="ov-items-scroll"><div class="ov-items">${items
-        .sort((a, b) => kappaOk(a) - kappaOk(b))
-        .map((i) => ovItemTile(i.id, i.count, i.fir ? i.count : 0, { ok: kappaOk(i), kappa: true }))
-        .join('')}</div></div>`
+    ? `<div class="ov-kitems"><span class="label">${T('Collector eşyaları')}</span> <b id="ovKDone">${itemsDone}/${items.length}</b>
+        <span class="muted small">${T('raidde bulunmuş olmalı')}</span>
+        <button data-ovkitems="1">${T('Toplanacak eşyalarda göster')}</button></div>`
     : g === 'kappa'
       ? `<p class="muted small">${T('Yükleniyor…')}</p>`
       : '';
@@ -595,6 +593,16 @@ function wireOverview() {
       ovRefreshItem(id); // the count is already updated locally
       await saved;
       return ovRefreshItem(id);
+    }
+    if (d.ovkitems) {
+      // the Kappa items are counted in one place: Items to collect, Kappa quests filter
+      ov.items.f = 'kappa';
+      ov.items.cat = '';
+      localStorage.setItem('ovItemF', 'kappa');
+      localStorage.setItem('ovItemCat', '');
+      for (const t of document.querySelectorAll('[data-ovif]')) t.classList.toggle('active', t.dataset.ovif === 'kappa');
+      ovRedrawItemList();
+      return $('ovItems')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     if (d.ovcat != null) {
       ov.items.cat = d.ovcat;

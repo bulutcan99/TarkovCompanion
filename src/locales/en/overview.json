@@ -80,5 +80,8 @@
   "Diğer": "Other",
   "Sadece bu türü göster": "Show only this type",
   "Eşya türü": "Item type",
-  "Bütün türler": "All types"
+  "Bütün türler": "All types",
+  "Collector eşyaları": "Collector items",
+  "raidde bulunmuş olmalı": "must be found in raid",
+  "Toplanacak eşyalarda göster": "Show in Items to collect"
 }
