@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.6 (2026-12-05)
 - New **Flea** page (Ctrl+9): all your price alerts in one place with the current flea price, your limit and whether it's below; add alerts by searching an item, change or remove them, refresh prices, and a short explanation of how alerts work.
 - Fixed: the mode menu and the right-click item menu opened behind the page, so only an empty strip showed.
 - Fixed: price alert and trader restock Windows notifications never appeared (the page wasn't allowed to send them); they now go through the app like the other notifications.
