@@ -3,6 +3,7 @@
 //! NAMES of the screenshots the game writes to disk, and its log files, read-only.
 pub mod handlers;
 pub mod overlays;
+pub mod power;
 pub mod selftest;
 pub mod services;
 pub mod state;
@@ -131,6 +132,7 @@ async fn ipc(window: WebviewWindow, channel: String, arg: Value) -> Result<Value
 }
 
 pub fn run() {
+    power::lower(); // first, so the page processes start at the lower priority too
     let selftest = std::env::var("TQ_SELFTEST").is_ok();
     let mut builder = tauri::Builder::default();
     if !selftest {

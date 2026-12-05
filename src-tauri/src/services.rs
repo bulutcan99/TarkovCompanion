@@ -290,6 +290,7 @@ pub fn on_scan_result(r: Value) {
     });
 }
 pub fn scan_now() {
+    crate::power::boost(); // full speed while recognizing
     tauri::async_runtime::spawn(vision::scan_now());
 }
 /// Wiki / tarkov.dev page of the last recognized item (hotkey)
