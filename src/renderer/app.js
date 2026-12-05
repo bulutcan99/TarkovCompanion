@@ -462,9 +462,16 @@ function renderOverlayState(s) {
   $('ovLock').title = T('Kilitliyken tıklamalar oyuna geçer. Taşımak/boyutlandırmak için aç. Kısayol: {key}', { key: k.lock || '-' });
   $('ovSee').classList.toggle('on', !!s.minimap.seeThrough);
   $('ovSee').title = T("Minimap'i yarı saydam yap. Kısayol: {key}", { key: k.seeThrough || '-' });
-  if (s.keyErrors?.length && !renderOverlayState.warned) {
+  // One short line when hotkeys are taken by another program; the app keeps trying and says when they work again
+  const busy = s.keyErrors || [];
+  if (busy.length && !renderOverlayState.warned) {
     renderOverlayState.warned = true;
-    toast(T('Kısayol kaydedilemedi: {keys}', { keys: s.keyErrors.join(', ') }), 8000);
+    const keys = busy.slice(0, 4).map(showAccel).join(', ') + (busy.length > 4 ? ` +${busy.length - 4}` : '');
+    const msg = busy.length === 1 ? T('Bir kısayol başka bir programda: {keys} · Ayarlar → Kısayollar', { keys }) : T('{n} kısayol başka bir programda: {keys} · Ayarlar → Kısayollar', { n: busy.length, keys });
+    toast(msg, { type: 'err', ms: 7000 });
+  } else if (!busy.length && renderOverlayState.warned) {
+    renderOverlayState.warned = false;
+    toast(T('Kısayollar artık çalışıyor'), 3000);
   }
 }
 

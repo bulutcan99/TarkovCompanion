@@ -7,6 +7,7 @@ use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -56,10 +57,6 @@ const KEY_LABELS: [(&str, &str); 10] = [
     ("openLastWiki", "Son tanınan eşyanın wiki sayfası"),
     ("openLastDev", "Son tanınan eşyanın tarkov.dev sayfası"),
 ];
-fn label_of(action: &str) -> String {
-    KEY_LABELS.iter().find(|(k, _)| *k == action).map(|(_, l)| T!(l)).unwrap_or_else(|| action.to_string())
-}
-
 struct Ov {
     locked: bool,
     loaded: HashMap<String, bool>,
@@ -365,9 +362,16 @@ fn run_action(action: &str) {
         _ => {}
     }
 }
+/// Registers the global hotkeys. Keys another program (or a second copy of this app) already holds are
+/// tried again every 15 s for 10 minutes, so they start working once that program lets go.
 pub fn register_keys() {
     let gs = app().global_shortcut();
     let _ = gs.unregister_all();
+    // self-test windows never take hotkeys, so they can't steal them from the real app
+    if std::env::var("TQ_SELFTEST").is_ok() && std::env::var("TQ_SELFTEST_KEYS").is_err() {
+        OV.lock().key_errors = vec![];
+        return;
+    }
     let mut errors = vec![];
     for (action, accel) in keys() {
         let accel = accel.as_str().unwrap_or("").to_string();
@@ -385,14 +389,31 @@ pub fn register_keys() {
             })
             .is_ok();
         if !ok {
-            errors.push(T!("{key} ({label}) kaydedilemedi: başka bir program kullanıyor olabilir", key = accel, label = label_of(&action)));
+            errors.push(accel);
         }
     }
+    let retry = !errors.is_empty();
     OV.lock().key_errors = errors;
     emit("overlay-state", state(), None);
+    if retry && !KEY_RETRY.swap(true, Ordering::SeqCst) {
+        std::thread::spawn(|| {
+            for _ in 0..40 {
+                std::thread::sleep(Duration::from_secs(15));
+                // keys being captured in settings (paused) or already fine: nothing to do
+                if PAUSED.load(Ordering::SeqCst) || OV.lock().key_errors.is_empty() {
+                    break;
+                }
+                register_keys(); // the shortcut plugin runs the OS calls on the main thread itself
+            }
+            KEY_RETRY.store(false, Ordering::SeqCst);
+        });
+    }
 }
+static KEY_RETRY: AtomicBool = AtomicBool::new(false);
+static PAUSED: AtomicBool = AtomicBool::new(false);
 /// While a new key is being captured in settings, hotkeys are temporarily released (otherwise Windows swallows the key)
 pub fn pause_keys(pause: bool) -> Value {
+    PAUSED.store(pause, Ordering::SeqCst);
     if pause {
         let _ = app().global_shortcut().unregister_all();
     } else {

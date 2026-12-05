@@ -14,7 +14,6 @@
   "Görevler ekranının ekran görüntülerini seç": "Select screenshots of the Tasks screen",
   "Resim": "Image",
   "Eşya tanınamadı": "Item not recognized",
-  "{key} ({label}) kaydedilemedi: başka bir program kullanıyor olabilir": "Couldn't register {key} ({label}): another program may be using it",
   "Windows fare kancasını açmadı (kod {code}). F3 her durumda çalışır.": "Windows didn't open the mouse hook (code {code}). F3 always works.",
   "Fare dinleyicisi başlatılamadı: {err}. F3 her durumda çalışır.": "Couldn't start the mouse listener: {err}. F3 always works.",
   "Fare dinleyicisi başlatılamadı. F3 her durumda çalışır.": "Couldn't start the mouse listener. F3 always works.",

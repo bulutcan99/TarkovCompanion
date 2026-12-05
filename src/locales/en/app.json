@@ -114,7 +114,6 @@
   "Oyunun üstünde eşya bul penceresi. Kısayol: {key}": "Item finder overlay. Hotkey: {key}",
   "Kilitliyken tıklamalar oyuna geçer. Taşımak/boyutlandırmak için aç. Kısayol: {key}": "While locked, clicks pass through to the game. Unlock to move/resize. Hotkey: {key}",
   "Minimap'i yarı saydam yap. Kısayol: {key}": "Make the minimap see-through. Hotkey: {key}",
-  "Kısayol kaydedilemedi: {keys}": "Couldn't register hotkey: {keys}",
   "Tamamlandı": "Completed",
   "Başarısız": "Failed",
   "Kilitli": "Locked",
@@ -335,5 +334,8 @@
   "Fiyat yok": "No price",
   "hücre başı": "per slot",
   "/hücre": "/slot",
-  "Ücretsiz, açık kaynak (MIT). Battlestate Games ile bağlantılı değildir.": "Free and open source (MIT). Not affiliated with Battlestate Games."
+  "Ücretsiz, açık kaynak (MIT). Battlestate Games ile bağlantılı değildir.": "Free and open source (MIT). Not affiliated with Battlestate Games.",
+  "{n} kısayol başka bir programda: {keys} · Ayarlar → Kısayollar": "{n} hotkeys are in use by another program: {keys} · Settings → Hotkeys",
+  "Kısayollar artık çalışıyor": "Hotkeys work now",
+  "Bir kısayol başka bir programda: {keys} · Ayarlar → Kısayollar": "A hotkey is in use by another program: {keys} · Settings → Hotkeys"
 }
