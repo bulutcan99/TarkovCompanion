@@ -339,7 +339,7 @@ pub fn close(k: &str) {
     if let Some(w) = win(k) {
         if kept(k) {
             // hide instead of destroying it: it opens again instantly
-            let _ = w.hide();
+            win32::hide(&w);
             if let Some((x, y, wd, ht)) = prev {
                 let _ = w.set_position(PhysicalPosition::new(x, y)); // closed while enlarged (F8): back to its own size
                 let _ = w.set_size(PhysicalSize::new(wd, ht));
@@ -614,7 +614,7 @@ pub fn show_tip(payload: Value) {
             o.tip_anchor = None;
             drop(o);
             if let Some(w) = win("tip") {
-                let _ = w.hide();
+                win32::hide(&w);
             }
         }
     });
@@ -650,7 +650,7 @@ fn schedule_auto_hide(ms: u64) {
         if cursor_over(&w) {
             return schedule_auto_hide(2500);
         }
-        let _ = w.hide();
+        win32::hide(&w);
         emit("overlay-state", state(), None);
     });
 }

@@ -15,6 +15,18 @@ fn hwnd(w: &WebviewWindow) -> Option<HWND> {
     w.hwnd().ok().map(|h| HWND(h.0 as _))
 }
 
+/// Hide. Done directly: the window library doesn't know show_inactive showed the window, so its own hide does nothing.
+pub fn hide(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Some(h) = hwnd(w) {
+        unsafe {
+            let _ = ShowWindow(h, SW_HIDE);
+        }
+        return;
+    }
+    let _ = w.hide();
+}
+
 /// Show but don't take focus (don't steal focus from the game)
 pub fn show_inactive(w: &WebviewWindow) {
     #[cfg(windows)]

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fixed: F10/F9 could not close the minimap or GPS, and the recognition box and the Item finder didn't always hide themselves.
 - The minimap and GPS open at once: they are made, hidden, when the app starts and are only hidden when closed, so F10, F9 and F8 no longer wait for the window to load the first time.
 - F8 now enlarges the minimap to almost the whole screen and shows the whole map, opening it first if it was closed; press it again to go back to the minimap's own size and your position (or to close it, if F8 opened it). It used to zoom out inside the small minimap.
 - Fixed: the minimap and GPS windows could open hidden and never appear (the hotkey then seemed to do nothing), and the GPS showed an empty box around its circle. They also grew a little each time the app started.
