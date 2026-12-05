@@ -1,0 +1,6 @@
+{
+  "Raid bitip menüye dönünce o raid'de konum için alınan ekran görüntülerini Geri Dönüşüm Kutusu'na taşı": "When a raid ends and you're back in the menu, move the position screenshots taken in that raid to the Recycle Bin",
+  "Sadece adında konum olan ve o raid sırasında alınan dosyalar taşınır; diğer ekran görüntülerine dokunulmaz. Kapalıyken klasör salt okunurdur.": "Only files with a position in their name, taken during that raid, are moved; other screenshots are left alone. When this is off, the folder is read-only.",
+  "Raid bitti: {n} konum ekran görüntüsü Geri Dönüşüm Kutusu'na taşındı": "Raid over: {n} position screenshots moved to the Recycle Bin",
+  "Konum ekran görüntüleri Geri Dönüşüm Kutusu'na taşınamadı": "Couldn't move the position screenshots to the Recycle Bin"
+}

@@ -69,6 +69,6 @@ Updates are signed with `%USERPROFILE%\.tauri\tarkov-companion.key`; the public 
 
 ## Ground rules for contributions
 - Never touch the game process, memory, network traffic or BattlEye; no input automation.
-- Read only files the game writes to disk; keep screen captures in memory.
+- Read only files the game writes to disk (the one opt-in exception: position screenshots to the Recycle Bin after a raid); keep screen captures in memory.
 - No paid services or APIs.
 - RatScanner is Elastic-licensed: ideas only, no code. Don't copy GPL code either.

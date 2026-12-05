@@ -10,6 +10,7 @@
 |---|---|
 | `Documents\Escape from Tarkov\Screenshots` | Raid screenshots: the **file name** only (position and rotation). Menu screenshots: read as images on your PC for the kit check and quest import; never changed or uploaded. |
 | The game's `Logs` folder | Map loading, quest events, game mode, queue times, server region and ping, flea and insurance messages, raid start and end. |
+| | **One opt-in exception:** with **Settings → General → move position screenshots to the Recycle Bin** turned on (off by default), when a raid ends and you are back in the menu, that raid's position screenshots are moved to the Recycle Bin. Only files with a position in their name, taken during that raid (or its transits), are moved; never deleted for good, other screenshots never touched. |
 | The screen around your cursor | Only when you press the recognition key or Shift+Click an item in the game window. Processed in memory, never saved or sent. |
 
 ## What goes online

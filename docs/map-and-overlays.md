@@ -9,6 +9,8 @@ When you take a screenshot in a raid, the game puts your position and rotation i
 
 The app reads only that name. It places an arrow at your position, facing your direction, and picks the floor on multi-level maps. Position is not live: it updates with each screenshot, and the GPS shows how long ago the last one was taken.
 
+Position screenshots pile up over time. If you turn on **Settings → General → move position screenshots to the Recycle Bin** (off by default), each raid's position screenshots go to the Recycle Bin when the raid ends and you are back in the menu. Only files with a position in their name, taken during that raid or its transits, are moved; menu screenshots and anything else stay. Nothing happens on a transit, a reconnect or when the game closes mid-raid.
+
 ![Map with position, layers and raid plan](images/map.png)
 
 ## Map layers

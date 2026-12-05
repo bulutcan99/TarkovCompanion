@@ -67,6 +67,7 @@
     kitShotBytes: (f) => call('kits:shotBytes', f).then(bytes),
     kitLayout: (f) => call('kits:layout', f),
     onKitShot: on('kit-shot'),
+    onShotsCleaned: on('shots-cleaned'),
     onUpdateStatus: on('update-status'),
     updateCheck: () => call('update:check'),
     updateDownload: () => call('update:download'),

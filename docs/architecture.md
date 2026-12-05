@@ -4,7 +4,7 @@ Tarkov Companion is a [Tauri 2](https://tauri.app) app. The UI is plain HTML, CS
 
 ## Ground rules (never change)
 - Never touch the game process, its memory, its network traffic or BattlEye. No injection; no input is sent to the game or automated.
-- Files the game writes to disk (logs, screenshots) are opened **read-only**.
+- Files the game writes to disk (logs, screenshots) are opened **read-only**. The one exception is opt-in and off by default: after a raid ends, that raid's position screenshots can be moved to the Recycle Bin (`watch.rs` `position_cleanup`).
 - Screen captures (F3 / Shift+Click recognition) are processed in memory only: never written to disk, never sent anywhere.
 - No paid services or APIs. Online data comes only from free tarkov.dev services, plus the version check on GitHub Releases.
 - Tests never write to real Tarkov folders: use `TQ_USERDATA` and `TQ_SHOTS_DIR` for separate folders.

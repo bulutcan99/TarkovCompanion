@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tc_core::{mtime_ms, now_ms, read_json, user_dir, write_json, J};
 use tc_logs::{
-    merge_raids, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name, RaidTracker, Session,
-    MAX_RAIDS,
+    merge_raids, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name,
+    position_shots_in_raid, raid_time_ms, RaidTracker, Session, MAX_RAIDS,
 };
 
 #[derive(Default)]
@@ -30,6 +30,8 @@ struct W {
     trackers: HashMap<String, RaidTracker>,
     raid_store: Option<Vec<Value>>,
     selected_map: Option<String>,
+    /// start (ms) of the first raid of a transit chain / reconnect not yet followed by a return to the menu
+    cleanup_from: Option<f64>,
 }
 static WS: Lazy<Mutex<W>> = Lazy::new(|| Mutex::new(W::default()));
 static GEN: AtomicU64 = AtomicU64::new(0);
@@ -328,6 +330,9 @@ async fn scan_logs(initial: bool) {
         let mut st = ST.lock();
         state::progress_changed(&mut st, None);
     }
+    if !initial {
+        position_cleanup(&finished);
+    }
     add_raids(&finished);
     if !initial && (!finished.is_empty() || current_raid().map(|v| v.to_string()) != raids_before) {
         emit("raids", raids_payload(), None);
@@ -340,6 +345,56 @@ async fn scan_logs(initial: bool) {
         if let Some(lr) = WS.lock().last_raid.clone() {
             emit("raid-map", lr, None);
         }
+    }
+}
+
+// ---------- optional: position screenshots to the Recycle Bin after the raid ----------
+/// Off unless the user turns it on (Settings → General). Runs only on a live return to the menu
+/// ("GC mode switched to Enabled" after GameStarted), never on the first scan, a transit or a closed game.
+/// The window starts at the first raid of a transit chain or a reconnect, at most 4 hours back.
+fn position_cleanup(finished: &[Value]) {
+    const MAX_CHAIN: f64 = 4.0 * 3600e3;
+    for r in finished {
+        let start = raid_time_ms(r.get("start"));
+        let from = {
+            let mut w = WS.lock();
+            let from = match (w.cleanup_from, start.is_finite()) {
+                (Some(a), true) => a.min(start),
+                (Some(a), false) => a,
+                (None, true) => start,
+                (None, false) => continue,
+            };
+            if r.s("endReason") != Some("menu") {
+                w.cleanup_from = Some(from); // transit or game closed: the raid may go on
+                continue;
+            }
+            w.cleanup_from = None;
+            from
+        };
+        let end = raid_time_ms(r.get("end"));
+        let on = ST.lock().settings.get("cleanPositionShots").and_then(Value::as_bool) == Some(true);
+        if !on || !end.is_finite() {
+            continue;
+        }
+        let from = from.max(end - MAX_CHAIN);
+        let dir = state::shots_dir();
+        tauri::async_runtime::spawn_blocking(move || {
+            let files: Vec<(String, f64)> = match std::fs::read_dir(&dir) {
+                Ok(rd) => rd
+                    .filter_map(|e| e.ok())
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                    .map(|e| (e.file_name().to_string_lossy().to_string(), mtime_ms(&e.path()).map_or(f64::NAN, |v| v as f64)))
+                    .collect(),
+                Err(_) => return,
+            };
+            let names = position_shots_in_raid(&files, from, end);
+            if names.is_empty() {
+                return;
+            }
+            let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
+            let ok = crate::win32::recycle(&paths);
+            emit("shots-cleaned", json!({ "count": names.len(), "ok": ok }), None);
+        });
     }
 }
 

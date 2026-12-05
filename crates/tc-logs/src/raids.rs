@@ -103,6 +103,37 @@ fn parse_time(v: Option<&Value>) -> f64 {
     }
 }
 
+/// A raid record's time ("2026-12-03 18:36:42.944", local time) in ms; NaN if missing
+pub fn raid_time_ms(v: Option<&Value>) -> f64 {
+    parse_time(v)
+}
+
+/// Position screenshots taken during a raid, for the optional cleanup after it ends.
+/// `files`: (file name, modified time in ms). A file is picked only if its name has a position
+/// (the game's "Screenshot key in raid" format) AND both the minute in its name and its modified
+/// time fall between `from_ms` and `to_ms`. Other screenshots are never picked.
+pub fn position_shots_in_raid(files: &[(String, f64)], from_ms: f64, to_ms: f64) -> Vec<String> {
+    if !from_ms.is_finite() || !to_ms.is_finite() || to_ms < from_ms {
+        return vec![];
+    }
+    const SLACK: f64 = 2_000.0;
+    let minute_from = (from_ms / 60_000.0).floor() * 60_000.0;
+    files
+        .iter()
+        .filter(|(name, mtime)| {
+            let Some(p) = crate::parse_screenshot_name(name) else { return false };
+            let taken = js::date_parse(&p["takenAt"].as_str().unwrap_or("").replacen(' ', "T", 1));
+            taken.is_finite()
+                && taken >= minute_from
+                && taken <= to_ms
+                && mtime.is_finite()
+                && *mtime >= from_ms - SLACK
+                && *mtime <= to_ms + SLACK
+        })
+        .map(|(n, _)| n.clone())
+        .collect()
+}
+
 /// raidDuration(r): duration (ms) or None
 pub fn raid_duration(r: &Value) -> Option<f64> {
     let a = parse_time(r.get("start"));

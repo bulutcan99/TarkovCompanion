@@ -909,7 +909,9 @@ async function openSettings() {
     <div class="field"><label>${T('Log klasörü (salt okunur)')}</label>
       <div class="line"><input type="text" id="setLogs" value="${esc(s.logsDir)}"/><button data-browse="setLogs">${T('Seç…')}</button></div>${info(s.info.logs)}</div>
     <div class="field"><label>${T('Ekran görüntüsü klasörü (salt okunur)')}</label>
-      <div class="line"><input type="text" id="setShots" value="${esc(s.screenshotsDir)}"/><button data-browse="setShots">${T('Seç…')}</button></div>${info(s.info.shots)}</div>
+      <div class="line"><input type="text" id="setShots" value="${esc(s.screenshotsDir)}"/><button data-browse="setShots">${T('Seç…')}</button></div>${info(s.info.shots)}
+      <label class="check"><input type="checkbox" id="setCleanShots" ${s.cleanPositionShots === true ? 'checked' : ''}/> ${T("Raid bitip menüye dönünce o raid'de konum için alınan ekran görüntülerini Geri Dönüşüm Kutusu'na taşı")}</label>
+      <p class="muted">${T('Sadece adında konum olan ve o raid sırasında alınan dosyalar taşınır; diğer ekran görüntülerine dokunulmaz. Kapalıyken klasör salt okunurdur.')}</p></div>
     <p class="muted">BSG Launcher: …\\Battlestate Games\\Escape from Tarkov\\Logs · Steam: …\\steamapps\\common\\Escape from Tarkov\\build\\logs<br>
     ${T('OneDrive "Belgeler" yedeği açıksa ekran görüntüleri buluta taşınıp okunamayabilir.')}</p>
     <div class="field"><label>${T('Kurulum')}</label><div class="line"><button data-rewizard="1">${T('Kurulum sihirbazını yeniden aç')}</button></div></div>
@@ -998,6 +1000,7 @@ async function openSettings() {
   tq.pauseHotkeys(false);
   const patch = { gameMode: $('setMode')?.value, logsDir: $('setLogs')?.value, screenshotsDir: $('setShots')?.value, shiftClick: !!$('setShiftClick')?.checked, scanDisplay: $('setScanDisplay')?.value, uiLang: $('setUiLang')?.value };
   if ($('setAutoUpdate')) patch.autoUpdate = $('setAutoUpdate').checked;
+  if ($('setCleanShots')) patch.cleanPositionShots = $('setCleanShots').checked;
   const hk = {};
   for (const el of document.querySelectorAll('.hk')) hk[el.dataset.hk] = el.dataset.accel;
   const used = Object.values(hk).filter(Boolean);
@@ -1306,6 +1309,7 @@ async function init() {
   if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   wire();
   wireNotes();
+  tq.onShotsCleaned((d) => toast(d.ok ? T("Raid bitti: {n} konum ekran görüntüsü Geri Dönüşüm Kutusu'na taşındı", { n: d.count }) : T("Konum ekran görüntüleri Geri Dönüşüm Kutusu'na taşınamadı"), d.ok ? 5000 : { type: "err", ms: 6000 }));
   const p = await tq.getProgress();
   state.progress = p;
   state.mode = p.mode;

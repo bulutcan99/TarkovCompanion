@@ -8,6 +8,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
 - Oyun işlemine, belleğe, ağ trafiğine ve BattlEye'a **dokunmaz**. Enjeksiyon yok, oyuna tuş/fare göndermez.
 - Sadece oyunun diske yazdığı dosyaları **salt okunur** okur:
   - Ekran görüntüleri: `Belgeler\Escape from Tarkov\Screenshots`. Raid içindekilerin sadece **adı** okunur (konum). Menüde alınanlar sadece kit kontrolü ve görev içe aktarma için resim olarak bu bilgisayarda okunur; değiştirilmez, gönderilmez.
+  - Tek istisna isteğe bağlı ve varsayılan olarak kapalı: **Ayarlar → Genel**'de açarsan, raid bitip menüye dönünce o raid'de (transitler dahil) konum için alınan ekran görüntüleri **Geri Dönüşüm Kutusu**'na taşınır. Sadece adında konum olan dosyalar taşınır, kalıcı silinmez; diğer ekran görüntülerine dokunulmaz. Transit, yeniden bağlanma ya da oyunun kapanması bunu tetiklemez.
   - Loglar: `E:\Battlestate Games\Escape from Tarkov\Logs`
 - **Eşya tanıma (F3)** sadece tuşa bastığında imlecin çevresinden küçük bir ekran parçası alır. Bu parça bellekte işlenir, diske yazılmaz, hiçbir yere gönderilmez.
 - İnternetten sadece ücretsiz tarkov.dev verisi alınır (api.tarkov.dev, json.tarkov.dev, assets.tarkov.dev, GitHub'daki tarkov.dev harita ayarları). Kurulu sürüm ayrıca GitHub Releases'a en son sürümü sorar (otomatik güncelleme; Ayarlar'dan kapatılabilir).

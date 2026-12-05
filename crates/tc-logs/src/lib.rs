@@ -46,7 +46,7 @@ pub use gamesession::{RaidMinutes, Session};
 pub use parsers::{
     nameid_fallback, parse_application_log, parse_backend_log, parse_network_log, parse_push_log, parse_screenshot_name, NAMEID_FALLBACK,
 };
-pub use raids::{merge_raids, raid_duration, raid_key, ModeAt, RaidTracker, MAX_RAIDS};
+pub use raids::{merge_raids, position_shots_in_raid, raid_duration, raid_key, raid_time_ms, ModeAt, RaidTracker, MAX_RAIDS};
 
 #[cfg(test)]
 mod tests;

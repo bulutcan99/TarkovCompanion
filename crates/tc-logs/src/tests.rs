@@ -294,3 +294,53 @@ fn session_live_events() {
     drop(s);
     let _ = std::fs::remove_file(&file);
 }
+
+// Real application log lines and real screenshot names from the same raid (Customs, 2026-12-03)
+#[test]
+fn position_shots_cleanup_window() {
+    let log = "2026-12-03 19:52:14.532|1.3.5.1.48982|Info|application|scene preset path:maps/customs_preset.bundle rcid:bigmap.scenespreset.asset\n\
+2026-12-03 19:53:51.378|1.3.5.1.48982|Debug|application|GC mode switched to Disabled\n\
+2026-12-03 19:54:03.845|1.3.5.1.48982|Info|application|GameStarted:76.42(11.33) real:86.85(11.98) diff:10.43\n\
+2026-12-03 20:13:54.304|1.3.5.1.48982|Debug|application|GC mode switched to Enabled\n";
+    let mut t = RaidTracker::new(None);
+    let mut done = vec![];
+    for ev in parse_application_log(log) {
+        done.extend(t.feed(&ev));
+    }
+    assert_eq!(done.len(), 1);
+    let r = &done[0];
+    assert_eq!(r["endReason"], "menu", "GC mode Enabled after GameStarted = back in the menu");
+    let (from, to) = (raid_time_ms(r.get("start")), raid_time_ms(r.get("end")));
+    assert!(from.is_finite() && to > from);
+    let at = |s: &str| raid_time_ms(Some(&json!(s)));
+    let files = vec![
+        // menu screenshot before the raid (kit check): no position, must stay
+        ("2026-12-03[19-52]_2.00 (0).png".to_string(), at("2026-12-03 19:52:42")),
+        (
+            "2026-12-03[19-57]_-48.07, -11.39, 45.70_0.04855, 0.60232, -0.03754, 0.79589_13.65 (0).png".to_string(),
+            at("2026-12-03 19:57:02"),
+        ),
+        ("2026-12-03[20-00]_114.79, 3.62, 79.19_0.08653, 0.90540, -0.35040, 0.22359_14.05 (0).png".to_string(), at("2026-12-03 20:00:30")),
+        (
+            "2026-12-03[20-09]_323.22, 5.68, -120.23_0.06079, 0.63727, -0.05375, 0.76636_15.14 (0).png".to_string(),
+            at("2026-12-03 20:09:49"),
+        ),
+        // a position screenshot from an older raid: must stay
+        (
+            "2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png".to_string(),
+            at("2026-09-17 23:24:08"),
+        ),
+        // position name inside the window but the file was modified later (copied back): must stay
+        ("2026-12-03[20-05]_1.00, 2.00, 3.00_0.00000, 0.00000, 0.00000, 1.00000_14.50 (0).png".to_string(), at("2026-12-04 10:00:00")),
+        // a file named by the user
+        ("my stash.png".to_string(), at("2026-12-03 20:01:00")),
+    ];
+    let picked = position_shots_in_raid(&files, from, to);
+    assert_eq!(picked.len(), 3, "{picked:?}");
+    assert!(picked
+        .iter()
+        .all(|n| n.starts_with("2026-12-03[19-57]") || n.starts_with("2026-12-03[20-00]") || n.starts_with("2026-12-03[20-09]")));
+    // bad window: nothing
+    assert!(position_shots_in_raid(&files, to, from).is_empty());
+    assert!(position_shots_in_raid(&files, f64::NAN, to).is_empty());
+}

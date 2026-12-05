@@ -57,6 +57,39 @@ pub fn set_no_activate(w: &WebviewWindow, on: bool) {
     }
 }
 
+/// Moves files to the Recycle Bin (never deletes them for good); true if Windows reports success.
+/// Used only by the optional "position screenshots to the Recycle Bin after the raid" setting.
+pub fn recycle(paths: &[std::path::PathBuf]) -> bool {
+    if paths.is_empty() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::{
+            SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW,
+        };
+        // pFrom: full paths separated by NUL, ending with two NULs
+        let mut from: Vec<u16> = Vec::new();
+        for p in paths {
+            from.extend(p.as_os_str().encode_wide());
+            from.push(0);
+        }
+        from.push(0);
+        let mut op = SHFILEOPSTRUCTW {
+            wFunc: FO_DELETE,
+            pFrom: PCWSTR(from.as_ptr()),
+            fFlags: (FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0 | FOF_SILENT.0 | FOF_NOERRORUI.0) as u16,
+            ..Default::default()
+        };
+        let r = unsafe { SHFileOperationW(&mut op) };
+        return r == 0 && !op.fAnyOperationsAborted.as_bool();
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
 /// Capture our own window's content as PNG (for self-test only)
 pub fn capture_png(w: &WebviewWindow) -> Option<Vec<u8>> {
     #[cfg(windows)]

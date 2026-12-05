@@ -437,6 +437,9 @@ fn settings_set(patch: &Value) -> Result<Value> {
     if let Some(v) = patch.get("autoUpdate").and_then(Value::as_bool) {
         clean.insert("autoUpdate".into(), json!(v));
     }
+    if let Some(v) = patch.get("cleanPositionShots").and_then(Value::as_bool) {
+        clean.insert("cleanPositionShots".into(), json!(v));
+    }
     // UI language; the language of the tarkov.dev data (quest/item names) follows it
     let cur_lang = ST.lock().settings.get("uiLang").and_then(Value::as_str).unwrap_or("en").to_string();
     let lang_changed = patch.s("uiLang").filter(|l| tc_core::i18n::LANGS.contains(l) && *l != cur_lang).map(String::from);
