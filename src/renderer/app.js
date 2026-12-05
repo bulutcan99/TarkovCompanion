@@ -311,6 +311,7 @@ function overlayCommand(cmd) {
   if (!map || !mapData || VIEW === 'gps') return;
   const s = state.lastPos;
   const half = Math.min(map.getSize().x, map.getSize().y) / 2;
+  map.invalidateSize({ animate: false }); // F8 may have just resized the window
   if (cmd === 'overview' && !overviewMode) {
     overviewMode = true;
     // animate:false — when the window is behind the game, Windows pauses the animation and the zoom is left half-done

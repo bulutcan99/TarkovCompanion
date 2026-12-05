@@ -66,10 +66,13 @@ struct Ov {
     tip_anchor: Option<(f64, f64)>,
     tip_gen: u64,
     hide_gen: u64,
+    /// F8 whole-map view: the minimap's own position and size while it is enlarged
+    big_prev: Option<(i32, i32, u32, u32)>,
 }
 static OV: Lazy<Mutex<Ov>> = Lazy::new(|| {
     Mutex::new(Ov {
         locked: true,
+        big_prev: None,
         loaded: HashMap::new(),
         pending: HashMap::new(),
         key_errors: vec![],
@@ -281,6 +284,9 @@ fn send_cmd(k: &str, cmd: Value) {
     }
 }
 fn remember(k: &str) {
+    if k == "minimap" && OV.lock().big_prev.is_some() {
+        return; // enlarged for the whole map (F8): keep the user's own size
+    }
     let Some(w) = win(k) else { return };
     // inner size: the size is set back with set_size, which sets the inner size (outer would grow it each start)
     if let (Ok(p), Ok(s)) = (w.outer_position(), w.inner_size()) {
@@ -289,6 +295,9 @@ fn remember(k: &str) {
 }
 
 pub fn close(k: &str) {
+    if k == "minimap" {
+        OV.lock().big_prev = None; // it opens again at its own size
+    }
     cfg_set(k, "visible", json!(false));
     if let Some(w) = win(k) {
         let _ = w.destroy();
@@ -351,13 +360,43 @@ pub fn state() -> Value {
 }
 
 // ---------- hotkeys ----------
+/// F8: enlarge the minimap to nearly the whole screen and show the whole map; again: back to its own size and the player.
+fn whole_map() {
+    let Some(w) = win("minimap").filter(|w| w.is_visible().unwrap_or(false)) else {
+        open("minimap", true);
+        return;
+    };
+    let prev = OV.lock().big_prev.take();
+    let cmd = if prev.is_some() { "overviewOff" } else { "overview" };
+    match prev {
+        Some((x, y, wd, ht)) => {
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+            let _ = w.set_size(PhysicalSize::new(wd, ht));
+        }
+        None => {
+            let (Ok(p), Ok(sz)) = (w.outer_position(), w.inner_size()) else { return };
+            let Some(m) = w.current_monitor().ok().flatten() else { return };
+            let (mp, ms) = (m.position(), m.size());
+            // 92 % of the screen, centred, so the game's edges (and its own HUD) stay a little visible
+            let (bw, bh) = ((ms.width as f64 * 0.92) as u32, (ms.height as f64 * 0.92) as u32);
+            OV.lock().big_prev = Some((p.x, p.y, sz.width, sz.height));
+            let _ = w.set_position(PhysicalPosition::new(mp.x + (ms.width - bw) as i32 / 2, mp.y + (ms.height - bh) as i32 / 2));
+            let _ = w.set_size(PhysicalSize::new(bw, bh));
+        }
+    }
+    // after the window has its new size, so the map fits the right area
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(120));
+        emit_to("minimap", "overlay-cmd", cmd); // overviewOff: back to the player
+    });
+}
 fn run_action(action: &str) {
     match action {
         "toggleMinimap" => toggle("minimap"),
         "toggleGps" => toggle("gps"),
         "seeThrough" => toggle_see_through("minimap"),
         "zoomPlayer" => emit("overlay-cmd", "zoomPlayer", None),
-        "overview" => emit("overlay-cmd", "overview", None),
+        "overview" => whole_map(),
         "lock" => {
             let l = OV.lock().locked;
             set_locked(!l)

@@ -48,7 +48,7 @@ Small windows that stay on top of the game (Borderless mode). They never take fo
 | F3 | Recognize the item under the cursor (or Alt + Shift + left click on it) |
 | F6 | Minimap see-through |
 | F7 | Zoom to the player (near / medium) |
-| F8 | Whole map (press again to return to the player) |
+| F8 | Enlarge the minimap to almost the whole screen and show the whole map (press again to return to its size and the player) |
 | Ctrl+Shift+L | Lock / unlock overlays for moving |
 | Ctrl+Shift+F | Item finder |
 
