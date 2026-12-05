@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- F8 now enlarges the minimap to almost the whole screen and shows the whole map; press it again to go back to the minimap's own size and your position. It used to zoom out inside the small minimap.
+- F8 now enlarges the minimap to almost the whole screen and shows the whole map, opening it first if it was closed; press it again to go back to the minimap's own size and your position (or to close it, if F8 opened it). It used to zoom out inside the small minimap.
 - Fixed: the minimap and GPS windows could open hidden and never appear (the hotkey then seemed to do nothing), and the GPS showed an empty box around its circle. They also grew a little each time the app started.
 - Hotkeys (F10 minimap, F9 GPS, F8 whole map, F3 recognition and the rest) now work while the game is in front. Windows hotkeys don't reach the app there, so the same keys are also read by a listen-only keyboard hook, like the mouse one: keys are passed on unchanged and count only while the game's window is in front.
 - The position updates within about 0.2 s of a screenshot (the folder was checked once a second).

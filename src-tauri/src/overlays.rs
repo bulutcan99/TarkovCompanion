@@ -68,11 +68,14 @@ struct Ov {
     hide_gen: u64,
     /// F8 whole-map view: the minimap's own position and size while it is enlarged
     big_prev: Option<(i32, i32, u32, u32)>,
+    /// the minimap was closed and F8 opened it: the next F8 closes it again
+    big_opened: bool,
 }
 static OV: Lazy<Mutex<Ov>> = Lazy::new(|| {
     Mutex::new(Ov {
         locked: true,
         big_prev: None,
+        big_opened: false,
         loaded: HashMap::new(),
         pending: HashMap::new(),
         key_errors: vec![],
@@ -296,7 +299,9 @@ fn remember(k: &str) {
 
 pub fn close(k: &str) {
     if k == "minimap" {
-        OV.lock().big_prev = None; // it opens again at its own size
+        let mut ov = OV.lock();
+        ov.big_prev = None; // it opens again at its own size
+        ov.big_opened = false;
     }
     cfg_set(k, "visible", json!(false));
     if let Some(w) = win(k) {
@@ -363,10 +368,27 @@ pub fn state() -> Value {
 /// F8: enlarge the minimap to nearly the whole screen and show the whole map; again: back to its own size and the player.
 fn whole_map() {
     let Some(w) = win("minimap").filter(|w| w.is_visible().unwrap_or(false)) else {
+        // closed: open it and enlarge it in the same press, once its page has loaded
         open("minimap", true);
+        std::thread::spawn(|| {
+            for _ in 0..100 {
+                std::thread::sleep(Duration::from_millis(50));
+                if loaded("minimap") && win("minimap").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                    let _ = app().run_on_main_thread(|| {
+                        whole_map();
+                        OV.lock().big_opened = true;
+                    });
+                    return;
+                }
+            }
+        });
         return;
     };
     let prev = OV.lock().big_prev.take();
+    if prev.is_some() && std::mem::take(&mut OV.lock().big_opened) {
+        close("minimap"); // F8 opened it, so F8 closes it again
+        return;
+    }
     let cmd = if prev.is_some() { "overviewOff" } else { "overview" };
     match prev {
         Some((x, y, wd, ht)) => {
