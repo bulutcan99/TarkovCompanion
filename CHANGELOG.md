@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.2 (2026-12-05)
 - New look: a calmer near-black theme with thin borders, quiet tabs, pill chips and small uppercase section labels across every page, dialog and overlay.
 - New **Overview** home page: the map with the most work for your active quests, the next quest to take and why, progress toward Kappa and Lightkeeper, items and hideout progress, trader loyalty and your weekly pace. The app opens on the page you used last; a new raid brings the map forward. **Ctrl+0** opens it.
 - Quests: favorites on top, hide quests, group the list by map, "opens N" on each card and a **Helps unlock** list in each quest.
