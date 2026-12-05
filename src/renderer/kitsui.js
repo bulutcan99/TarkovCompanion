@@ -157,6 +157,61 @@ function kitSearchHtml() {
     .join('')}</ul>`;
 }
 
+// ---------- shopping list for what's missing ----------
+// Buying is always done by the player in the game: the app only says where it's cheapest, copies a name for the flea
+// search box and keeps the ticks. It never clicks or buys anything.
+function kitBuy(id) {
+  const it = itemOf(id);
+  if (!it) return null;
+  const lvl = state.progress.level;
+  const opts = [];
+  if (it.buy) opts.push({ price: it.buy.price, trader: it.buy.trader, level: it.buy.level });
+  if (fleaOpen() && it.flea && !(lvl && it.fleaMinLevel && lvl < it.fleaMinLevel)) opts.push({ price: it.flea, flea: true });
+  return opts.sort((a, b) => a.price - b.price)[0] || null;
+}
+
+function kitShopHtml(lc) {
+  const bought = new Set(lc.bought || []);
+  const groups = new Map(); // where to buy -> rows
+  let left = 0;
+  let leftN = 0;
+  for (const m of lc.missing) {
+    const n = Math.max(1, m.need - m.have);
+    const src = kitBuy(m.id);
+    const key = !src ? '~none' : src.flea ? '~flea' : src.trader;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ id: m.id, n, src, done: bought.has(m.id) });
+    if (!bought.has(m.id)) {
+      leftN++;
+      if (src) left += src.price * n;
+    }
+  }
+  // traders first (most items first), then the flea market, then what can't be bought
+  const rank = (k) => (k === '~flea' ? 1 : k === '~none' ? 2 : 0);
+  const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || groups.get(b).length - groups.get(a).length || a.localeCompare(b));
+  const title = (k) => (k === '~flea' ? T('Bit pazarı') : k === '~none' ? T('Tüccarda ve bit pazarında yok') : k);
+  const rows = (list) =>
+    list
+      .map((r) => {
+        const name = itName(r.id);
+        const price = r.src ? `<span class="kt-price">${rub(r.src.price * r.n)}${r.n > 1 ? `<small>${esc(T('{n} × {p}', { n: r.n, p: rub(r.src.price) }))}</small>` : ''}</span>` : '';
+        const ll = r.src?.trader ? `<span class="tag">LL${r.src.level}</span>` : '';
+        return `<li class="${r.done ? 'done' : ''}">
+          <button class="kt-tick" data-kbought="${r.id}" aria-pressed="${r.done}" title="${esc(r.done ? T('Alınmadı olarak işaretle') : T('Aldım olarak işaretle'))}">${r.done ? '☑' : '☐'}</button>
+          ${itemImg(r.id, 'kt-ico')}
+          <button class="kt-copy" data-kcopy="${esc(name)}" title="${esc(T('Adı kopyala (bit pazarı aramasına Ctrl+V)'))}"><b>${esc(name)}</b>${r.n > 1 ? ` ×${r.n}` : ''}</button>
+          ${ll}${price}</li>`;
+      })
+      .join('');
+  return `<div class="kt-shop">
+    <div class="kt-shop-head"><b>${esc(T('Alışveriş listesi'))}</b><span class="muted small">${
+      leftN ? esc(T('{n} eşya · toplam {sum}', { n: leftN, sum: rub(left) })) : esc(T('Hepsi alındı ✓'))
+    }</span></div>
+    ${order.map((k) => `<div class="label">${esc(title(k))}</div><ul class="kt-shop-list">${rows(groups.get(k))}</ul>`).join('')}
+    <p class="muted small">${esc(T('Satın almayı oyunda sen yaparsın: bir eşyanın adına tıkla, kopyalanır; bit pazarı aramasına Ctrl+V ile yapıştır. Fiyatlar tarkov.dev ortalamaları, oyundakinden biraz farklı olabilir.'))}</p>
+  </div>`;
+}
+
 function kitResultHtml(kit) {
   const lc = kitst.data.lastCheck;
   if (!lc || lc.kitId !== kit.id) return `<div class="muted small">${esc(T('Bu kit henüz kontrol edilmedi.'))}</div>`;
@@ -183,6 +238,7 @@ function kitResultHtml(kit) {
     lc.missing.length ? esc(T('{n} eksik', { n: lc.missing.length })) : esc(T('Kit tamam ✓'))
   } <span class="muted small">· ${esc(T('{n} dk önce', { n: ago }))} · ${esc(lc.files.join(', '))}</span></div>
     <ul class="kt-res">${rows}</ul>
+    ${lc.missing.length ? kitShopHtml(lc) : ''}
     ${qRows ? `<div class="label">${esc(T('Görev eşyaları ({map})', { map: qMapName }))}</div><ul class="kt-res">${qRows}</ul>` : ''}
     ${extra.length ? `<details class="small"><summary>${esc(T('Kitte olmayan, tanınan eşyalar ({n})', { n: extra.length }))}</summary><div class="kt-extra">${extra.map(([id, n]) => `<span>${esc(itShort(id))}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div></details>` : ''}`;
 }
@@ -288,7 +344,7 @@ function initKitsUi() {
   const root = $('page-kits');
   if (!root) return;
   root.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-ksel],[data-kactive],[data-knew],[data-kcreate],[data-kdup],[data-kremove],[data-kadd],[data-kinc],[data-kdec],[data-kdel],[data-kcheck],[data-kpick]');
+    const t = e.target.closest('[data-ksel],[data-kactive],[data-knew],[data-kcreate],[data-kdup],[data-kremove],[data-kadd],[data-kinc],[data-kdec],[data-kdel],[data-kcheck],[data-kpick],[data-kbought],[data-kcopy]');
     if (!t) return;
     const ds = t.dataset;
     if (ds.kactive) {
@@ -333,7 +389,17 @@ function initKitsUi() {
         return k;
       });
     } else if (ds.kdel) return kitMutate((k) => ({ ...k, items: k.items.filter((i) => i.id !== ds.kdel) }));
-    else if (ds.kcheck) return runKitCheck({});
+    else if (ds.kbought) {
+      const lc = kitst.data.lastCheck;
+      const set = new Set(lc.bought || []);
+      set.has(ds.kbought) ? set.delete(ds.kbought) : set.add(ds.kbought);
+      await kitsSave({ lastCheck: { ...lc, bought: [...set] } });
+    } else if (ds.kcopy) {
+      return navigator.clipboard
+        .writeText(ds.kcopy)
+        .then(() => toast(T('Kopyalandı: {name}', { name: ds.kcopy }), { type: 'ok', ms: 1800 }))
+        .catch(() => toast(T('Kopyalanamadı; adı seçip Ctrl+C ile kopyala.'), { type: 'err' }));
+    } else if (ds.kcheck) return runKitCheck({});
     else if (ds.kpick) return runKitCheck({ pick: true });
     renderKits();
   });

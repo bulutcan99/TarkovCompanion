@@ -48,5 +48,15 @@
   "Resim açılamadı": "Couldn't open the image",
   "Sayfalar: Harita, Ağaç, Eşyalar, Hideout, Tüccarlar, Raid, Intel, Kitler": "Pages: Map, Tree, Items, Hideout, Traders, Raids, Intel, Kits",
   "{name}: {n} eksik — {list}": "{name}: {n} missing — {list}",
-  "Raid öncesi hatırlatma — {name}: eksik {list}": "Before you deploy — missing from {name}: {list}"
+  "Raid öncesi hatırlatma — {name}: eksik {list}": "Before you deploy — missing from {name}: {list}",
+  "Tüccarda ve bit pazarında yok": "Not sold by traders or on the flea market",
+  "{n} × {p}": "{n} × {p}",
+  "Alınmadı olarak işaretle": "Mark as not bought",
+  "Aldım olarak işaretle": "Mark as bought",
+  "Adı kopyala (bit pazarı aramasına Ctrl+V)": "Copy the name (Ctrl+V into the flea market search)",
+  "{n} eşya · toplam {sum}": "{n} items · {sum} in total",
+  "Hepsi alındı ✓": "All bought ✓",
+  "Satın almayı oyunda sen yaparsın: bir eşyanın adına tıkla, kopyalanır; bit pazarı aramasına Ctrl+V ile yapıştır. Fiyatlar tarkov.dev ortalamaları, oyundakinden biraz farklı olabilir.": "You do the buying in the game: click an item's name to copy it, then paste it into the flea market search with Ctrl+V. Prices are tarkov.dev averages and may differ a little from the game.",
+  "Kopyalandı: {name}": "Copied: {name}",
+  "Kopyalanamadı; adı seçip Ctrl+C ile kopyala.": "Couldn't copy; select the name and press Ctrl+C."
 }

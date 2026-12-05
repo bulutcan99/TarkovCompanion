@@ -191,6 +191,9 @@ pub fn clean_kits(d: &Value) -> Value {
                 .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
                 .take(40)
                 .collect();
+            // shopping list: missing items the user ticked as bought since this check
+            let bought: Vec<Value> =
+                lc.get("bought").and_then(Value::as_array).unwrap_or(&empty).iter().filter(|b| is_id(Some(b))).take(80).cloned().collect();
             json!({
                 "at": num(num_or(lc.get("at"), 0.0)),
                 "kitId": if truthy(lc.get("kitId")) { js_string(&lc["kitId"]) } else { String::new() },
@@ -199,6 +202,7 @@ pub fn clean_kits(d: &Value) -> Value {
                 "missing": missing,
                 "quest": quest,
                 "questMap": quest_map,
+                "bought": bought,
             })
         }
         _ => Value::Null,
@@ -601,7 +605,7 @@ mod tests {
         let d = clean_kits(&json!({
             "active": "nope",
             "kits": [{ "id": "k1", "name": "", "items": [{ "id": a, "count": 0 }, { "id": "bad", "count": 3 }, { "id": c, "count": 500 }] }],
-            "lastCheck": { "at": 5, "kitId": "k1", "files": ["x.png"], "found": { a.clone(): 2, "bad": 1 }, "missing": [{ "id": c, "need": 2, "have": 0 }] },
+            "lastCheck": { "at": 5, "kitId": "k1", "files": ["x.png"], "found": { a.clone(): 2, "bad": 1 }, "missing": [{ "id": c, "need": 2, "have": 0 }], "bought": [c.clone(), "bad"] },
         }));
         assert_eq!(d["active"], "k1");
         assert_eq!(d["kits"][0]["name"], "Kit 1");
@@ -610,6 +614,7 @@ mod tests {
         assert_eq!(d["remind"], true);
         assert_eq!(d["lastCheck"]["at"], 5);
         assert_eq!(d["lastCheck"]["missing"], json!([{ "id": c, "need": 2, "have": 0 }]));
+        assert_eq!(d["lastCheck"]["bought"], json!([c]));
         // empty input
         let e = clean_kits(&json!({}));
         assert_eq!(e, json!({ "version": 1, "active": null, "kits": [], "lastCheck": null, "remind": true }));

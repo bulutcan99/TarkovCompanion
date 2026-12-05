@@ -67,6 +67,19 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .kt-res-head { font-weight: 700; padding: 6px 8px; border-radius: 6px; }
 .kt-res-head.ok { background: var(--ok-soft); color: var(--ok); }
 .kt-res-head.bad { background: var(--bad-soft); color: var(--bad); }
+.kt-shop { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--well); }
+.kt-shop-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.kt-shop .label { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.kt-shop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.kt-shop-list li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.kt-shop-list li.done { opacity: .5; }
+.kt-shop-list li.done .kt-copy b { text-decoration: line-through; }
+#page-kits .kt-tick { border: none; background: none; padding: 0 2px; font-size: 18px; line-height: 1; color: var(--muted); }
+#page-kits .kt-tick[aria-pressed="true"] { color: var(--ok); }
+#page-kits .kt-copy { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#page-kits .kt-copy:hover b { color: var(--accent); text-decoration: underline; }
+.kt-price { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kt-price small { color: var(--muted); font-size: 11px; }
 .kt-extra { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0; }
 .kt-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .kt-empty { padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }

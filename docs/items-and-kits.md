@@ -40,6 +40,7 @@ List the gear you take into every raid once (for example "Customs kit": Gamma, 2
 
 - In game, open **Character → Gear** (or the pre-raid inventory) and take a screenshot. Within a few seconds the app reads it and tells you what's missing, by notification and voice: "Customs kit: 2 missing — Salewa, Morphine 0/2".
 - When a match is found or the map is loading, you get a reminder if something was still missing.
+- **Shopping list:** under the check result, the missing items are listed by where they're cheapest: the trader (with the loyalty level the offer needs) or the flea market, with the price for the count you need and a total. Click a name to copy it, then paste it into the flea market search with Ctrl+V. Tick ☐ what you've bought; ticked items drop out of the total, and the next check starts a fresh list. You always buy in the game yourself: the app never clicks or buys anything. Prices are tarkov.dev averages, so they can differ a little from the game.
 - **Quest items:** when ticked, the check also covers the keys and items to plant for your active quests on the selected map. Keys may sit in a key case, which the screenshot doesn't show.
 - **Create a kit from a screenshot** fills a kit from your current gear; remove extras with ✕.
 - Items in grids (pockets, rig, backpack, secure container, open cases) are recognized by icon. Items in equipment slots (weapons, armor, helmet, headset, container, knife) and special slots (CMS, compass…) are recognized by their short-name text. The stash on the right and the quick-access bar aren't counted.
