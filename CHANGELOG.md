@@ -9,6 +9,11 @@
 - Fixed: Raids and Kits stayed stuck on loading when their files couldn't be read; they now show the error with a Retry button. Saving a kit, saving a map marker, copying the squad code and opening the phone map or squad window now tell you when they fail.
 - Fixed: a hideout or custom timer that couldn't be set (over 30 timers, or longer than 30 days) failed silently; it now says why.
 - Fixed: a new screenshot that arrived while a kit was being read was skipped.
+- Layout pass from a Better Design review:
+  - Small controls are easier to hit: checkboxes, the ☆ buttons on quests and items, the mode badge, the item +/− buttons and the small links now have a click area of at least 24 px.
+  - Spacing in the quest sidebar, trader cards, Raids, Kits and the Flea page is more even.
+  - The price alert dialog has one main button: Save. Remove is a quieter button on the left.
+  - The Flea page's "how price alerts work" box is now folded and opens on click, and it remembers whether you left it open.
 - Fixed: the command palette lost focus when clicking inside it; the Session page showed map ids instead of map names; the Item Finder kept showing the old scan result after you typed a new search; the trader inventory showed the mode id instead of its name; the boss table on Raid Intel was misaligned.
 
 ## 1.1.0-beta.5 (2026-12-05)

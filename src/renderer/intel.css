@@ -90,3 +90,8 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 #page-intel .in-maptabs button { padding: 3px 9px; font-size: 12px; border-radius: 12px; }
 #page-intel .in-maptabs button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 400; }
 #page-kits label.check { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+
+/* Better Design review: even gaps in the Check column, 24px star target */
+.kt-check > .row { margin: 0; }
+#kProg:empty, #kRes:empty { display: none; }
+#page-kits .kt-star { min-width: 24px; min-height: 24px; }

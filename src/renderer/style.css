@@ -378,7 +378,7 @@ table.raid-maps td.bar i { display: block; height: 8px; border-radius: 4px; back
 .tag.a { background: #4a3d1c; color: var(--accent); }
 .tag .fir { margin-left: 2px; }
 .have { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; width: 104px; justify-content: center; font-variant-numeric: tabular-nums; }
-.have button { width: 22px; height: 22px; border-radius: 5px; background: var(--card); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; line-height: 1; padding: 0; }
+.have button { width: 24px; height: 24px; border-radius: 5px; background: var(--card); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; line-height: 1; padding: 0; }
 .have button:hover { border-color: var(--accent); color: var(--accent); }
 .have span { min-width: 46px; text-align: center; }
 .have .bar { width: 100%; height: 3px; background: var(--chip); border-radius: 2px; overflow: hidden; }
@@ -595,7 +595,7 @@ button.primary:hover { filter: brightness(1.08); }
 .trust li::before { content: '✓'; position: absolute; left: 12px; top: 10px; width: 18px; height: 18px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .trust b { color: var(--text); }
 
-.logo-img { width: 26px; height: 26px; border-radius: 7px; flex: none; display: block; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+.logo-img { width: 26px; height: 26px; border-radius: 7px; flex: none; display: block; }
 .fd-head .logo-img { width: 24px; height: 24px; }
 
 /* scan result strip (Find item) */
@@ -1020,3 +1020,38 @@ input.fav-target.price { width: 84px; }
 .in-table.bosses td.num { text-align: left; }
 .in-table.bosses .in-bar { margin-left: 0; width: 120px; }
 .in-table.bosses .in-bar span { display: block; text-align: right; }
+
+/* Better Design review (2026-12-05): click targets of at least 24x24px, one gap per container */
+.check { min-height: 24px; }
+.check input[type=checkbox] { width: 16px; height: 16px; margin: 0 2px 0 0; }
+.qstar, .istar { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 0; margin: -6px 2px -6px -5px; vertical-align: middle; }
+.istar { margin: -6px -4px -6px 0; }
+#modeBadge { min-height: 24px; padding: 3px 10px; }
+.ov-link.inline { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 6px; }
+summary { padding-block: 3px; }
+#quests { gap: 8px; }
+#quests > .row, #quests > .tabs, #quests > #questList { margin-top: 0; margin-bottom: 0; }
+#questStatus:empty { display: none; }
+.stats-box { margin: 0; }
+#page-raids > * + * { margin-top: 12px; }
+.trader .body { gap: 6px; }
+.trader .qc, .trader .tr-actions { margin-top: 0; }
+.trader .tr-actions button:not(.primary) { background: transparent; }
+#modalButtons button:not(.primary) { background: transparent; }
+#modalButtons button:not(.primary):not(.danger) { border-color: transparent; }
+#modalButtons button.danger { margin-right: auto; }
+.flea-main { display: flex; flex-direction: column; gap: 12px; }
+.flea-main > .label { margin: 0; }
+.flea-table, .flea-empty { margin-top: 0; }
+#fleaSugBox:empty { display: none; }
+.flea-side .ov-facts span.label { display: block; min-height: 2lh; }
+.flea-side .ov-link { min-height: 24px; padding: 4px 11px; }
+.flea-how > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.flea-how > summary::-webkit-details-marker { display: none; }
+.flea-how > summary::after { content: '▾'; color: var(--muted); }
+.flea-how[open] > summary::after { content: '▴'; }
+.flea-how[open] > summary { margin-bottom: 8px; }
+.trader .tr-actions button:not(.primary):hover { background: var(--hover); }
+.irow .nm .istar { margin: 0 6px 0 -4px; }
+.check input[type=checkbox] { flex: none; }
+.flea-how > summary { min-height: 24px; }

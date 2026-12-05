@@ -89,8 +89,8 @@ function renderFlea() {
         })
         .join('')}</tbody></table>`
     : `<div class="flea-empty"><b>${T('Henüz fiyat alarmın yok')}</b><span class="muted">${T('Yukarıdan bir eşya ara ya da Eşyalar sayfasında bir eşyaya sağ tıkla.')}</span></div>`;
-  const how = `<div class="ov-box flea-how">
-      <div class="label">${T('Fiyat alarmı nasıl çalışır')}</div>
+  const how = `<details class="ov-box flea-how" ${localStorage.getItem('fleaHowOpen') === '1' ? 'open' : ''}>
+      <summary class="label">${T('Fiyat alarmı nasıl çalışır')}</summary>
       <ul>
         <li>${T('Uygulamanın içinde, bu bilgisayarda çalışır. Oyuna ya da bit pazarına bağlanmaz; tarkov.dev’in ücretsiz fiyat verisini okur.')}</li>
         <li>${T('Fiyat: tarkov.dev’in 24 saatlik bit pazarı ortalaması (yoksa son en düşük fiyat), seçili oyun modu için.')}</li>
@@ -100,7 +100,7 @@ function renderFlea() {
         <li>${T('Canlı ilan takibi değildir: tek bir ucuz ilanı değil, genel fiyatın düşmesini yakalar.')}</li>
         <li>${T('Bit pazarı açılmadıysa (seviyen {n} altındaysa) alarmlar kontrol edilmez.', { n: d.flea.minPlayerLevel })}</li>
       </ul>
-    </div>`;
+    </details>`;
   const side = `<div class="ov-box flea-side">
       <div class="label">${T('Bit pazarı bilgileri')}</div>
       <div class="ov-facts">
@@ -108,7 +108,7 @@ function renderFlea() {
         <div><span class="label">${T('Alarm')}</span><b>${rows.length}</b></div>
         <div><span class="label">${T('Sınırın altında')}</span><b class="${below ? 'ok' : ''}">${below}</b></div>
       </div>
-      <button class="ov-link inline" data-fleacheap="1">${T('Tüccarda bit pazarından ucuz olanlar →')}</button>
+      <button class="ov-link" data-fleacheap="1">${T('Tüccarda bit pazarından ucuz olanlar →')}</button>
     </div>`;
   root.innerHTML = `<div class="flea-wrap">${head}
     <div class="flea-grid">
@@ -125,6 +125,8 @@ function renderFlea() {
 function wireFlea() {
   if (!IS_MAIN || !$('page-flea')) return;
   const root = $('page-flea');
+  // Remember whether the help box is open (toggle doesn't bubble, so listen in the capture phase)
+  root.addEventListener('toggle', (e) => e.target.classList?.contains('flea-how') && localStorage.setItem('fleaHowOpen', e.target.open ? '1' : '0'), true);
   root.addEventListener('input', (e) => {
     if (e.target.id !== 'fleaSearch') return;
     flea.q = e.target.value;

@@ -97,6 +97,15 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .background_color(tauri::window::Color(0x14, 0x16, 0x1a, 0xff))
         .visible(true)
         .build()?;
+    // Test mode only: TQ_SELFTEST_POS="x,y" opens the window there (e.g. on a second monitor)
+    if std::env::var("TQ_SELFTEST").is_ok() {
+        if let Some((x, y)) = std::env::var("TQ_SELFTEST_POS").ok().and_then(|p| {
+            let (x, y) = p.split_once(',')?;
+            Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))
+        }) {
+            let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+    }
     w.on_window_event(|e| {
         if let tauri::WindowEvent::Destroyed = e {
             // when the main window closes, the overlays close too
