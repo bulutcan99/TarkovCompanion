@@ -1,6 +1,6 @@
 'use strict';
 /* global tq, state, $, esc, page, IS_MAIN, questStatus, suggestions, questMaps, revealQuest, showPage, setMap, setQuestWithChain, buildGraph, graph,
-   idb, needsOf, needList, haveOf, changeHave, itemOf, itemImg, openItem, loadItemDb, hs, loadHideout, loadTraders, runWizard */
+   idb, needsOf, needList, haveOf, firOf, coverNeed, firStepper, coverage, changeHave, itemOf, itemImg, openItem, loadItemDb, hs, loadHideout, loadTraders, runWizard */
 // Overview page (home): what to do next, how far you are (quests, Kappa, Lightkeeper, items, hideout),
 // trader loyalty and how many quests you finished each week. Everything comes from your own progress file.
 
@@ -58,11 +58,11 @@ function itemCounts() {
     if (CURRENCY.has(id)) continue;
     const n = needsOf(id);
     if (!n.total) continue;
-    const have = haveOf(id);
+    const c = coverage(id, n); // FiR needs count only FiR items
     q.need += n.quest;
-    q.have += Math.min(have, n.quest);
+    q.have += c.quest;
     h.need += n.hideout;
-    h.have += Math.min(Math.max(0, have - n.quest), n.hideout);
+    h.have += c.hideout;
   }
   return { q, h };
 }
@@ -129,24 +129,28 @@ function kappaItems() {
   return out;
 }
 
-const kappaOk = (i) => !!state.progress.objectives[i.obj] || haveOf(i.id) >= i.count;
+// Collector wants found-in-raid items
+const kappaOk = (i) => !!state.progress.objectives[i.obj] || (i.fir ? firOf(i.id) : haveOf(i.id)) >= i.count;
 
 // ---------- items to collect, counted right here with −/+ ----------
-// One tile per item: icon, name, collected / needed and −/+ (Shift: 10). The icon opens the item on the Items page.
-function ovItemTile(id, need, o = {}) {
+// One tile per item: icon, name, collected / needed with −/+ (Shift: 10), and a FiR counter when some must be found in raid.
+// The icon opens the item on the Items page.
+function ovItemTile(id, need, firNeed, o = {}) {
   const it = itemOf(id);
   const have = haveOf(id);
-  const ok = o.ok ?? (need > 0 && have >= need);
-  const p = need ? Math.min(100, Math.round((have / need) * 100)) : 0;
+  const got = coverNeed(id, need, firNeed);
+  const ok = o.ok ?? (need > 0 && got >= need);
+  const p = need ? Math.min(100, Math.round((got / need) * 100)) : 0;
   const name = it?.name || id;
-  return `<div class="ov-it${ok ? ' ok' : ''}" data-ovit="${id}" data-need="${need}"${o.kappa ? ' data-kappa="1"' : ''}${o.fir ? ' data-fir="1"' : ''}>
-    <button class="ov-it-img" data-ovitem="${id}" title="${esc(name)}${o.fir ? ' · FiR' : ''}">${itemImg(id)}</button>
-    <div class="ov-it-nm" title="${esc(name)}">${esc(it?.short || name)}${o.fir ? ' <i class="fir">FiR</i>' : ''}</div>
+  return `<div class="ov-it${ok ? ' ok' : ''}" data-ovit="${id}" data-need="${need}" data-firneed="${firNeed}"${o.kappa ? ' data-kappa="1"' : ''}>
+    <button class="ov-it-img" data-ovitem="${id}" title="${esc(name)}">${itemImg(id)}</button>
+    <div class="ov-it-nm" title="${esc(name)}">${esc(it?.short || name)}</div>
     <div class="ov-it-have">
       <button data-ovdec="${id}" title="${esc(T('Bir azalt (Shift: 10)'))}" aria-label="${esc(T('Bir azalt'))}">−</button>
-      <span>${ok && have < need ? '✓' : `<b>${have}</b>/${need}`}</span>
+      <span>${ok && got < need ? '✓' : `<b>${have}</b>/${need}`}</span>
       <button data-ovinc="${id}" title="${esc(T('Bir artır (Shift: 10)'))}" aria-label="${esc(T('Bir artır'))}">+</button>
     </div>
+    ${firStepper(id, firNeed)}
     <div class="pbar ${ok ? 'ok' : ''}"><i style="width:${ok ? 100 : p}%"></i></div>
   </div>`;
 }
@@ -159,14 +163,15 @@ const OV_ITEM_F = [
   ['next', 'Sıradaki hideout'],
   ['fir', 'Sadece FiR'],
 ];
-// Rows for the current filter: { id, need, fir }
+// Rows for the current filter: { id, need, firNeed }
 function ovItemRows() {
   const f = ov.items.f;
   const out = [];
   for (const { id, n } of needList(f === 'next' ? 'hideout' : f)) {
     const need = f === 'next' ? n.nextHideout : f === 'fir' ? n.fir : n.total;
     if (!need) continue;
-    out.push({ id, need, fir: f === 'fir' || n.fir >= need });
+    const firNeed = f === 'next' ? Math.min(n.hideoutFir, need) : f === 'fir' ? need : Math.min(n.fir, need);
+    out.push({ id, need, firNeed });
   }
   return out;
 }
@@ -174,14 +179,15 @@ function ovItemsListHtml() {
   const q = ov.items.q.trim().toLocaleLowerCase();
   let rows = ovItemRows();
   const total = rows.length;
-  const done = rows.filter((r) => haveOf(r.id) >= r.need).length;
+  const got = (r) => coverNeed(r.id, r.need, r.firNeed);
+  const done = rows.filter((r) => got(r) >= r.need).length;
   if (q) rows = rows.filter((r) => `${itemOf(r.id)?.name || ''} ${itemOf(r.id)?.short || ''}`.toLocaleLowerCase().includes(q));
-  if (ov.items.hideDone) rows = rows.filter((r) => haveOf(r.id) < r.need);
+  if (ov.items.hideDone) rows = rows.filter((r) => got(r) < r.need);
   // the most still missing first, then by name
-  const left = (r) => r.need - Math.min(haveOf(r.id), r.need);
+  const left = (r) => r.need - got(r);
   rows.sort((a, b) => left(b) - left(a) || (itemOf(a.id)?.name || '').localeCompare(itemOf(b.id)?.name || ''));
   const grid = rows.length
-    ? `<div class="ov-items">${rows.map((r) => ovItemTile(r.id, r.need, { fir: r.fir })).join('')}</div>`
+    ? `<div class="ov-items">${rows.map((r) => ovItemTile(r.id, r.need, r.firNeed)).join('')}</div>`
     : `<p class="muted">${total && !q ? T('Bu listedeki her şeyi topladın.') : T('Eşleşen eşya yok.')}</p>`;
   return `<div class="muted small">${T('{done} / {total} eşya tamam', { done, total })}</div>${grid}`;
 }
@@ -231,7 +237,7 @@ function goalHtml() {
     ? `<div class="label" style="margin-top:6px">${T('Kappa eşyaları')} <span class="muted" id="ovKDone">${itemsDone}/${items.length}</span></div>
       <div class="ov-items">${items
         .sort((a, b) => kappaOk(a) - kappaOk(b))
-        .map((i) => ovItemTile(i.id, i.count, { fir: i.fir, ok: kappaOk(i), kappa: true }))
+        .map((i) => ovItemTile(i.id, i.count, i.fir ? i.count : 0, { ok: kappaOk(i), kappa: true }))
         .join('')}</div>`
     : g === 'kappa'
       ? `<p class="muted small">${T('Yükleniyor…')}</p>`
@@ -494,11 +500,11 @@ function ovRefreshItem(id) {
   if (!root) return;
   for (const el of root.querySelectorAll(`.ov-it[data-ovit="${id}"]`)) {
     const need = +el.dataset.need;
-    const fir = !!el.dataset.fir;
+    const firNeed = +el.dataset.firneed || 0;
     if (el.dataset.kappa) {
       const i = (kappaItems() || []).find((x) => x.id === id);
-      el.outerHTML = ovItemTile(id, need, { fir, kappa: true, ok: i ? kappaOk(i) : undefined });
-    } else el.outerHTML = ovItemTile(id, need, { fir });
+      el.outerHTML = ovItemTile(id, need, firNeed, { kappa: true, ok: i ? kappaOk(i) : undefined });
+    } else el.outerHTML = ovItemTile(id, need, firNeed);
   }
   if ($('ovCards')) $('ovCards').innerHTML = progressCardsHtml();
   const ki = kappaItems();
@@ -506,7 +512,7 @@ function ovRefreshItem(id) {
   const sum = root.querySelector('#ovItemList > .small');
   if (sum) {
     const rows = ovItemRows();
-    sum.textContent = T('{done} / {total} eşya tamam', { done: rows.filter((r) => haveOf(r.id) >= r.need).length, total: rows.length });
+    sum.textContent = T('{done} / {total} eşya tamam', { done: rows.filter((r) => coverNeed(r.id, r.need, r.firNeed) >= r.need).length, total: rows.length });
   }
 }
 function ovRedrawItemList() {
@@ -534,10 +540,12 @@ function wireOverview() {
   $('page-overview').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.ovinc || b.dataset.ovdec) {
-      const id = b.dataset.ovinc || b.dataset.ovdec;
+    const d = b.dataset;
+    if (d.ovinc || d.ovdec || d.firinc || d.firdec) {
+      // the FiR −/+ change the found-in-raid count (and the total with it)
+      const id = d.ovinc || d.ovdec || d.firinc || d.firdec;
       const step = e.shiftKey ? 10 : 1;
-      const saved = changeHave(id, b.dataset.ovinc ? step : -step);
+      const saved = changeHave(id, d.ovinc || d.firinc ? step : -step, !!(d.firinc || d.firdec));
       ovRefreshItem(id); // the count is already updated locally
       await saved;
       return ovRefreshItem(id);

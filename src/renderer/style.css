@@ -1074,3 +1074,13 @@ summary { padding-block: 3px; }
 .ov-it-have button:hover { border-color: var(--accent); color: var(--accent); }
 .ov-it .pbar { width: 100%; }
 #factionSel { width: 104px; flex: none; }
+/* FiR counter under the collected count (Items and Overview) */
+.have-fir { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; font-size: 11px; font-variant-numeric: tabular-nums; }
+.have-fir button { width: 24px; height: 24px; border-radius: 5px; background: var(--card); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; line-height: 1; padding: 0; }
+.have-fir button:hover { border-color: var(--accent); color: var(--accent); }
+.have-fir span { min-width: 46px; text-align: center; color: var(--muted); }
+/* item detail: the need on top, the two counters below it */
+.need-box:has(.have-fir) { flex-direction: column; align-items: stretch; }
+.have.big:has(.have-fir) { flex-wrap: wrap; justify-content: flex-start; }
+.have.big .have-fir { width: auto; justify-content: flex-start; font-size: 13px; }
+.have.big .have-fir span { min-width: 80px; }

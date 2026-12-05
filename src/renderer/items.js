@@ -46,6 +46,34 @@ const itemFav = JSON.parse(localStorage.getItem('itemFav') || '{}');
 const saveItemFav = () => localStorage.setItem('itemFav', JSON.stringify(itemFav));
 const starBtn = (id) => `<button class="istar${id in itemFav ? ' on' : ''}" data-istar="${id}" title="${esc(id in itemFav ? T('Takipten çıkar') : T('Takip et'))}">${id in itemFav ? '★' : '☆'}</button>`;
 const haveOf = (id) => state.progress.items?.[id] || 0;
+// How many of the collected ones are found in raid (part of haveOf, never more)
+const firOf = (id) => Math.min(state.progress.itemsFir?.[id] || 0, haveOf(id));
+// How much of a need your items cover. FiR needs take FiR items only; the other needs use non-FiR items first,
+// then any FiR items left over. n: needsOf(id) (or a needScope of it).
+function coverage(id, n) {
+  let fir = firOf(id);
+  let any = haveOf(id) - fir;
+  const take = (need, firNeed) => {
+    const a = Math.min(fir, firNeed);
+    fir -= a;
+    const b = Math.min(any, need - firNeed);
+    any -= b;
+    const c = Math.min(fir, need - firNeed - b);
+    fir -= c;
+    return a + b + c;
+  };
+  const quest = take(n.quest || 0, n.questFir || 0);
+  const hideout = take(n.hideout || 0, n.hideoutFir || 0);
+  return { quest, hideout, total: quest + hideout };
+}
+// One need of `need` items, `firNeed` of them FiR: how many your items cover
+const coverNeed = (id, need, firNeed) => coverage(id, { quest: need, questFir: firNeed }).total;
+const gotOf = (id, n) => coverage(id, n).total;
+// The FiR counter under the collected one: shown when some of the need has to be found in raid
+const firStepper = (id, firNeed) =>
+  firNeed
+    ? `<div class="have-fir" title="${esc(T('Raid’de bulunmuş (FiR) olanlar. Görev teslimleri çoğunlukla FiR ister.'))}"><button data-firdec="${id}" aria-label="${esc(T('FiR bir azalt'))}">−</button><span><i class="fir">FiR</i> <b>${firOf(id)}</b>/${firNeed}</span><button data-firinc="${id}" aria-label="${esc(T('FiR bir artır'))}">+</button></div>`
+    : '';
 const fleaOpen = () => !(state.progress.level && idb.data && state.progress.level < idb.data.flea.minPlayerLevel);
 function bestBuy(id) {
   const it = itemOf(id);
@@ -142,7 +170,7 @@ function renderItems() {
   $('itemNeedFilter').hidden = idb.tab !== 'need';
   for (const b of document.querySelectorAll('#itemNeedFilter [data-nf]')) {
     b.classList.toggle('active', b.dataset.nf === idb.filter);
-    if (idb.data && idb.tab === 'need') b.innerHTML = `${esc(b.dataset.label || (b.dataset.label = b.textContent))}<span class="n">${needList(b.dataset.nf).filter((r) => haveOf(r.id) < r.n.total).length}</span>`;
+    if (idb.data && idb.tab === 'need') b.innerHTML = `${esc(b.dataset.label || (b.dataset.label = b.textContent))}<span class="n">${needList(b.dataset.nf).filter((r) => gotOf(r.id, r.n) < r.n.total).length}</span>`;
   }
   if (!idb.data) {
     $('itemsList').innerHTML = idb.error
@@ -158,12 +186,12 @@ function renderItems() {
   if (idb.tab === 'need') {
     const rows = needList().filter((r) => matches(r.id, q));
     rows.sort((a, b) => {
-      const ra = Math.max(0, a.n.total - haveOf(a.id)) > 0 ? 0 : 1;
-      const rb = Math.max(0, b.n.total - haveOf(b.id)) > 0 ? 0 : 1;
+      const ra = gotOf(a.id, a.n) < a.n.total ? 0 : 1;
+      const rb = gotOf(b.id, b.n) < b.n.total ? 0 : 1;
       return ra - rb || b.n.fir - a.n.fir || b.n.total - a.n.total;
     });
-    const missing = rows.filter((r) => haveOf(r.id) < r.n.total);
-    const cost = missing.reduce((s, r) => s + (bestBuy(r.id)?.price || 0) * (r.n.total - haveOf(r.id)), 0);
+    const missing = rows.filter((r) => gotOf(r.id, r.n) < r.n.total);
+    const cost = missing.reduce((s, r) => s + (bestBuy(r.id)?.price || 0) * (r.n.total - gotOf(r.id, r.n)), 0);
     $('itemsStatus').textContent = T('{n} eşya · {m} tanesi eksik · eksikleri almak ~{cost}', { n: rows.length, m: missing.length, cost: rub(cost) });
     html = rows.map((r) => needRow(r.id, r.n)).join('') || `<p class="muted pad">${T('Bu süzgeçte gereken eşya yok. Görev ve hideout seviyelerini girdiysen tebrikler!')}</p>`;
   } else if (idb.tab === 'keys') {
@@ -213,8 +241,9 @@ function priceTag(id) {
 function needRow(id, n) {
   const it = itemOf(id);
   const have = haveOf(id);
-  const done = have >= n.total && n.total > 0;
-  const pct = n.total ? Math.min(100, Math.round((have / n.total) * 100)) : 0;
+  const got = coverage(id, n).total;
+  const done = got >= n.total && n.total > 0;
+  const pct = n.total ? Math.min(100, Math.round((got / n.total) * 100)) : 0;
   const tags = [];
   if (n.quest) tags.push(`<span class="tag q">${T('Görev')} ${n.quest}${n.questFir ? ` <i class="fir">FiR ${n.questFir}</i>` : ''}</span>`);
   else if (n.alt && n.questRefs.length) tags.push(`<span class="tag q" title="${T('Birkaç eşyadan biri yeterli')}">${T('Görev (seçenekli)')}</span>`);
@@ -226,6 +255,7 @@ function needRow(id, n) {
       <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
       <span><b>${have}</b>/${n.total || '?'}</span>
       <button data-inc="${id}" title="${T('Bir artır')}">+</button>
+      ${firStepper(id, n.fir)}
       <div class="bar"><i style="width:${pct}%"></i></div>
     </div>
     ${priceTag(id)}
@@ -433,7 +463,7 @@ function itemDetailHtml(id, { compact = false } = {}) {
     </div>
     ${typeof sqNeedLine === 'function' ? sqNeedLine(id) : ''}
     ${n.total || n.questRefs.length ? `<div class="need-box"><div>${T('<b>{n}</b> gerekli', { n: n.total })}${n.fir ? ` · <i class="fir">FiR ${n.fir}</i>` : ''}${n.nextHideout ? ` · ${T('sonraki hideout seviyelerinde {n}', { n: n.nextHideout })}` : ''}</div>
-      <div class="have big"><button data-dec="${id}">−</button><span>${T('<b>{n}</b> topladım', { n: haveOf(id) })}</span><button data-inc="${id}">+</button></div></div>` : `<div class="need-box muted">${T('Bitmemiş görevlerin ve hideout için gerekmiyor.')}</div>`}
+      <div class="have big"><button data-dec="${id}">−</button><span>${T('<b>{n}</b> topladım', { n: haveOf(id) })}</span><button data-inc="${id}">+</button>${firStepper(id, n.fir)}</div></div>` : `<div class="need-box muted">${T('Bitmemiş görevlerin ve hideout için gerekmiyor.')}</div>`}
     <div class="prices">
       <div><span class="muted">${T('Bit pazarı')}</span><b>${it.flea ? rub(it.flea) : it.types.includes('noFlea') ? T('satılamaz') : '—'}</b>${fee ? `<small>${T('ücret ~{fee}', { fee: rub(fee) })}</small>` : ''}</div>
       <div><span class="muted">${T('Tüccardan al')}</span><b>${it.buy ? rub(it.buy.price) : '—'}</b>${it.buy ? `<small>${esc(it.buy.trader)} LL${it.buy.level}</small>` : ''}</div>
@@ -471,12 +501,18 @@ function renderItemDetail() {
   $('itemDetail').innerHTML = idb.selected ? itemDetailHtml(idb.selected) : `<p class="muted pad">${T('Soldan bir eşya seç.')}</p>`;
 }
 
-async function changeHave(id, delta) {
+// fir: change the found-in-raid count by the same amount (a FiR item is also a collected one)
+async function changeHave(id, delta, fir = false) {
+  if (fir) delta = Math.max(0, Math.min(9999, firOf(id) + delta)) - firOf(id); // FiR stays within 0-9999
   const next = Math.max(0, Math.min(9999, haveOf(id) + delta));
+  const stored = state.progress.itemsFir?.[id] || 0;
+  // FiR never above the total: lowering the total lowers it too
+  const nextFir = fir ? Math.min(next, firOf(id) + delta) : Math.min(stored, next);
   // update locally first: a second click before the save returns builds on this value
   state.progress.items = { ...(state.progress.items || {}), [id]: next };
-  const p = await tq.setMeta({ itemHave: { item: id, count: next } });
-  if (haveOf(id) === next) state.progress = p; // a newer click already moved on: keep its value
+  state.progress.itemsFir = { ...(state.progress.itemsFir || {}), [id]: nextFir };
+  const p = await tq.setMeta({ itemHave: { item: id, count: next }, ...(nextFir !== stored ? { itemFir: { item: id, count: nextFir } } : {}) });
+  if (haveOf(id) === next && (state.progress.itemsFir?.[id] || 0) === nextFir) state.progress = p; // a newer click already moved on: keep its value
   if (page.current === 'items') {
     // refresh only the row and details without re-sorting the list (so the row doesn't jump away while clicking)
     const row = $('itemsList').querySelector(`.irow[data-item="${id}"]`);
@@ -676,6 +712,10 @@ function wireItems() {
     const dec = e.target.closest('[data-dec]');
     if (inc) return changeHave(inc.dataset.inc, e.shiftKey ? 10 : 1);
     if (dec) return changeHave(dec.dataset.dec, e.shiftKey ? -10 : -1);
+    const finc = e.target.closest('[data-firinc]');
+    const fdec = e.target.closest('[data-firdec]');
+    if (finc) return changeHave(finc.dataset.firinc, e.shiftKey ? 10 : 1, true);
+    if (fdec) return changeHave(fdec.dataset.firdec, e.shiftKey ? -10 : -1, true);
     const w = e.target.closest('[data-wiki]');
     if (w) return tq.openExternal(w.dataset.wiki);
     const q = e.target.closest('[data-quest]');

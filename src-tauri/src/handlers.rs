@@ -146,6 +146,20 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
                     }
                 }
             }
+            // itemFir: { item, count 0-9999 } — how many of the collected ones are found in raid
+            if let Some(ih) = a.get("itemFir") {
+                let item = ih.s("item").unwrap_or("");
+                if let Some(c) = ih.get("count").and_then(Value::as_i64).filter(|c| (0..=9999).contains(c)) {
+                    if is_hex24(item) {
+                        let items = m.entry("itemsFir").or_insert_with(|| json!({}));
+                        if c > 0 {
+                            items[item] = json!(c);
+                        } else if let Some(o) = items.as_object_mut() {
+                            o.remove(item);
+                        }
+                    }
+                }
+            }
             // stationLevel: { station, level 0-6 }
             if let Some(sl) = a.get("stationLevel") {
                 let s = sl.s("station").unwrap_or("");

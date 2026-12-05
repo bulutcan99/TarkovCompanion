@@ -1,5 +1,5 @@
 'use strict';
-/* global L, tq, $, esc, state, map, pos, screenHeading, modal, toast, IS_MAIN, VIEW, idb, needsOf, haveOf, itemOf, itemImg, renderPlanner, loadItemDb, T */
+/* global L, tq, $, esc, state, map, pos, screenHeading, modal, toast, IS_MAIN, VIEW, idb, needsOf, haveOf, gotOf, itemOf, itemImg, renderPlanner, loadItemDb, T */
 // Squad UI: create / join / leave, show squad mates on the map, merge the squad's item needs.
 
 const sq = { st: null, layer: null, layerMap: null };
@@ -73,7 +73,7 @@ function sqPushNeeds() {
     const list = [];
     for (const id of Object.keys(idb.data.uses)) {
       const n = needsOf(id);
-      const left = n.total - haveOf(id);
+      const left = n.total - gotOf(id, n);
       if (left > 0) list.push({ id, n: left, fir: n.fir > 0 });
     }
     list.sort((a, b) => b.n - a.n);

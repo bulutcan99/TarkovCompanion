@@ -362,7 +362,7 @@ function looseMatch(id, f) {
   if (f === 'keys') return (it.types || []).includes('keys');
   if (f === 'valuable') return (it.flea || it.sell?.price || 0) >= 50000;
   const n = typeof needsOf === 'function' ? needsOf(id) : null;
-  return !!n && n.total > (typeof haveOf === 'function' ? haveOf(id) : 0);
+  return !!n && n.total > (typeof gotOf === 'function' ? gotOf(id, n) : 0);
 }
 function drawLooseOnly() {
   const g = layerState.groups.loose;

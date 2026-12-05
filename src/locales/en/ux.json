@@ -33,5 +33,8 @@
   "Bitenleri gizle": "Hide finished",
   "Shift ile tıklayınca 10 artar ya da azalır.": "Shift-click to change by 10.",
   "Sıradaki hideout": "Next hideout levels",
-  "Fraksiyonun: diğer tarafa özel görevler ve istedikleri eşyalar sayılmaz": "Your faction: the other side's quests and the items they need aren't counted"
+  "Fraksiyonun: diğer tarafa özel görevler ve istedikleri eşyalar sayılmaz": "Your faction: the other side's quests and the items they need aren't counted",
+  "Raid’de bulunmuş (FiR) olanlar. Görev teslimleri çoğunlukla FiR ister.": "Found in raid (FiR). Quest hand-ins usually need FiR items.",
+  "FiR bir azalt": "One less FiR",
+  "FiR bir artır": "One more FiR"
 }
