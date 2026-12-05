@@ -23,5 +23,15 @@
   "Kit kaydedilemedi: {err}": "Couldn't save the kit: {err}",
   "Pencere açılamadı: {err}": "Couldn't open the window: {err}",
   "İşaret kaydedilemedi: {err}": "Couldn't save the marker: {err}",
-  "Zamanlayıcı kurulamadı: en fazla 30 zamanlayıcı olabilir ve süre 30 günden kısa olmalı.": "Couldn't set the timer: there can be at most 30 timers and the time must be under 30 days."
+  "Zamanlayıcı kurulamadı: en fazla 30 zamanlayıcı olabilir ve süre 30 günden kısa olmalı.": "Couldn't set the timer: there can be at most 30 timers and the time must be under 30 days.",
+  "Bir azalt (Shift: 10)": "One less (Shift: 10)",
+  "Bir artır (Shift: 10)": "One more (Shift: 10)",
+  "Bu listedeki her şeyi topladın.": "You have everything on this list.",
+  "Eşleşen eşya yok.": "No matching items.",
+  "{done} / {total} eşya tamam": "{done} / {total} items done",
+  "Toplanacak eşyalar": "Items to collect",
+  "Bitenleri gizle": "Hide finished",
+  "Shift ile tıklayınca 10 artar ya da azalır.": "Shift-click to change by 10.",
+  "Sıradaki hideout": "Next hideout levels",
+  "Fraksiyonun: diğer tarafa özel görevler ve istedikleri eşyalar sayılmaz": "Your faction: the other side's quests and the items they need aren't counted"
 }

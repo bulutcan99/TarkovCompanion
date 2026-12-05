@@ -15,7 +15,7 @@ pub fn tasks_query(game_mode: &str, lang: &str) -> String {
         r#"{{
     maps(lang: {lang}, gameMode: {game_mode}) {{ id name normalizedName nameId }}
     tasks(lang: {lang}, gameMode: {game_mode}) {{
-      id name normalizedName wikiLink minPlayerLevel kappaRequired lightkeeperRequired
+      id name normalizedName wikiLink minPlayerLevel kappaRequired lightkeeperRequired factionName
       trader {{ name normalizedName }}
       map {{ normalizedName name }}
       taskRequirements {{ task {{ id }} status }}
@@ -229,6 +229,10 @@ pub fn from_json_parts(
         let dmin = t.get("availableDelaySecondsMin");
         if truthy(dmin) {
             o = o.opt("delayMin", dmin).opt("delayMax", or(t.get("availableDelaySecondsMax"), dmin));
+        }
+        // BEAR- or USEC-only quests (most are "Any", which is left out)
+        if let Some(f) = t.get("factionName").and_then(Value::as_str).filter(|f| matches!(*f, "BEAR" | "USEC")) {
+            o = o.set("faction", json!(f));
         }
         if !arr(t.get("otherRequirements")).is_empty() {
             o = o.set("otherReq", true);

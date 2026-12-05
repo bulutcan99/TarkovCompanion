@@ -1,6 +1,8 @@
 # Changelog
 
 ## 1.1.0-beta.6 (2026-12-05)
+- Overview → **Items to collect**: every item your unfinished quests and hideout levels still need, as icon tiles with −/+ to update your count right there (Shift-click: 10). Filter by Kappa quests, other quests, hideout, next hideout levels or FiR, search, and hide finished items. The Kappa items under Goals have −/+ too.
+- **Faction**: pick BEAR or USEC next to your level (per game mode). The other side's faction-only quests, and the items they need, are then left out of every list and count.
 - New **Flea** page (Ctrl+9): all your price alerts in one place with the current flea price, your limit and whether it's below; add alerts by searching an item, change or remove them, refresh prices, and a short explanation of how alerts work.
 - Fixed: the mode menu and the right-click item menu opened behind the page, so only an empty strip showed.
 - Fixed: price alert and trader restock Windows notifications never appeared (the page wasn't allowed to send them); they now go through the app like the other notifications.

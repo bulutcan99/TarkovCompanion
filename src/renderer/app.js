@@ -1030,6 +1030,7 @@ function renderModeAndSetup() {
   $('modeBadge').textContent = MODE_TR[p.mode] || p.mode || '';
   $('modeBadge').title = T('Etkin mod: {mode}', { mode: MODE_TR[p.mode] || p.mode }) + (p.logMode ? ' · ' + T('Loglarda son mod: {mode}', { mode: MODE_TR[p.logMode] }) : '');
   if (document.activeElement !== $('levelInput')) $('levelInput').value = p.level || '';
+  $('factionSel').value = localStorage.getItem(factionKey()) || '';
   $('setupCard').hidden = !!p.setupDone;
 }
 
@@ -1081,12 +1082,18 @@ setInterval(() => {
   if (hs.data && !hs.loading) tq.getHideout({ force: false }).then((d) => d && Object.assign(hs, { data: d, stationById: new Map(d.stations.map((s) => [s.id, s])) })).catch(() => {});
 }, 30 * 60e3);
 
+// Your faction per game mode (PvP and PvE are separate characters); unset = count both sides' quests
+const factionKey = (mode = state.mode) => `faction:${mode}`;
+const taskFaction = (t) => t.faction || (t.factionName === 'BEAR' || t.factionName === 'USEC' ? t.factionName : null);
+
 async function loadTasks(force) {
   $('questStatus').textContent = T("Görevler tarkov.dev'den yükleniyor…");
   try {
     const r = await tq.getTasks({ force });
     state.apiMaps = r.data.maps || [];
-    state.tasks = r.data.tasks || [];
+    // With a faction chosen, the other side's BEAR/USEC-only quests (and the items they need) are left out
+    const fac = localStorage.getItem(factionKey(r.mode));
+    state.tasks = (r.data.tasks || []).filter((t) => !fac || !taskFaction(t) || taskFaction(t) === fac);
     state.taskById = new Map(state.tasks.map((t) => [t.id, t]));
     state.prestige = r.data.prestige || [];
     $('questStatus').textContent =
@@ -1345,6 +1352,13 @@ function wire() {
   $('setupWizardBtn').onclick = () => runWizard();
   $('setupDoneBtn').onclick = async () => {
     state.progress = await tq.setMeta({ setupDone: true });
+    renderAll();
+  };
+  $('factionSel').title = T('Fraksiyonun: diğer tarafa özel görevler ve istedikleri eşyalar sayılmaz');
+  $('factionSel').onchange = async (e) => {
+    if (e.target.value) localStorage.setItem(factionKey(), e.target.value);
+    else localStorage.removeItem(factionKey());
+    await loadTasks(false);
     renderAll();
   };
   $('levelInput').onchange = async (e) => {

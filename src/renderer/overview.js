@@ -1,10 +1,16 @@
 'use strict';
 /* global tq, state, $, esc, page, IS_MAIN, questStatus, suggestions, questMaps, revealQuest, showPage, setMap, setQuestWithChain, buildGraph, graph,
-   idb, needsOf, haveOf, itemOf, itemImg, openItem, loadItemDb, hs, loadHideout, loadTraders, runWizard */
+   idb, needsOf, needList, haveOf, changeHave, itemOf, itemImg, openItem, loadItemDb, hs, loadHideout, loadTraders, runWizard */
 // Overview page (home): what to do next, how far you are (quests, Kappa, Lightkeeper, items, hideout),
 // trader loyalty and how many quests you finished each week. Everything comes from your own progress file.
 
-const ov = { loadingItems: false, loadingHideout: false, goal: localStorage.getItem('ovGoal') || 'kappa' };
+const ov = {
+  loadingItems: false,
+  loadingHideout: false,
+  goal: localStorage.getItem('ovGoal') || 'kappa',
+  // "Items to collect": filter (all | kappa | quest | hideout | next | fir), hide finished ones, search text
+  items: { f: localStorage.getItem('ovItemF') || 'all', hideDone: localStorage.getItem('ovItemHide') !== '0', q: '' },
+};
 
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const pctStr = (p) => (LANG === 'tr' ? `%${p}` : `${p}%`);
@@ -123,6 +129,78 @@ function kappaItems() {
   return out;
 }
 
+const kappaOk = (i) => !!state.progress.objectives[i.obj] || haveOf(i.id) >= i.count;
+
+// ---------- items to collect, counted right here with −/+ ----------
+// One tile per item: icon, name, collected / needed and −/+ (Shift: 10). The icon opens the item on the Items page.
+function ovItemTile(id, need, o = {}) {
+  const it = itemOf(id);
+  const have = haveOf(id);
+  const ok = o.ok ?? (need > 0 && have >= need);
+  const p = need ? Math.min(100, Math.round((have / need) * 100)) : 0;
+  const name = it?.name || id;
+  return `<div class="ov-it${ok ? ' ok' : ''}" data-ovit="${id}" data-need="${need}"${o.kappa ? ' data-kappa="1"' : ''}${o.fir ? ' data-fir="1"' : ''}>
+    <button class="ov-it-img" data-ovitem="${id}" title="${esc(name)}${o.fir ? ' · FiR' : ''}">${itemImg(id)}</button>
+    <div class="ov-it-nm" title="${esc(name)}">${esc(it?.short || name)}${o.fir ? ' <i class="fir">FiR</i>' : ''}</div>
+    <div class="ov-it-have">
+      <button data-ovdec="${id}" title="${esc(T('Bir azalt (Shift: 10)'))}" aria-label="${esc(T('Bir azalt'))}">−</button>
+      <span>${ok && have < need ? '✓' : `<b>${have}</b>/${need}`}</span>
+      <button data-ovinc="${id}" title="${esc(T('Bir artır (Shift: 10)'))}" aria-label="${esc(T('Bir artır'))}">+</button>
+    </div>
+    <div class="pbar ${ok ? 'ok' : ''}"><i style="width:${ok ? 100 : p}%"></i></div>
+  </div>`;
+}
+
+const OV_ITEM_F = [
+  ['all', 'Hepsi'],
+  ['kappa', 'Kappa görevleri'],
+  ['quest', 'Diğer görevler'],
+  ['hideout', 'Hideout'],
+  ['next', 'Sıradaki hideout'],
+  ['fir', 'Sadece FiR'],
+];
+// Rows for the current filter: { id, need, fir }
+function ovItemRows() {
+  const f = ov.items.f;
+  const out = [];
+  for (const { id, n } of needList(f === 'next' ? 'hideout' : f)) {
+    const need = f === 'next' ? n.nextHideout : f === 'fir' ? n.fir : n.total;
+    if (!need) continue;
+    out.push({ id, need, fir: f === 'fir' || n.fir >= need });
+  }
+  return out;
+}
+function ovItemsListHtml() {
+  const q = ov.items.q.trim().toLocaleLowerCase();
+  let rows = ovItemRows();
+  const total = rows.length;
+  const done = rows.filter((r) => haveOf(r.id) >= r.need).length;
+  if (q) rows = rows.filter((r) => `${itemOf(r.id)?.name || ''} ${itemOf(r.id)?.short || ''}`.toLocaleLowerCase().includes(q));
+  if (ov.items.hideDone) rows = rows.filter((r) => haveOf(r.id) < r.need);
+  // the most still missing first, then by name
+  const left = (r) => r.need - Math.min(haveOf(r.id), r.need);
+  rows.sort((a, b) => left(b) - left(a) || (itemOf(a.id)?.name || '').localeCompare(itemOf(b.id)?.name || ''));
+  const grid = rows.length
+    ? `<div class="ov-items">${rows.map((r) => ovItemTile(r.id, r.need, { fir: r.fir })).join('')}</div>`
+    : `<p class="muted">${total && !q ? T('Bu listedeki her şeyi topladın.') : T('Eşleşen eşya yok.')}</p>`;
+  return `<div class="muted small">${T('{done} / {total} eşya tamam', { done, total })}</div>${grid}`;
+}
+function ovItemsHtml() {
+  if (!idb.data)
+    return `<div class="ov-sec ov-box"><div class="label">${T('Toplanacak eşyalar')}</div>${idb.error ? `<p class="bad">${T('Eşya verisi alınamadı: {err}', { err: esc(idb.error) })}</p>` : `<p class="muted">${T('Yükleniyor…')}</p>`}</div>`;
+  const f = ov.items.f;
+  return `<div class="ov-sec ov-box" id="ovItems">
+    <div class="ov-goal-head"><div class="label">${T('Toplanacak eşyalar')}</div>
+      <div class="tabs seg">${OV_ITEM_F.map(([k, l]) => `<button data-ovif="${k}" class="${f === k ? 'active' : ''}">${T(l)}</button>`).join('')}</div></div>
+    <div class="ov-items-bar">
+      <input id="ovItemSearch" type="search" placeholder="${esc(T('Eşya ara…'))}" value="${esc(ov.items.q)}" autocomplete="off"/>
+      <label class="check"><input type="checkbox" id="ovItemHide" ${ov.items.hideDone ? 'checked' : ''}/> ${T('Bitenleri gizle')}</label>
+      <span class="muted small">${T('Shift ile tıklayınca 10 artar ya da azalır.')}</span>
+    </div>
+    <div id="ovItemList">${ovItemsListHtml()}</div>
+  </div>`;
+}
+
 function goalHtml() {
   const g = ov.goal;
   const { end, ids } = goalQuests(g);
@@ -131,7 +209,7 @@ function goalHtml() {
   const left = quests.filter((t) => state.progress.quests[t.id]?.status !== 'completed');
   const maxLvl = Math.max(0, ...left.map((t) => t.minPlayerLevel || 0));
   const items = g === 'kappa' ? kappaItems() : null;
-  const itemsDone = items ? items.filter((i) => state.progress.objectives[i.obj] || haveOf(i.id) >= i.count).length : 0;
+  const itemsDone = items ? items.filter(kappaOk).length : 0;
   // remaining quests by trader
   const byTrader = new Map();
   for (const t of left) {
@@ -150,14 +228,10 @@ function goalHtml() {
       .join('')}</div>`)
     .join('');
   const itemGrid = items
-    ? `<div class="label" style="margin-top:6px">${T('Kappa eşyaları')} <span class="muted">${itemsDone}/${items.length}</span></div>
-      <div class="ov-kitems">${items
-        .sort((a, b) => (haveOf(a.id) >= a.count) - (haveOf(b.id) >= b.count))
-        .map((i) => {
-          const ok = state.progress.objectives[i.obj] || haveOf(i.id) >= i.count;
-          const it = itemOf(i.id);
-          return `<button class="ov-kitem${ok ? ' ok' : ''}" data-ovitem="${i.id}" title="${esc(it?.name || '')}${i.fir ? ' · FiR' : ''}">${itemImg(i.id)}<span>${ok ? '✓' : `${Math.min(haveOf(i.id), i.count)}/${i.count}`}</span></button>`;
-        })
+    ? `<div class="label" style="margin-top:6px">${T('Kappa eşyaları')} <span class="muted" id="ovKDone">${itemsDone}/${items.length}</span></div>
+      <div class="ov-items">${items
+        .sort((a, b) => kappaOk(a) - kappaOk(b))
+        .map((i) => ovItemTile(i.id, i.count, { fir: i.fir, ok: kappaOk(i), kappa: true }))
         .join('')}</div>`
     : g === 'kappa'
       ? `<p class="muted small">${T('Yükleniyor…')}</p>`
@@ -240,6 +314,27 @@ function seasonHtml() {
     <p class="muted small">${T('Sezon tarihleri tarkov.dev verisinden.')}</p></div>`;
 }
 
+function progressCardsHtml() {
+  const all = questCounts();
+  const kIds = goalQuests('kappa').ids;
+  const lIds = goalQuests('lightkeeper').ids;
+  const kappa = questCounts((t) => kIds.has(t.id));
+  const lk = questCounts((t) => lIds.has(t.id));
+  const ki = kappaItems();
+  const kiDone = ki ? ki.filter(kappaOk).length : 0;
+  const ic = itemCounts();
+  const hc = hideoutCounts();
+  return [
+    progressCard(T('Görevler'), all.done, all.total, 'ok', T('{n} aktif', { n: all.active })),
+    progressCard(T('Kappa görevleri'), kappa.done, kappa.total, 'kappa', T('{n} kaldı', { n: kappa.total - kappa.done })),
+    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş')) : loadingCard(T('Kappa eşyaları')),
+    lk.total ? progressCard(T('Lightkeeper görevleri'), lk.done, lk.total, 'info', T('{n} kaldı', { n: lk.total - lk.done })) : '',
+    ic ? progressCard(T('Görev eşyaları'), ic.q.have, ic.q.need, '', T('bitmemiş görevler için toplanan')) : loadingCard(T('Görev eşyaları')),
+    ic ? progressCard(T('Hideout eşyaları'), ic.h.have, ic.h.need, '', T('sonraki seviyeler için toplanan')) : loadingCard(T('Hideout eşyaları')),
+    hc ? progressCard(T('Hideout seviyeleri'), hc.cur, hc.max, 'ok', T('tüm istasyonlar')) : loadingCard(T('Hideout seviyeleri')),
+  ].join('');
+}
+
 function renderOverview() {
   const el = $('page-overview');
   if (!el) return;
@@ -247,6 +342,8 @@ function renderOverview() {
     el.innerHTML = `<div class="ov-wrap"><p class="muted">${T('Görevler yükleniyor…')}</p></div>`;
     return;
   }
+  // A redraw while typing in the item search keeps the cursor there
+  const typing = document.activeElement?.id === 'ovItemSearch' ? document.activeElement.selectionStart : null;
   buildGraph();
   // kick off the data the progress cards need (cached on disk after the first time)
   if (!idb.data && !idb.loading && !ov.loadingItems) {
@@ -307,24 +404,8 @@ function renderOverview() {
   }
 
   // ----- progress -----
-  const all = questCounts();
-  const kIds = goalQuests('kappa').ids;
-  const lIds = goalQuests('lightkeeper').ids;
-  const kappa = questCounts((t) => kIds.has(t.id));
-  const lk = questCounts((t) => lIds.has(t.id));
-  const ki = kappaItems();
-  const kiDone = ki ? ki.filter((i) => state.progress.objectives[i.obj] || haveOf(i.id) >= i.count).length : 0;
-  const ic = itemCounts();
-  const hc = hideoutCounts();
-  const cards = [
-    progressCard(T('Görevler'), all.done, all.total, 'ok', T('{n} aktif', { n: all.active })),
-    progressCard(T('Kappa görevleri'), kappa.done, kappa.total, 'kappa', T('{n} kaldı', { n: kappa.total - kappa.done })),
-    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş')) : loadingCard(T('Kappa eşyaları')),
-    lk.total ? progressCard(T('Lightkeeper görevleri'), lk.done, lk.total, 'info', T('{n} kaldı', { n: lk.total - lk.done })) : '',
-    ic ? progressCard(T('Görev eşyaları'), ic.q.have, ic.q.need, '', T('bitmemiş görevler için toplanan')) : loadingCard(T('Görev eşyaları')),
-    ic ? progressCard(T('Hideout eşyaları'), ic.h.have, ic.h.need, '', T('sonraki seviyeler için toplanan')) : loadingCard(T('Hideout eşyaları')),
-    hc ? progressCard(T('Hideout seviyeleri'), hc.cur, hc.max, 'ok', T('tüm istasyonlar')) : loadingCard(T('Hideout seviyeleri')),
-  ].join('');
+  const cards = progressCardsHtml();
+  const kappa = questCounts((t) => goalQuests('kappa').ids.has(t.id));
 
   // ----- traders -----
   const mine = state.progress.traderLevels || {};
@@ -376,7 +457,8 @@ function renderOverview() {
 
   el.innerHTML = `<div class="ov-wrap">
     <div class="ov-row2">${raidCard}${questCard}</div>
-    <div class="ov-sec"><div class="label">${T('İlerleme')}</div><div class="ov-grid">${cards}</div></div>
+    <div class="ov-sec"><div class="label">${T('İlerleme')}</div><div class="ov-grid" id="ovCards">${cards}</div></div>
+    ${ovItemsHtml()}
     ${goalHtml()}
     ${prestigeHtml() || seasonHtml() ? `<div class="ov-row2">${prestigeHtml()}${seasonHtml()}</div>` : ''}
     <div class="ov-row2">
@@ -399,18 +481,73 @@ function renderOverview() {
         ${recentHtml ? `<div class="ov-also"><span class="label">${T('Son tamamlananlar')}</span>${recentHtml}</div>` : ''}</div>
     </div>
   </div>`;
+  if (typing != null) {
+    const s = $('ovItemSearch');
+    s?.focus();
+    s?.setSelectionRange(typing, typing);
+  }
+}
+
+// After a −/+ click: redraw that item's tiles and the progress numbers in place (no re-sort, so tiles don't jump away)
+function ovRefreshItem(id) {
+  const root = $('page-overview');
+  if (!root) return;
+  for (const el of root.querySelectorAll(`.ov-it[data-ovit="${id}"]`)) {
+    const need = +el.dataset.need;
+    const fir = !!el.dataset.fir;
+    if (el.dataset.kappa) {
+      const i = (kappaItems() || []).find((x) => x.id === id);
+      el.outerHTML = ovItemTile(id, need, { fir, kappa: true, ok: i ? kappaOk(i) : undefined });
+    } else el.outerHTML = ovItemTile(id, need, { fir });
+  }
+  if ($('ovCards')) $('ovCards').innerHTML = progressCardsHtml();
+  const ki = kappaItems();
+  if (ki && $('ovKDone')) $('ovKDone').textContent = `${ki.filter(kappaOk).length}/${ki.length}`;
+  const sum = root.querySelector('#ovItemList > .small');
+  if (sum) {
+    const rows = ovItemRows();
+    sum.textContent = T('{done} / {total} eşya tamam', { done: rows.filter((r) => haveOf(r.id) >= r.need).length, total: rows.length });
+  }
+}
+function ovRedrawItemList() {
+  if ($('ovItemList')) $('ovItemList').innerHTML = ovItemsListHtml();
 }
 
 function wireOverview() {
   if (!IS_MAIN) return;
   $('page-overview').onchange = (e) => {
+    if (e.target.id === 'ovItemHide') {
+      ov.items.hideDone = e.target.checked;
+      localStorage.setItem('ovItemHide', e.target.checked ? '1' : '0');
+      return ovRedrawItemList();
+    }
     if (e.target.id !== 'ovPrestige') return;
     localStorage.setItem(prestigeKey(), e.target.value);
     renderOverview();
   };
+  // Typing only redraws the item list, so the search box keeps its focus
+  $('page-overview').oninput = (e) => {
+    if (e.target.id !== 'ovItemSearch') return;
+    ov.items.q = e.target.value;
+    ovRedrawItemList();
+  };
   $('page-overview').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.ovinc || b.dataset.ovdec) {
+      const id = b.dataset.ovinc || b.dataset.ovdec;
+      const step = e.shiftKey ? 10 : 1;
+      const saved = changeHave(id, b.dataset.ovinc ? step : -step);
+      ovRefreshItem(id); // the count is already updated locally
+      await saved;
+      return ovRefreshItem(id);
+    }
+    if (b.dataset.ovif) {
+      ov.items.f = b.dataset.ovif;
+      localStorage.setItem('ovItemF', ov.items.f);
+      for (const t of b.parentElement.children) t.classList.toggle('active', t === b);
+      return ovRedrawItemList();
+    }
     if (b.dataset.ovmap) {
       showPage('map');
       setMap(b.dataset.ovmap, T('Genel bakıştan'));

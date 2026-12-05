@@ -103,9 +103,9 @@ fn cached_with(r: Cached, data: Value, extra: &[(&str, Value)]) -> Value {
     Value::Object(o)
 }
 
-/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; cache `tasks-v6-<mode>-<lang>.json`, 6 hours
+/// data:tasks — `{ data, fromCache, stale?, error?, mode }`; cache `tasks-v7-<mode>-<lang>.json`, 6 hours
 pub async fn tasks(mode: &str, lang: &str, force: bool) -> Result<Value> {
-    let key = format!("tasks-v6-{mode}-{lang}.json");
+    let key = format!("tasks-v7-{mode}-{lang}.json");
     let (m, l) = (mode.to_string(), lang.to_string());
     let r =
         cached_fetch(&key, age(force, 6 * HOUR), move || async move { Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, &l).await?)?) })
@@ -408,7 +408,7 @@ pub async fn task_name_candidates(mode: &str, lang: &str) -> Result<Value> {
     }
     if lang != "en" {
         let m = mode.to_string();
-        let r = cached_fetch(&format!("tasks-v6-{mode}-en.json"), 6 * HOUR, move || async move {
+        let r = cached_fetch(&format!("tasks-v7-{mode}-en.json"), 6 * HOUR, move || async move {
             Ok(serde_json::to_string(&tarkovdata::load_tasks(&m, "en").await?)?)
         })
         .await;
