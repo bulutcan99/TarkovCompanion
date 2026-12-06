@@ -48,8 +48,9 @@ async function runWizard() {
   if (Number.isInteger(lv) && lv >= 1 && lv <= 100) state.progress = await tq.setMeta({ level: lv });
   if (c2 !== 'next') return renderAll();
 
-  // Step 3: quests. The logs first; when they don't reach back to the start of the profile, the active quests are read
-  // from screenshots of the Tasks screen. Quests before an active or completed one are marked completed.
+  // Step 3: quests. The logs first; when they don't reach back to the start of the profile, the quests are read from
+  // screenshots of the Traders → Tasks screen, where each row's colour tells its state (done, taken, can be taken,
+  // locked). Quests before an active or completed one are marked completed.
   const info = await tq.logsInfo().catch(() => ({ ok: false }));
   const fromLog = Object.entries(state.progress.quests).filter(([, v]) => v.source === 'log' && v.status);
   const cnt = (st) => fromLog.filter(([, v]) => v.status === st).length;
@@ -60,7 +61,11 @@ async function runWizard() {
       return t && !(t.taskRequirements || []).length && (t.minPlayerLevel || 1) <= 1;
     }) || (!fromLog.length && state.progress.level === 1);
   const picked = new Set(Object.entries(state.progress.quests).filter(([, v]) => v.status === 'started').map(([k]) => k));
+  const startedBefore = [...picked];
   const review = new Map(); // read from a screenshot but not sure: applied only when confirmed
+  // read from the Traders → Tasks screen: id -> 'completed' | 'started' | 'available' | 'locked' (the row's colour)
+  const shot = new Map();
+  let doneOpen = false;
   const verdict = logsFull
     ? `<div class="wz-verdict ok">✓ ${T('Loglar profilinin başından beri tutuyor. Listeyi kontrol et ve Bitir’e bas.')}</div>`
     : `<div class="wz-verdict warn">${T('Loglar {date} öncesini göstermiyor: o tarihten önce aldığın görevler eksik kalır. Aktif görevlerini bir kez ekran görüntüsüyle ekle.', { date: esc(info.oldest || '-') })}</div>`;
@@ -77,8 +82,8 @@ async function runWizard() {
      <div class="wz-ocr">
        <b>${logsFull ? T('2. Ekran görüntüsüyle (isteğe bağlı)') : T('2. Ekran görüntüsüyle')}</b>
        <ol class="small">
-         <li>${T('Oyunda ana menüden <b>Karakter → Görevler</b> ekranını aç.')}</li>
-         <li>${T('Ekran görüntüsü tuşuna bas. Liste uzunsa kaydır ve her ekranda bir kez daha bas.')}</li>
+         <li>${T('Oyunda <b>Tüccarlar → Görevler</b> ekranını aç. Üstte <b>Show completed</b> ve <b>Show locked</b> işaretli olsun; soldaki oklarla alt görevleri de aç.')}</li>
+         <li>${T('Her tüccarı seç ve ekran görüntüsü tuşuna bas. Liste uzunsa kaydır ve her ekranda bir kez daha bas. Görevin durumunu (tamamlandı, aktif, alınabilir, kilitli) satırın renginden okurum.')}</li>
          <li>${T('Buraya dönmene gerek yok: bu pencere açıkken aldığın görüntüleri kendiliğinden okurum. Görüntüler bu bilgisayarda okunur, hiçbir yere gönderilmez.')}</li>
        </ol>
        <div class="row"><span class="wz-live" aria-hidden="true"></span><span id="wzOcrMsg" class="small" role="status">${T('Dinleniyor · ekran görüntüsü bekleniyor')}</span><button id="wzOcrPick">${T('Dosya seç…')}</button></div>
@@ -86,6 +91,7 @@ async function runWizard() {
      </div>
      <b>${T('3. Aktif görevlerin')}</b> <span class="muted small">${T('Bunlardan önceki görevleri tamamlanmış sayarım.')}</span>
      <div id="wzPicked" class="wz-picked"></div>
+     <div id="wzDone"></div>
      <input id="wzSearch" type="search" placeholder="${esc(T('Eksik varsa ara ve ekle (ör. gunsmith, shortage)…'))}" />
      <ul id="wzList" class="wz-list short"></ul>`,
     [
@@ -127,15 +133,29 @@ async function runWizard() {
     const rv = [...review.values()]
       .map(
         (f) =>
-          `<div class="wz-rv"><span><b>${esc(state.taskById.get(f.key)?.name || f.key)}</b> <span class="muted small">${T('okunan: “{text}”', { text: esc(f.text) })}</span></span><span class="row"><button data-rvok="${f.key}">${T('Aktif')}</button><button data-rvno="${f.key}">${T('Değil')}</button></span></div>`
+          `<div class="wz-rv"><span><b>${esc(state.taskById.get(f.key)?.name || f.key)}</b> <span class="muted small">${T('okunan: “{text}”', { text: esc(f.text) })}${f.status ? ` · ${esc(SHOT_TR[f.status] || f.status)}` : ''}</span></span><span class="row"><button data-rvok="${f.key}">${T('Aktif')}</button><button data-rvdone="${f.key}">${T('Tamamlandı')}</button><button data-rvno="${f.key}">${T('Hiçbiri')}</button></span></div>`
       )
       .join('');
+    const done = [...shot].filter(([, st]) => st === 'completed').map(([id]) => state.taskById.get(id)).filter(Boolean);
+    $('wzDone').innerHTML = done.length
+      ? `<details class="wz-done" ${doneOpen ? 'open' : ''}><summary>${T('Tamamlandı olarak işaretlenecek: {n} görev', { n: done.length })}</summary><div class="wz-chips">${done
+          .sort((x, y) => (x.trader?.name || '').localeCompare(y.trader?.name || '', LOCALE) || (x.minPlayerLevel || 0) - (y.minPlayerLevel || 0))
+          .map((t) => `<span class="chip" data-wzd="${t.id}" title="${esc(T('Kaldır'))}">${esc(t.name)} ✕</span>`)
+          .join('')}</div></details>`
+      : '';
     $('wzReview').innerHTML = review.size ? `<div class="wz-review"><b class="small">${T('Kontrol et: emin olamadıklarım ({n})', { n: review.size })}</b>${rv}</div>` : '';
   };
   $('wzSearch').oninput = draw;
   // listening: screenshots taken while this step is open (and in the last 30 minutes) are read once each
   const seen = new Set();
-  const tally = { files: 0, added: 0 };
+  const tally = { files: 0 };
+  const SHOT_TR = { completed: T('tamamlandı'), started: T('aktif'), available: T('alınabilir'), locked: T('kilitli') };
+  const take = (id, st) => {
+    review.delete(id);
+    shot.set(id, st);
+    if (st === 'started') picked.add(id);
+    else picked.delete(id);
+  };
   let busy = false;
   const ocrRead = async (pick) => {
     if (busy) return;
@@ -150,14 +170,19 @@ async function runWizard() {
       if (!r.files) return;
       tally.files += r.files;
       for (const f of r.found) {
-        if (!state.taskById.has(f.key) || picked.has(f.key)) continue;
-        if (f.score >= 0.95) {
-          picked.add(f.key);
-          review.delete(f.key);
-          tally.added++;
-        } else if (!review.has(f.key)) review.set(f.key, f);
+        if (!state.taskById.has(f.key)) continue;
+        // sure: the name read well and the row said its state (Traders → Tasks); else it waits under "Check these"
+        if (f.score >= 0.95 && f.status) take(f.key, f.status);
+        else if (!shot.has(f.key) && !review.has(f.key)) review.set(f.key, f);
       }
-      $('wzOcrMsg').textContent = T('Dinleniyor · {files} görüntü okundu, {added} görev eklendi', tally);
+      const n = (st) => [...shot.values()].filter((x) => x === st).length;
+      $('wzOcrMsg').textContent = T('Dinleniyor · {files} görüntü · {c} tamamlandı, {a} aktif, {v} alınabilir, {l} kilitli', {
+        files: tally.files,
+        c: n('completed'),
+        a: n('started'),
+        v: n('available'),
+        l: n('locked'),
+      });
       draw();
     } catch (err) {
       if ($('wzOcrMsg')) $('wzOcrMsg').textContent = T('Okunamadı: {err}', { err: err.message });
@@ -169,18 +194,26 @@ async function runWizard() {
   const timer = setInterval(() => (document.getElementById('wzOcrMsg') ? ocrRead(false) : clearInterval(timer)), 2500);
   $('modalBody').onclick = (e) => {
     if (e.target.closest('#wzOcrPick')) return ocrRead(true);
+    if (e.target.closest('.wz-done summary')) return setTimeout(() => (doneOpen = !!document.querySelector('.wz-done')?.open));
     const ok = e.target.closest('[data-rvok]');
+    const fin = e.target.closest('[data-rvdone]');
     const no = e.target.closest('[data-rvno]');
-    if (ok || no) {
-      const id = ok ? ok.dataset.rvok : no.dataset.rvno;
-      review.delete(id);
-      if (ok) picked.add(id);
+    if (ok) take(ok.dataset.rvok, 'started');
+    if (fin) take(fin.dataset.rvdone, 'completed');
+    if (no) review.delete(no.dataset.rvno);
+    if (ok || fin || no) return draw();
+    const d = e.target.closest('[data-wzd]');
+    if (d) {
+      shot.delete(d.dataset.wzd);
       return draw();
     }
     const el = e.target.closest('[data-wz]');
     if (!el) return;
     const id = el.dataset.wz;
-    picked.has(id) ? picked.delete(id) : picked.add(id);
+    if (picked.has(id)) {
+      picked.delete(id);
+      if (shot.get(id) === 'started') shot.delete(id);
+    } else picked.add(id);
     draw();
   };
   draw();
@@ -190,18 +223,23 @@ async function runWizard() {
   clearInterval(timer);
   $('modalBody').onclick = null;
   if (c3 === 'done') {
-    // everything before an active quest, and before a quest the logs say is done, counts as completed
+    // done on the screen, done in the logs, and everything before them or an active quest counts as completed
+    const shotDone = [...shot].filter(([, st]) => st === 'completed').map(([id]) => id);
     const done = Object.entries(state.progress.quests)
       .filter(([, v]) => v.status === 'completed' || v.status === 'failed')
       .map(([k]) => k);
     const want = new Map();
-    for (const id of [...picked, ...done]) for (const ch of prerequisiteChanges(id)) if (want.get(ch.id) !== 'completed') want.set(ch.id, ch.status);
+    for (const id of [...picked, ...done, ...shotDone]) for (const ch of prerequisiteChanges(id)) if (want.get(ch.id) !== 'completed') want.set(ch.id, ch.status);
+    for (const id of shotDone) want.set(id, 'completed');
     for (const id of picked) want.set(id, 'started');
-    const changes = [...want].filter(([id, st]) => state.progress.quests[id]?.status !== st);
+    // the screen says not taken (can be taken / locked), or taken off the active list here: no longer active
+    for (const [id, st] of shot) if ((st === 'available' || st === 'locked') && !picked.has(id)) want.set(id, null);
+    for (const id of startedBefore) if (!picked.has(id) && !want.has(id)) want.set(id, null);
+    const changes = [...want].filter(([id, st]) => (state.progress.quests[id]?.status ?? null) !== st);
     if (changes.length) {
       state.progress = await tq.setQuests(changes.map(([id, status]) => ({ id, status, bulk: !picked.has(id) })));
-      const m = changes.filter(([id]) => !picked.has(id)).length;
-      toast(T('{n} aktif görev, {m} önceki görev tamamlandı olarak işaretlendi', { n: picked.size, m }), 6000);
+      const m = changes.filter(([, st]) => st === 'completed').length;
+      toast(T('{n} aktif görev, {m} görev tamamlandı olarak işaretlendi', { n: picked.size, m }), 6000);
     }
     state.progress = await tq.setMeta({ setupDone: true });
   }

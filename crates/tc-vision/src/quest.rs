@@ -1,7 +1,7 @@
 //! Reading quest names from screenshots of the Tasks screen (main.js 'ocr:questShots').
 //! Images are opened read-only and processed in memory only.
 use crate::kits::is_image_name;
-use crate::ocr::{self, PrepareOpts, Psm, RecognizeOpts};
+use crate::ocr::{self, BBox, PrepareOpts, Psm, RecognizeOpts};
 use crate::text::{find_names, Candidate};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -42,25 +42,106 @@ pub struct QuestFound {
     pub score: f64,
     pub text: String,
     pub file: String,
+    /// Read from the row on the Traders → Tasks screen: "completed" (blue-grey row), "started" (brown row), "available"
+    /// (green tick, not taken yet), "locked" (red row) or null when the row doesn't say (another screen, the selected
+    /// row, a chain header).
+    pub status: Option<&'static str>,
 }
 
-/// 'ocr:questShots' result: `{files, found:[{key, score, text, file}]}`
+/// 'ocr:questShots' result: `{files, found:[{key, score, text, file, status}]}`
 #[derive(Debug, Clone, Serialize)]
 pub struct QuestShots {
     pub files: usize,
     pub found: Vec<QuestFound>,
 }
 
-/// Lines in the image (psm 11 + psm 6 equivalent: two sets of lines from a single OCR pass)
-pub fn quest_lines(img: &image::RgbaImage) -> anyhow::Result<Vec<String>> {
+/// Lines in the image with their box in the image's own pixels (psm 11 + psm 6 equivalent: two sets of lines from a
+/// single OCR pass)
+pub fn quest_lines(img: &image::RgbaImage) -> anyhow::Result<Vec<(String, BBox)>> {
     let h = img.height() as f64;
-    let g = ocr::prepare(img, PrepareOpts { scale: (2160.0 / h).clamp(1.0, 2.5), threshold: None });
+    let scale = (2160.0 / h).clamp(1.0, 2.5);
+    let g = ocr::prepare(img, PrepareOpts { scale, threshold: None });
     // psm 6 (block): Windows lines without splitting (quest name + trader + location on the same line)
     let r = ocr::recognize_gray_multi(
         &g,
         &[RecognizeOpts { psm: Psm::Sparse, words: false }, RecognizeOpts { psm: Psm::Block, words: false }],
     )?;
-    Ok(r.into_iter().flat_map(|x| x.lines).map(|l| l.text).collect())
+    let k = 1.0 / g.height() as f64 * h;
+    Ok(r.into_iter().flat_map(|x| x.lines).map(|l| (l.text, l.bbox.scaled(k))).collect())
+}
+
+/// The quest's state from how its row on the Traders → Tasks screen looks. Measured on the game's own screen (1.3.5):
+/// a done quest's row is blue-grey (~13,24,30), a taken one is brown (~32,23,10), a locked one is red (~38,13,12), one
+/// that can be taken is dark grey with a bright green tick at its right end; the selected row is light grey.
+/// Median background colour of the row: just right of the text, as wide as a few letters, and whether the row has
+/// a bright green tick at its right end.
+pub fn row_color(img: &image::RgbaImage, b: &BBox) -> Option<(i32, i32, i32, bool)> {
+    let (w, h) = (img.width() as f64, img.height() as f64);
+    let (y0, y1) = ((b.y0 + b.h() * 0.25).max(0.0), (b.y1 - b.h() * 0.25).min(h - 1.0));
+    if y1 <= y0 {
+        return None;
+    }
+    // background: just right of the text, as wide as a few letters
+    let (bx0, bx1) = ((b.x1 + b.h()).min(w - 1.0), (b.x1 + b.h() * 6.0).min(w - 1.0));
+    let mut px: Vec<[u8; 3]> = vec![];
+    let mut y = y0;
+    while y <= y1 {
+        let mut x = bx0;
+        while x < bx1 {
+            let p = img.get_pixel(x as u32, y as u32);
+            px.push([p[0], p[1], p[2]]);
+            x += 2.0;
+        }
+        y += 2.0;
+    }
+    if px.len() < 6 {
+        return None;
+    }
+    let med = |i: usize| {
+        let mut v: Vec<u8> = px.iter().map(|p| p[i]).collect();
+        v.sort_unstable();
+        v[v.len() / 2] as i32
+    };
+    let (r, g, bl) = (med(0), med(1), med(2));
+    // the green tick: to the right on the same row, within about a third of the screen
+    let mut green = 0;
+    let (gx1, gy0, gy1) = ((b.x0 + w * 0.32).min(w - 1.0), (b.y0 - b.h() * 0.3).max(0.0), (b.y1 + b.h() * 0.3).min(h - 1.0));
+    let mut y = gy0;
+    while y <= gy1 {
+        let mut x = b.x1;
+        while x < gx1 {
+            let p = img.get_pixel(x as u32, y as u32);
+            let (pr, pg, pb) = (p[0] as i32, p[1] as i32, p[2] as i32);
+            if pg > 170 && pg - pb > 90 && pr > 110 && pr < pg {
+                green += 1;
+            }
+            x += 1.0;
+        }
+        y += 1.0;
+    }
+    Some((r, g, bl, green >= 6))
+}
+
+/// The quest's state from how its row on the Traders → Tasks screen looks (see [`row_color`]).
+pub fn row_status(img: &image::RgbaImage, b: &BBox) -> Option<&'static str> {
+    let (r, g, bl, tick) = row_color(img, b)?;
+    if r > 110 && g > 110 {
+        return Some(if tick { "available" } else { "started" }); // the selected row
+    }
+    if r > 26 && r - g >= 15 && (g - bl).abs() <= 8 {
+        return Some("locked");
+    }
+    if r - bl >= 14 && g - bl >= 7 && r > g {
+        return Some("started");
+    }
+    // done: a dark blue-grey row (~13,24,30), no tick
+    if !tick && bl - r >= 10 && g > r && bl < 70 {
+        return Some("completed");
+    }
+    if tick && r < 60 {
+        return Some("available");
+    }
+    None
 }
 
 /// Blocking (OCR): the app calls it inside `spawn_blocking`. `progress(done, total)` is called before each file
@@ -76,19 +157,37 @@ pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usi
         let Ok(img) = image::open(f) else { continue };
         let img = img.to_rgba8();
         let Ok(lines) = quest_lines(&img) else { continue };
-        drop(img);
         let file = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        for m in find_names(&lines, cands, 0.86) {
-            match pos.get(&m.key) {
-                Some(&ix) => {
-                    if m.score > found[ix].score {
-                        found[ix] = QuestFound { key: m.key, score: m.score, text: m.text, file: file.clone() };
-                    }
+        // Traders → Tasks: only the list on the left counts (the description on the right names other quests too)
+        let trader_screen = lines.iter().any(|(t, _)| {
+            let t = t.to_lowercase();
+            t.contains("show completed") || t.contains("show locked")
+        });
+        let panel = img.height() as f64 * 0.45;
+        for (text, bbox) in &lines {
+            if trader_screen && bbox.x0 > panel {
+                continue;
+            }
+            for m in find_names(std::slice::from_ref(text), cands, 0.86) {
+                if m.score <= 0.0 {
+                    continue;
                 }
-                None => {
-                    if m.score > 0.0 {
+                // the row colour only means something on the Traders → Tasks screen
+                let status = if trader_screen { row_status(&img, bbox) } else { None };
+                match pos.get(&m.key) {
+                    Some(&ix) => {
+                        let cur = &mut found[ix];
+                        if cur.status.is_none() && status.is_some() {
+                            cur.status = status;
+                        }
+                        if m.score > cur.score {
+                            *cur =
+                                QuestFound { key: m.key, score: m.score, text: m.text, file: file.clone(), status: status.or(cur.status) };
+                        }
+                    }
+                    None => {
                         pos.insert(m.key.clone(), found.len());
-                        found.push(QuestFound { key: m.key, score: m.score, text: m.text, file: file.clone() });
+                        found.push(QuestFound { key: m.key, score: m.score, text: m.text, file: file.clone(), status });
                     }
                 }
             }
@@ -96,4 +195,41 @@ pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usi
     }
     progress(files.len(), files.len());
     QuestShots { files: files.len(), found }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row of the given colour with light "text" on its left, like the game's Traders → Tasks list.
+    fn row(rgb: [u8; 3], tick: bool) -> (image::RgbaImage, BBox) {
+        let mut img = image::RgbaImage::from_pixel(1000, 120, image::Rgba([rgb[0], rgb[1], rgb[2], 255]));
+        for x in 40..200 {
+            for y in 50..70 {
+                img.put_pixel(x, y, image::Rgba([200, 200, 200, 255]));
+            }
+        }
+        if tick {
+            for x in 300..312 {
+                for y in 54..66 {
+                    img.put_pixel(x, y, image::Rgba([150, 220, 40, 255]));
+                }
+            }
+        }
+        (img, BBox { x0: 40.0, y0: 50.0, x1: 200.0, y1: 70.0 })
+    }
+
+    #[test]
+    fn row_states() {
+        let st = |rgb, tick| {
+            let (img, b) = row(rgb, tick);
+            row_status(&img, &b)
+        };
+        assert_eq!(st([13, 24, 30], false), Some("completed"));
+        assert_eq!(st([32, 23, 10], false), Some("started"));
+        assert_eq!(st([38, 13, 12], false), Some("locked"));
+        assert_eq!(st([22, 22, 22], true), Some("available"));
+        assert_eq!(st([22, 22, 22], false), None); // a chain header: doesn't say
+        assert_eq!(st([190, 190, 160], true), Some("available")); // selected row
+    }
 }

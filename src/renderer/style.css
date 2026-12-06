@@ -1169,3 +1169,7 @@ nav.pages .nav-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 6p
 .wz-tr .tav.ph { display: inline-grid; place-items: center; font-weight: 700; color: #bbb; }
 .wz-trn { font-weight: 600; font-size: 12.5px; margin: 1px 0 4px; }
 .wz-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.wz-done { margin: 2px 0 8px; font-size: 12.5px; }
+.wz-done summary { cursor: pointer; color: var(--muted); }
+.wz-done .wz-chips { margin-top: 6px; max-height: 140px; overflow: auto; }
+.wz-done .chip { background: var(--ok-soft); color: var(--ok); border: 1px solid transparent; border-radius: 12px; padding: 1px 9px; cursor: pointer; font-size: 12px; }

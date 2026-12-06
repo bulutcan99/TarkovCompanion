@@ -62,7 +62,8 @@
 //!
 //! // quest — main.js 'ocr:questShots'
 //! fn quest_shot_files(shots_dir: Option<&Path>, since: f64, picked: Option<Vec<PathBuf>>) -> Vec<PathBuf>
-//! fn quest_lines(img: &RgbaImage) -> Result<Vec<String>>
+//! fn quest_lines(img: &RgbaImage) -> Result<Vec<(String, BBox)>>  // text and box in image pixels
+//! fn row_status(img: &RgbaImage, b: &BBox) -> Option<&str>          // "completed" | "started" | "available" | "locked"
 //! fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usize, usize)) -> QuestShots  // {files, found:[{key,score,text,file}]}
 //! ```
 pub mod kits;

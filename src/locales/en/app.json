@@ -251,7 +251,6 @@
   "Okunuyor…": "Reading…",
   "Okunuyor… {i}/{n}": "Reading… {i}/{n}",
   "Okunamadı: {err}": "Couldn't read: {err}",
-  "{n} aktif görev, {m} önceki görev tamamlandı olarak işaretlendi": "{n} active quests set, {m} earlier quests marked as completed",
   "az önce": "just now",
   "{n} gün önce": "{n}d ago",
   "Raid'de: {map}": "In raid: {map}",
@@ -331,11 +330,8 @@
   "1. Loglardan": "1. From the logs",
   "2. Ekran görüntüsüyle (isteğe bağlı)": "2. With screenshots (optional)",
   "2. Ekran görüntüsüyle": "2. With screenshots",
-  "Oyunda ana menüden <b>Karakter → Görevler</b> ekranını aç.": "In game, open <b>Character → Tasks</b> from the main menu.",
-  "Ekran görüntüsü tuşuna bas. Liste uzunsa kaydır ve her ekranda bir kez daha bas.": "Press your screenshot key. If the list is long, scroll and press it again on each screen.",
   "Buraya dönmene gerek yok: bu pencere açıkken aldığın görüntüleri kendiliğinden okurum. Görüntüler bu bilgisayarda okunur, hiçbir yere gönderilmez.": "No need to come back here: I read the screenshots you take while this window is open. They're read on this PC and never sent anywhere.",
   "Dinleniyor · ekran görüntüsü bekleniyor": "Listening · waiting for a screenshot",
-  "Dinleniyor · {files} görüntü okundu, {added} görev eklendi": "Listening · {files} screenshots read, {added} quests added",
   "3. Aktif görevlerin": "3. Your active quests",
   "Bunlardan önceki görevleri tamamlanmış sayarım.": "Quests before these are marked completed.",
   "Eksik varsa ara ve ekle (ör. gunsmith, shortage)…": "Missing one? Search and add it (e.g. gunsmith, shortage)…",
@@ -343,5 +339,12 @@
   "Kontrol et: emin olamadıklarım ({n})": "Check these: I'm not sure ({n})",
   "okunan: “{text}”": "read: “{text}”",
   "Değil": "No",
-  "Log bulunamadı. Aktif görevlerini ekran görüntüsüyle ekle.": "No logs found. Add your active quests with screenshots."
+  "Log bulunamadı. Aktif görevlerini ekran görüntüsüyle ekle.": "No logs found. Add your active quests with screenshots.",
+  "Oyunda <b>Tüccarlar → Görevler</b> ekranını aç. Üstte <b>Show completed</b> ve <b>Show locked</b> işaretli olsun; soldaki oklarla alt görevleri de aç.": "In game, open <b>Traders → Tasks</b>. Tick <b>Show completed</b> and <b>Show locked</b> at the top, and open the sub-quests with the arrows on the left.",
+  "Her tüccarı seç ve ekran görüntüsü tuşuna bas. Liste uzunsa kaydır ve her ekranda bir kez daha bas. Görevin durumunu (tamamlandı, aktif, alınabilir, kilitli) satırın renginden okurum.": "Pick each trader and press your screenshot key. If the list is long, scroll and press it again on each screen. I read each quest's state (completed, active, available, locked) from its row's colour.",
+  "Dinleniyor · {files} görüntü · {c} tamamlandı, {a} aktif, {v} alınabilir, {l} kilitli": "Listening · {files} screenshots · {c} completed, {a} active, {v} available, {l} locked",
+  "{n} aktif görev, {m} görev tamamlandı olarak işaretlendi": "Marked {n} quests active and {m} completed",
+  "Tamamlandı olarak işaretlenecek: {n} görev": "To be marked completed: {n} quests",
+  "Hiçbiri": "Neither",
+  "tamamlandı": "completed"
 }
