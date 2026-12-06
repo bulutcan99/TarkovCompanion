@@ -53,6 +53,24 @@ pub struct QuestFound {
 pub struct QuestShots {
     pub files: usize,
     pub found: Vec<QuestFound>,
+    /// screenshots taken in another game mode (their quests are left out)
+    pub other_mode: usize,
+}
+
+/// The game mode a screenshot was taken in, from the version label in its bottom-left corner
+/// ("1.3.5.1.48982 | PvP S" in the season, "… | PvE" in PvE, the bare version in regular PvP).
+/// `None` when the label isn't there (cropped, another screen).
+pub fn shot_mode(lines: &[(String, BBox)], height: f64) -> Option<&'static str> {
+    static BUILD: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"\d{5}").unwrap());
+    let label = lines.iter().find(|(t, b)| b.y0 > height * 0.9 && BUILD.is_match(t))?;
+    let t = label.0.to_lowercase().replace(' ', "");
+    Some(if t.contains("pvps") || t.contains("pvp5") || t.contains("season") {
+        "pvp-season"
+    } else if t.contains("pve") {
+        "pve"
+    } else {
+        "regular"
+    })
 }
 
 /// Lines in the image with their box in the image's own pixels (psm 11 + psm 6 equivalent: two sets of lines from a
@@ -146,10 +164,12 @@ pub fn row_status(img: &image::RgbaImage, b: &BBox) -> Option<&'static str> {
 
 /// Blocking (OCR): the app calls it inside `spawn_blocking`. `progress(done, total)` is called before each file
 /// and at the end (the app emits it as 'ocr-progress'). Files that cannot be opened are skipped.
-pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usize, usize)) -> QuestShots {
+/// `mode`: the game mode being set up; screenshots plainly taken in another mode are skipped.
+pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], mode: Option<&str>, progress: impl Fn(usize, usize)) -> QuestShots {
     if files.is_empty() {
-        return QuestShots { files: 0, found: vec![] };
+        return QuestShots { files: 0, found: vec![], other_mode: 0 };
     }
+    let mut other_mode = 0;
     let mut found: Vec<QuestFound> = Vec::new();
     let mut pos: HashMap<String, usize> = HashMap::new();
     for (i, f) in files.iter().enumerate() {
@@ -158,6 +178,12 @@ pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usi
         let img = img.to_rgba8();
         let Ok(lines) = quest_lines(&img) else { continue };
         let file = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if let (Some(want), Some(got)) = (mode, shot_mode(&lines, img.height() as f64)) {
+            if want != got {
+                other_mode += 1;
+                continue;
+            }
+        }
         // Traders → Tasks: only the list on the left counts (the description on the right names other quests too)
         let trader_screen = lines.iter().any(|(t, _)| {
             let t = t.to_lowercase();
@@ -194,7 +220,7 @@ pub fn quest_shots(files: &[PathBuf], cands: &[Candidate], progress: impl Fn(usi
         }
     }
     progress(files.len(), files.len());
-    QuestShots { files: files.len(), found }
+    QuestShots { files: files.len(), found, other_mode }
 }
 
 #[cfg(test)]
@@ -231,5 +257,20 @@ mod tests {
         assert_eq!(st([22, 22, 22], true), Some("available"));
         assert_eq!(st([22, 22, 22], false), None); // a chain header: doesn't say
         assert_eq!(st([190, 190, 160], true), Some("available")); // selected row
+    }
+}
+
+#[cfg(test)]
+mod mode_tests {
+    use super::*;
+
+    #[test]
+    fn mode_from_label() {
+        let b = |y: f64| BBox { x0: 10.0, y0: y, x1: 300.0, y1: y + 20.0 };
+        let l = |t: &str| vec![("Debut".to_string(), b(500.0)), (t.to_string(), b(1366.0))];
+        assert_eq!(shot_mode(&l("13 5148982 1 PvP S"), 1440.0), Some("pvp-season"));
+        assert_eq!(shot_mode(&l("1.3.5.1.48982 | PvE"), 1440.0), Some("pve"));
+        assert_eq!(shot_mode(&l("1.3.5.1.48982"), 1440.0), Some("regular"));
+        assert_eq!(shot_mode(&l("MAIN MENU"), 1440.0), None);
     }
 }

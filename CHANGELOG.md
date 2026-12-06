@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Setup reads your quests from the logs first and tells you how far back they go. When they don't reach the start of your profile, it asks for screenshots of **Traders → Tasks** (with Show completed and Show locked) and reads each new screenshot by itself while the step is open, so you don't have to switch back to the app. Each row's colour gives the quest's state, so completed quests are filled in too, and quests you can take but haven't taken are no longer counted as active. Quests it isn't sure about wait under **Check these** until you confirm them. Quests before the ones the logs say you finished are now marked completed too.
+- Setup reads your quests from the logs first and tells you how far back they go. When they don't reach the start of your profile, it asks for screenshots of **Traders → Tasks** (with Show completed and Show locked) and reads each new screenshot by itself while the step is open, so you don't have to switch back to the app. Only screenshots taken while the step is open are read, and ones taken in another game mode are skipped (the version label in the corner says the mode). Each row's colour gives the quest's state, so completed quests are filled in too, and quests you can take but haven't taken are no longer counted as active. Quests it isn't sure about wait under **Check these** until you confirm them. Quests before the ones the logs say you finished are now marked completed too.
 - Item recognition is F3 only: Alt+Shift+Click and its setting are gone, so nothing watches the mouse any more. F3 (or the key you set in Settings → Shortcuts) works the same, in and out of the game.
 
 ## 1.1.0-beta.12 (2026-12-06)

@@ -146,9 +146,11 @@ async function runWizard() {
     $('wzReview').innerHTML = review.size ? `<div class="wz-review"><b class="small">${T('Kontrol et: emin olamadıklarım ({n})', { n: review.size })}</b>${rv}</div>` : '';
   };
   $('wzSearch').oninput = draw;
-  // listening: screenshots taken while this step is open (and in the last 30 minutes) are read once each
+  // listening: only screenshots taken while this step is open are read (once each); older ones via "Choose files…".
+  // Screenshots taken in another game mode are skipped (their version label says the mode).
+  const openedAt = Date.now() - 5000;
   const seen = new Set();
-  const tally = { files: 0 };
+  const tally = { files: 0, other: 0 };
   const SHOT_TR = { completed: T('tamamlandı'), started: T('aktif'), available: T('alınabilir'), locked: T('kilitli') };
   const take = (id, st) => {
     review.delete(id);
@@ -164,11 +166,12 @@ async function runWizard() {
       if ($('wzOcrMsg') && pr.done < pr.total) $('wzOcrMsg').textContent = T('Okunuyor… {i}/{n}', { i: pr.done + 1, n: pr.total });
     });
     try {
-      const r = await tq.questShots({ since: Date.now() - 30 * 60e3, skip: [...seen], pick });
+      const r = await tq.questShots({ since: openedAt, skip: [...seen], pick });
       if (!$('wzOcrMsg')) return;
       for (const n of r.names || []) seen.add(n);
       if (!r.files) return;
       tally.files += r.files;
+      tally.other += r.other_mode || 0;
       for (const f of r.found) {
         if (!state.taskById.has(f.key)) continue;
         // sure: the name read well and the row said its state (Traders → Tasks); else it waits under "Check these"
@@ -183,6 +186,7 @@ async function runWizard() {
         v: n('available'),
         l: n('locked'),
       });
+      if (tally.other) $('wzOcrMsg').textContent += ' · ' + T('{n} görüntü başka moddan, atlandı', { n: tally.other });
       draw();
     } catch (err) {
       if ($('wzOcrMsg')) $('wzOcrMsg').textContent = T('Okunamadı: {err}', { err: err.message });

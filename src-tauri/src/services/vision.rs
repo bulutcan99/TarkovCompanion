@@ -125,8 +125,9 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
                 }
                 let c = cands(&data::task_name_candidates().await?);
                 let label = sender.to_string();
+                let mode = ST.lock().active_mode();
                 let res = tokio::task::spawn_blocking(move || {
-                    tc_vision::quest_shots(&files, &c, |done, total| {
+                    tc_vision::quest_shots(&files, &c, Some(&mode), |done, total| {
                         emit_to(&label, "ocr-progress", json!({ "done": done, "total": total }))
                     })
                 })

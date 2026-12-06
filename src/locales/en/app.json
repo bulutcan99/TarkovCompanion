@@ -346,5 +346,6 @@
   "{n} aktif görev, {m} görev tamamlandı olarak işaretlendi": "Marked {n} quests active and {m} completed",
   "Tamamlandı olarak işaretlenecek: {n} görev": "To be marked completed: {n} quests",
   "Hiçbiri": "Neither",
-  "tamamlandı": "completed"
+  "tamamlandı": "completed",
+  "{n} görüntü başka moddan, atlandı": "{n} screenshots from another mode skipped"
 }
