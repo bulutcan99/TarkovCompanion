@@ -53,7 +53,8 @@ pub fn build_gear(items: &Value, items_l: &Value) -> Value {
         zones.dedup();
         let plates = arr(at(p, "armorSlots")).iter().filter(|s| truthy(s.get("allowedPlates"))).count();
         let ric = to_num(at(p, "ricochetY"));
-        let conf: Vec<String> = arr(it.get("conflictingItems")).iter().map(|c| if c.is_string() { to_str(Some(c)) } else { to_str(c.get("id")) }).collect();
+        let conf: Vec<String> =
+            arr(it.get("conflictingItems")).iter().map(|c| if c.is_string() { to_str(Some(c)) } else { to_str(c.get("id")) }).collect();
         let cs: Vec<&str> = arr(it.get("conflictingCategories"))
             .iter()
             .filter_map(|c| {
