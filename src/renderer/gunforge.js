@@ -113,7 +113,7 @@ function forgeChart(gun, shown, lo, hi, picks) {
       const t = (o.c - lo) / Math.max(1, hi - lo);
       const n = pickNo.get(o);
       const pos = `left:${s.ergo}%;bottom:${yOf(s.rv)}%`;
-      return `<button class="fg-pt ${n ? 'pick' : ''}" style="${pos};--c:${costColor(t)}" data-fapply="${i}" title="${esc(T('Ergo {e} · tepme {r}/{h} · {price} · {n} parça — tıkla, uygula', { e: s.ergo, r: s.rv, h: s.rh, price: rub(o.c), n: o.ids.length }))}" aria-label="${esc(T('Ergo {e}, tepme {r}, {price}', { e: s.ergo, r: s.rv, price: rub(o.c) }))}">${n || ''}</button>${
+      return `<button class="fg-pt ${n ? 'pick' : ''} ${o === fst.sel ? 'sel' : ''}" style="${pos};--c:${costColor(t)}" data-fsel="${i}" aria-pressed="${o === fst.sel}" title="${esc(T('Ergo {e} · tepme {r}/{h} · {price} · {n} parça — tıkla, aşağıda göster', { e: s.ergo, r: s.rv, h: s.rh, price: rub(o.c), n: o.ids.length }))}" aria-label="${esc(T('Ergo {e}, tepme {r}, {price}', { e: s.ergo, r: s.rv, price: rub(o.c) }))}">${n || ''}</button>${
         n ? `<span class="fg-tag ${tagSide(s.ergo, yOf(s.rv))}" style="${pos}" aria-hidden="true">${n}: ${s.ergo} / ${s.rv}</span>` : ''
       }`;
     })
@@ -135,11 +135,36 @@ function forgeAllHtml(gun, shown, picks) {
   const rows = shown
     .map((o, i) => ({ o, i, s: buildStats(gun, o.t) }))
     .sort((a, b) => a.o.c - b.o.c)
-    .map(({ o, i, s }) => `<tr><td>${pickNo.get(o) ? `<span class="fg-no">${pickNo.get(o)}</span>` : ''}</td><td class="num">${s.ergo}</td><td class="num">${s.rv} <span class="muted">/ ${s.rh}</span></td><td class="num">${o.ids.length}${o.n ? ` <span class="bad small" title="${esc(T('{n} parça satılmıyor', { n: o.n }))}">(${o.n})</span>` : ''}</td><td class="num">${rub(o.c)}</td><td class="num"><button data-fapply="${i}">${esc(T('Uygula'))}</button></td></tr>`)
+    .map(({ o, i, s }) => `<tr class="${o === fst.sel ? 'on' : ''}"><td>${pickNo.get(o) ? `<span class="fg-no">${pickNo.get(o)}</span>` : ''}</td><td class="num">${s.ergo}</td><td class="num">${s.rv} <span class="muted">/ ${s.rh}</span></td><td class="num">${o.ids.length}${o.n ? ` <span class="bad small" title="${esc(T('{n} parça satılmıyor', { n: o.n }))}">(${o.n})</span>` : ''}</td><td class="num">${rub(o.c)}</td><td class="num"><button data-fsel="${i}">${esc(T('Göster'))}</button> <button data-fapply="${i}">${esc(T('Uygula'))}</button></td></tr>`)
     .join('');
   return `<details class="fg-all" ${fst.allOpen ? 'open' : ''}><summary>${esc(T('Tüm dizilimler ({n})', { n: shown.length }))}</summary>
     <div class="gb-opts"><table class="gn-table"><thead><tr><th></th><th class="num">${esc(T('Ergo'))}</th><th class="num">${esc(T('Tepme D / Y'))}</th><th class="num">${esc(T('Parçalar'))}</th><th class="num">${esc(T('Parça fiyatı'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   </details>`;
+}
+
+// The selected build laid out on the gun, with how it compares with the build on the gun now
+function forgeSelHtml(gun, picks) {
+  const w = fst.sel;
+  if (!w) return '';
+  const ammo = gunAmmo(gun);
+  const st = buildStats(gun, w.t, ammo);
+  const cur = buildStats(gun, getBuild(gun), ammo);
+  const bare = buildStats(gun, {}, ammo);
+  const pi = picks.findIndex((p) => p.way === w);
+  const name = pi >= 0 ? `${pi + 1}. ${picks[pi].label}` : T('Seçilen dizilim');
+  const i = fst.shown.indexOf(w);
+  return `<div class="fg-sel" aria-live="polite">
+    <div class="fg-selhead"><b>${esc(name)}</b><span class="muted small">${esc(T('{n} parça · {price}', { n: w.ids.length, price: rub(w.c) }))}${w.n ? ` · <span class="bad">${esc(T('{n} parça satılmıyor', { n: w.n }))}</span>` : ''}</span>
+      <span class="gb-sp"></span><button class="primary" data-fapply="${i}">${esc(T('Silaha uygula'))}</button></div>
+    <div class="fg-selstats">
+      ${statBar(T('Ergonomi'), st.ergo, cur.ergo, 100, true)}
+      ${statBar(T('Dikey tepme'), st.rv, cur.rv, bare.rv || 1, false)}
+      ${statBar(T('Yatay tepme'), st.rh, cur.rh, bare.rh || 1, false)}
+      ${statBar(T('Ağırlık'), Math.round(st.weight * 100) / 100, Math.round(cur.weight * 100) / 100, Math.max(st.weight, cur.weight) * 1.2, false, ' kg')}
+      <p class="muted small">${esc(T('Çizgi ve fark: silahtaki şimdiki dizilim.'))}</p>
+    </div>
+    ${gunLayoutHtml(gun, w.t, ammo)}
+  </div>`;
 }
 
 function forgeHtml(gun) {
@@ -181,6 +206,8 @@ function forgeHtml(gun) {
       const picks = forgePicks(gun, shown);
       fst.shown = shown;
       fst.picks = picks;
+      // the build shown below the chart: the one picked last, while it is still on the chart, else the first pick
+      if (!shown.includes(fst.sel)) fst.sel = picks[0]?.way || null;
       res = `<div class="fg-res">
         <div class="fg-budget"><label class="small" for="forgeCap">${esc(T('En fazla'))} <b>${rub(cap)}</b></label>
           <input id="forgeCap" type="range" min="${lo}" max="${hi}" step="${Math.max(1, Math.round((hi - lo) / 200))}" value="${cap}" aria-label="${esc(T('Bütçe'))}"/>
@@ -190,12 +217,13 @@ function forgeHtml(gun) {
           <table class="gn-table fg-picks"><thead><tr><th></th><th class="num">${esc(T('Ergo'))}</th><th class="num">${esc(T('Tepme D / Y'))}</th><th class="num">${esc(T('Parçalar'))}</th><th class="num">${esc(T('Parça fiyatı'))}</th><th></th></tr></thead><tbody>${picks
             .map((p, i) => {
               const st = buildStats(gun, p.way.t);
-              return `<tr><td><span class="fg-no">${i + 1}</span> <b>${esc(p.label)}</b>${p.way.n ? `<div class="small bad">${esc(T('{n} parça satılmıyor', { n: p.way.n }))}</div>` : ''}</td><td class="num">${st.ergo}</td><td class="num">${st.rv} <span class="muted">/ ${st.rh}</span></td><td class="num">${p.way.ids.length}</td><td class="num">${rub(p.way.c)}</td><td class="num"><button data-fpick="${i}">${esc(T('Uygula'))}</button></td></tr>`;
+              return `<tr class="${p.way === fst.sel ? 'on' : ''}"><td><button class="fg-plabel" data-fselp="${i}" aria-pressed="${p.way === fst.sel}"><span class="fg-no">${i + 1}</span> <b>${esc(p.label)}</b></button>${p.way.n ? `<div class="small bad">${esc(T('{n} parça satılmıyor', { n: p.way.n }))}</div>` : ''}</td><td class="num">${st.ergo}</td><td class="num">${st.rv} <span class="muted">/ ${st.rh}</span></td><td class="num">${p.way.ids.length}</td><td class="num">${rub(p.way.c)}</td><td class="num"><button data-fpick="${i}">${esc(T('Uygula'))}</button></td></tr>`;
             })
             .join('')}</tbody></table>
         </div>
+        ${forgeSelHtml(gun, picks)}
         ${forgeAllHtml(gun, shown, picks)}
-        <p class="muted small">${esc(T('{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.', { n: shown.length, all: all.length, rounds: fst.res.rounds, steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 100) / 10 }))}${fst.res.late ? ` ${esc(T('Son tur iki dakika sınırına takıldı; ondan önceki turların sonuçları gösteriliyor.'))}` : ''}</p>
+        <p class="muted small">${esc(T('{n} dizilim gösteriliyor ({all} en iyi dizilimden). Bir noktaya tıkla, o dizilim aşağıda silahın üstünde gösterilir. {rounds} turda {steps} parça birleşimi denendi, {s} sn.', { n: shown.length, all: all.length, rounds: fst.res.rounds, steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 100) / 10 }))}${fst.res.late ? ` ${esc(T('Son tur iki dakika sınırına takıldı; ondan önceki turların sonuçları gösteriliyor.'))}` : ''}</p>
       </div>`;
     }
   }
@@ -283,6 +311,8 @@ function forgeApply(gun, way, label) {
   setBuild(gun, cloneTree(way.t));
   gs.locks[gun.id] = gunLocks(gun).filter((l) => nodeAt(gs.builds[gun.id], l).parent?.[l.split('/').pop()]);
   gunSave();
+  gs.btab = 'build';
+  localStorage.setItem('gunBTab', 'build');
   toast(T('Uygulandı: {name}', { name: label }), { type: 'ok', ms: 1800 });
 }
 
@@ -300,9 +330,20 @@ function forgeClick(ds, gun) {
   if (ds.fopt) {
     fopt[ds.fopt] = ds.fval === 'true' ? true : ds.fval === 'false' ? false : ds.fval;
     forgeSaveOpts();
-  } else if (ds.fpick != null && fst.picks?.[+ds.fpick]) forgeApply(gun, fst.picks[+ds.fpick].way, fst.picks[+ds.fpick].label);
-  else if (ds.fapply != null && fst.shown?.[+ds.fapply]) forgeApply(gun, fst.shown[+ds.fapply], T('seçilen nokta'));
-  else if (ds.fblock) {
+  } else if (ds.fsel != null && fst.shown?.[+ds.fsel]) {
+    fst.sel = fst.shown[+ds.fsel];
+    renderGuns();
+    document.querySelector('#page-guns .fg-sel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return true;
+  } else if (ds.fselp != null && fst.picks?.[+ds.fselp]) fst.sel = fst.picks[+ds.fselp].way;
+  else if ((ds.fpick != null && fst.picks?.[+ds.fpick]) || (ds.fapply != null && fst.shown?.[+ds.fapply])) {
+    const way = ds.fpick != null ? fst.picks[+ds.fpick].way : fst.shown[+ds.fapply];
+    const p = fst.picks.find((x) => x.way === way);
+    forgeApply(gun, way, p ? p.label : T('seçilen dizilim'));
+    renderGuns();
+    $('page-guns').scrollTop = 0; // the build tab, from the top
+    return true;
+  } else if (ds.fblock) {
     if (!gs.blocked.includes(ds.fblock)) gs.blocked.push(ds.fblock);
     fopt.forced = fopt.forced.filter((x) => x !== ds.fblock);
     fst.q = '';

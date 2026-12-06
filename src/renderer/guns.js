@@ -25,6 +25,7 @@ const gs = {
   cls: localStorage.getItem('gunCls') || '',
   sort: localStorage.getItem('gunSort') || 'name',
   gun: null, // the gun being built
+  btab: localStorage.getItem('gunBTab') === 'forge' ? 'forge' : 'build', // the builder's tab: build | forge (the generator)
   open: null, // the slot path whose part list is open ("slotId/slotId")
   pq: '', // search in the part list
   ptab: '', // category tab in the part list
@@ -593,6 +594,64 @@ function statBar(label, v, ref, max, goodUp, unit = '', hint = '') {
     <span class="gb-bt"><span class="gb-bf ${goodUp ? 'g' : 'b'}" style="width:${pct}%"></span>${rpct != null ? `<span class="gb-bref" style="left:${rpct}%"></span>` : ''}</span>
     <b>${v}${unit}</b>${d ? `<small class="${(goodUp ? d > 0 : d < 0) ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</small>` : '<small></small>'}${hint ? `<span class="muted small">${hint}</span>` : ''}</div>`;
 }
+// ---------- the build laid out around the gun: each slot a box with its part, what it does, where it goes ----------
+const LAY_REGION = [
+  ['top', /^(scope|mount|sight_rear|tactical|charge|flashlight|nvg|equipment)/],
+  ['left', /^(muzzle|barrel|gas_block|handguard|foregrip|launcher|bipod|sight_front)/],
+  ['right', /^(stock|pistol_grip|pistolgrip|reciever|receiver|catch|hammer|trigger)/],
+  ['bot', /^magazine/],
+];
+// worth a box even when empty: what changes how the gun handles
+const LAY_WANT = /^(scope|muzzle|stock|magazine|pistol_grip|pistolgrip|handguard|foregrip|tactical|barrel)/;
+const layKey = (n) => String(n || '').replace(/^mod_/, '');
+function layRegion(n) {
+  const k = layKey(n);
+  return LAY_REGION.find(([, re]) => re.test(k))?.[0] || 'right';
+}
+function layBox(s, path, n, click) {
+  const m = n ? gunMod(n.id) : null;
+  const badge = (v, unit, goodUp, cls) => (v ? `<span class="gl-b ${cls} ${(goodUp ? v > 0 : v < 0) ? 'g' : 'r'}">${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}${unit}</span>` : '');
+  const inner = n
+    ? `<span class="gl-sn">${esc(slotName(s.n))}</span>${partImg(n.id, 'gl-ico')}<span class="gl-nm">${esc(partShort(n.id))}</span><span class="gl-bs">${badge(m?.ergo, '', true, 'e')}${badge(m?.rm, '%', false, 'rc')}</span>`
+    : `<span class="gl-sn">${esc(slotName(s.n))}</span><span class="gl-empty">${esc(T(s.req ? 'zorunlu, boş' : 'boş'))}</span>`;
+  const cls = `gl-box ${n ? '' : 'none'} ${!n && s.req ? 'req' : ''} ${click && gs.open === path ? 'open' : ''}`;
+  const title = n ? `${slotName(s.n)}: ${partName(n.id)}` : slotName(s.n);
+  return click ? `<button class="${cls}" data-gslot="${path}" title="${esc(title)}">${inner}</button>` : `<div class="${cls}" title="${esc(title)}">${inner}</div>`;
+}
+// opt: { click } — boxes open the slot's part list in the build tab; in the generator's preview they only show
+function gunLayoutHtml(gun, tree, ammoId, opt = {}) {
+  const reg = { top: [], left: [], right: [], bot: [] };
+  const seen = new Set(); // slot names that already have a box: one empty box per kind, none next to a filled one
+  const walk = (slots, t, path, parentKey) => {
+    for (const s of slots || []) {
+      const p = path ? `${path}/${s.id}` : s.id;
+      const n = t?.[s.id];
+      const k = layKey(s.n);
+      // a part on a mount sits with the slot the mount fills
+      const r = /^mount/.test(k) && parentKey ? layRegion(parentKey) : layRegion(s.n);
+      if (n) {
+        seen.add(slotName(s.n));
+        reg[r].push(layBox(s, p, n, opt.click));
+        walk(gunMod(n.id)?.slots, n.k, p, /^mount/.test(k) && parentKey ? parentKey : s.n);
+      } else if (s.req || (LAY_WANT.test(k) && !seen.has(slotName(s.n)))) {
+        seen.add(slotName(s.n));
+        reg[r].push(layBox(s, p, null, opt.click));
+      }
+    }
+  };
+  walk(gun.slots, tree, '', '');
+  const a = gs.data.ammo[ammoId];
+  if (a) reg.bot.push(`<div class="gl-box ammo" title="${esc(a.name || '')}"><span class="gl-sn">${esc(T('Mermi'))}</span>${partImg(ammoId, 'gl-ico')}<span class="gl-nm">${esc(a.short || a.name)}</span><span class="gl-bs"><span class="gl-b">${esc(T('hasar {n}', { n: a.dmg }))}</span><span class="gl-b">${esc(T('del. {n}', { n: a.pen }))}</span></span></div>`);
+  const st = buildStats(gun, tree, ammoId);
+  return `<div class="gl" role="group" aria-label="${esc(T('Dizilimin yerleşimi'))}">
+    <div class="gl-r top">${reg.top.join('')}</div>
+    <div class="gl-r left">${reg.left.join('')}</div>
+    <div class="gl-gun">${gun.img ? `<img src="${esc(gun.img)}" alt="${esc(gun.name)}"/>` : gridImg(gun.id, 'gl-gunimg')}
+      <span class="gl-sum"><span class="gl-b">${esc(T('Ergo {n}', { n: st.ergo }))}</span><span class="gl-b">${esc(T('Tepme {r} / {h}', { r: st.rv, h: st.rh }))}</span><span class="gl-b">${Math.round(st.weight * 100) / 100} kg</span></span></div>
+    <div class="gl-r right">${reg.right.join('')}</div>
+    <div class="gl-r bot">${reg.bot.join('')}</div>
+  </div>`;
+}
 function builderHtml(gun) {
   const tree = getBuild(gun);
   const ammo = gunAmmo(gun);
@@ -605,17 +664,22 @@ function builderHtml(gun) {
   const missing = missingReq(gun, tree);
   const u = gs.undo[gun.id];
   const a = gs.data.ammo[ammo];
-  return `<div class="gb-wrap">
-    <div class="gb-head">
+  const head = `<div class="gb-head">
       <button data-gback="1">← ${esc(T(gs.tab === 'gear' ? 'Ekipman' : 'Silahlar'))}</button>
       ${gun.img ? `<img class="gb-gunimg" src="${esc(gun.img)}" alt=""/>` : gridImg(gun.id, 'gb-gunimg')}
       <div><h2>${esc(gun.name)}</h2><div class="muted small">${esc(gun.cls || '')} · ${esc(calName(gun.caliber))}${gun.rate ? ` · ${esc(T('{n} atış/dk', { n: gun.rate }))}` : ''} · ${esc((gun.modes || []).map((m) => T(MODE_LABEL[m] || m)).join(', '))}</div></div>
       <span class="gb-sp"></span>
       <button data-gundo="-1" ${u?.back.length ? '' : 'disabled'} title="${esc(T('Geri al'))}" aria-label="${esc(T('Geri al'))}">↶</button>
       <button data-gundo="1" ${u?.fwd.length ? '' : 'disabled'} title="${esc(T('Yinele'))}" aria-label="${esc(T('Yinele'))}">↷</button>
-      <button data-gforge="1" aria-expanded="${!!gs.forgeOpen}" class="${gs.forgeOpen ? 'primary' : ''}">${esc(T('Dizilim üretici'))}</button>
-      <button data-gclear="1" class="danger">${esc(T('Hepsini çıkar'))}</button>
     </div>
+    <div class="gn-tabbar"><div class="tabs seg gn-tabs" role="tablist">${[
+      ['build', 'Hazır dizilimler'],
+      ['forge', 'Dizilim üretici'],
+    ]
+      .map(([k, l]) => `<button role="tab" aria-selected="${gs.btab === k}" data-gbtab="${k}" class="${gs.btab === k ? 'active' : ''}">${esc(T(l))}</button>`)
+      .join('')}</div></div>`;
+  if (gs.btab === 'forge') return `<div class="gb-wrap">${head}${forgeHtml(gun)}</div>`;
+  return `<div class="gb-wrap">${head}
     <div class="gb-tools">
       <label class="small">${esc(T('Hazır dizilim'))} <select id="gunVariant"><option value="">—</option>${(gun.variants || []).map((v, i) => `<option value="${i}">${esc(v.name || '?')}${v.default ? ' · ' + esc(T('varsayılan')) : ''}</option>`).join('')}</select></label>
       <label class="small">${esc(T('Kayıtlı'))} <select id="gunSavedSel"><option value="">—</option>${saved.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}</select></label>
@@ -623,6 +687,8 @@ function builderHtml(gun) {
       ${saved.length ? `<button data-gsaveddel="1" title="${esc(T('Seçili kaydı sil'))}">${esc(T('Kaydı sil'))}</button>` : ''}
       <button data-gcode="1">${esc(T('Paylaş / içe aktar'))}</button>
       <label class="small">${esc(T('Karşılaştır'))} <select id="gunCmp"><option value="">${esc(T('Varsayılan dizilim'))}</option>${saved.map((s, i) => `<option value="${i}" ${String(i) === gs.cmp ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+      <span class="gb-sp"></span>
+      <button data-gclear="1" class="danger">${esc(T('Hepsini çıkar'))}</button>
     </div>
     ${gs.saveOpen ? `<div class="gb-inline"><input id="gunSaveName" maxlength="40" placeholder="${esc(T('Dizilim adı'))}" value="${esc(T('Dizilim {n}', { n: saved.length + 1 }))}"/><button class="primary" data-gsave="1">${esc(T('Kaydet'))}</button><button data-gsaveopen="1">${esc(T('Vazgeç'))}</button></div>` : ''}
     ${
@@ -630,6 +696,8 @@ function builderHtml(gun) {
         ? `<div class="gb-inline"><input id="gunCode" value="${esc(buildCode(gun, tree))}" aria-label="${esc(T('Dizilim kodu'))}"/><button data-gcodecopy="1">${esc(T('Kodu kopyala'))}</button><button class="primary" data-gcodeload="1">${esc(T('Koddan yükle'))}</button><span class="muted small">${esc(T('Kodu bir arkadaşına gönder; o da buraya yapıştırıp yükler.'))}</span></div>`
         : ''
     }
+    ${missing.length ? `<div class="wz-verdict warn">${esc(T('Silah bu hâliyle ateş etmez, zorunlu parça eksik: {list}', { list: missing.join(', ') }))}</div>` : ''}
+    ${gunLayoutHtml(gun, tree, ammo, { click: true })}
     <div class="gb-top">
       <div class="gb-statpanel" role="status">
         ${statBar(T('Ergonomi'), st.ergo, ref.ergo, 100, true)}
@@ -649,8 +717,6 @@ function builderHtml(gun) {
       </div>
       <div class="gb-histbox"><span class="muted small">${esc(T('Değişiklikler'))}</span>${histHtml(gun) || `<span class="muted small">${esc(T('Parça değiştirdikçe ergonomi (yeşil) ve tepme (mavi) burada çizilir.'))}</span>`}</div>
     </div>
-    ${gs.forgeOpen ? forgeHtml(gun) : ''}
-    ${missing.length ? `<div class="wz-verdict warn">${esc(T('Silah bu hâliyle ateş etmez, zorunlu parça eksik: {list}', { list: missing.join(', ') }))}</div>` : ''}
     <div class="gb-cols">
       <ul class="gb-tree">${slotsHtml(gun, tree, gun.slots, '', 0, def)}</ul>
       ${itemsHtml(gun, tree, def)}
@@ -800,6 +866,12 @@ function initGunsPage() {
       gs.open = gs.open === ds.gslot ? null : ds.gslot;
       gs.pq = '';
       gs.ptab = '';
+      // a box on the layout opens the slot's part list down in the slot list: bring it into view
+      if (t.classList.contains('gl-box') && gs.open) {
+        renderGuns();
+        root.querySelector('.gb-slot.open')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+      }
     } else if (gun && ds.gdel) {
       const tree = cloneTree(getBuild(gun));
       const { parent, sid } = nodeAt(tree, ds.gdel);
@@ -827,8 +899,9 @@ function initGunsPage() {
       gunSave();
     } else if (gun && ds.gundo) {
       undoBuild(gun, +ds.gundo);
-    } else if (gun && ds.gforge) {
-      gs.forgeOpen = !gs.forgeOpen;
+    } else if (gun && ds.gbtab) {
+      gs.btab = ds.gbtab;
+      localStorage.setItem('gunBTab', gs.btab);
     } else if (gun && ds.gclear) {
       setBuild(gun, {});
       gs.open = null;

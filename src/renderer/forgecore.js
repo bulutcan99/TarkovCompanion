@@ -175,7 +175,8 @@ function forgeCore(inp, K) {
       // the chosen barrel is the only one for a barrel slot it fits
       if (o.barrel && s.ok.includes(o.barrel)) ids = ids.filter((id) => id === o.barrel || mod(id).cat !== 'barrels');
     }
-    const out = !fixed && !s.req ? [{ ...EMPTY }] : [];
+    // a gun without a magazine doesn't fire, so the magazine slot is never left empty (an empty one beats every magazine on ergonomics)
+    const out = !fixed && !s.req && !isMag ? [{ ...EMPTY }] : [];
     for (const id of ids) {
       if (!mod(id)) continue;
       let price = priceOf(id);
