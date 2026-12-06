@@ -1,5 +1,5 @@
 'use strict';
-/* global tq, state, $, esc, toast, map, questStatus, STATUS_TR, renderQuests, IS_MAIN */
+/* global tq, state, $, esc, toast, map, questStatus, STATUS_TR, renderQuests, IS_MAIN, renderGuns */
 // Pages in the main window: Quest tree (with recommended quests) and Traders.
 
 const page = { trTab: localStorage.getItem('traderTab') || 'list', current: 'map', treeTrader: localStorage.getItem('treeTrader') || 'prapor', traders: null, tradersLoading: null };
@@ -20,6 +20,7 @@ function showPage(name) {
   if (name === 'intel') renderIntel(); // intel.js
   if (name === 'kits') renderKits(); // kitsui.js
   if (name === 'flea') renderFlea(); // flea.js
+  if (name === 'guns') renderGuns(); // guns.js
 }
 
 // Refresh the open page when the quest list/progress changes (app.js renderQuests calls this)

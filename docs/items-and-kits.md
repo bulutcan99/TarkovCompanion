@@ -46,3 +46,19 @@ List the gear you take into every raid once (for example "Customs kit": Gamma, 2
 - Items in grids (pockets, rig, backpack, secure container, open cases) are recognized by icon. Items in equipment slots (weapons, armor, helmet, headset, container, knife) and special slots (CMS, compass…) are recognized by their short-name text. The stash on the right and the quick-access bar aren't counted.
 - Limits: the inside of a case is only visible while it's open, so open it and take a second screenshot; both are counted together. Ammo counts stacks, not rounds. Weapon parts (scope, magazine on the gun) aren't counted separately.
 - Only screenshots taken in menus are used for kits. Raid screenshots go to the map. Images are read on your PC and never sent anywhere.
+
+## Guns page
+
+The **Guns** page lists every weapon with its class, caliber, ergonomics, vertical / horizontal recoil, fire rate and the cheapest place to buy it. Search by name or caliber, filter by class and sort by name, ergonomics, recoil or price. The numbers are for the bare gun.
+
+Click a gun to open the builder. It starts from the gun's default build (the parts it's sold with).
+
+- Each slot shows the part in it, with what it does (for example `+5 ergo -1.5% recoil`). Click a slot to list the parts that fit it; sort them by ergonomics, recoil or price, or search. Parts that conflict with something already on the gun are greyed out, with the part they clash with. ✕ takes a part off, with everything mounted on it.
+- Swapping a part keeps whatever was mounted on the old one if it also fits the new one.
+- The cards on top show ergonomics, vertical and horizontal recoil, weight and total price, with the change from the default build. Ergonomics is the gun's plus every part's; recoil is the gun's times one plus the sum of the parts' recoil percentages, the same as tarkov.dev's preset numbers.
+- A warning says when a required slot (for example the pistol grip or the magazine on some guns) is empty: the gun won't fire like that.
+- The shopping list groups the gun and its parts by where each is cheapest: a trader (with the loyalty level the offer needs) or the flea market. Click a name to copy it for the flea market search. You buy in the game yourself.
+- Builds are saved per gun on this computer. **Default build** puts the gun back the way it's sold; **Remove all** strips it.
+
+Data comes from tarkov.dev's item list, which the app already keeps for prices; nothing else is fetched.
+

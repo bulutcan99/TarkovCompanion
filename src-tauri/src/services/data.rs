@@ -87,6 +87,7 @@ pub async fn dispatch(ch: &str, a: &Value) -> Option<Result<Value>> {
             Ok(Value::Null)
         }
         "data:intel" => intel(force(a)).await.map(|v| (*v).clone()),
+        "data:guns" => service::guns(&mode(), &lang()).await.map(|v| (*v).clone()),
         "data:itemInfo" => service::item_info(&mode(), &lang(), a.as_str().unwrap_or("")).await,
         "data:season" => service::season(force(a)).await,
         "data:serverStatus" => service::server_status(force(a)).await,

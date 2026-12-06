@@ -71,11 +71,12 @@ static ITEMS_MEM: Memo = Memo::new();
 static INTEL_MEM: Memo = Memo::new();
 static NAME_CANDS: Memo = Memo::new();
 static SLOT_CANDS: Memo = Memo::new();
+static GUNS_MEM: Memo = Memo::new();
 static RAID_MIN: Lazy<Mutex<HashMap<String, Value>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// On language change (main.js: layerRaw.clear(), nameCands = null) — all in-memory caches are cleared here.
 pub fn clear_memory() {
-    for m in [&LAYER_RAW, &HIDEOUT_MEM, &ITEMS_MEM, &INTEL_MEM, &NAME_CANDS, &SLOT_CANDS] {
+    for m in [&LAYER_RAW, &HIDEOUT_MEM, &ITEMS_MEM, &INTEL_MEM, &NAME_CANDS, &SLOT_CANDS, &GUNS_MEM] {
         m.clear();
     }
 }
@@ -353,6 +354,18 @@ pub async fn intel(mode: &str, lang: &str, force: bool) -> Result<Arc<Value>> {
             })
             .await?;
             Ok(json!({ "mode": mode, "bosses": bosses, "ammo": ammo, "fetchedAt": now_ms() }))
+        })
+        .await
+}
+
+/// data:guns — weapons and the mods that fit them (gun builder), from the cached item list; in memory 30 min
+pub async fn guns(mode: &str, lang: &str) -> Result<Arc<Value>> {
+    GUNS_MEM
+        .get(&format!("{mode}|{lang}"), false, Some(MIN30), || async {
+            let (items, items_l) =
+                tokio::try_join!(hget(mode, "items".into(), false, 3 * HOUR), hget(mode, format!("items_{lang}"), false, 24 * HOUR))?;
+            let g = tokio::task::spawn_blocking(move || crate::guns::build_guns(&items, &items_l)).await?;
+            Ok(g)
         })
         .await
 }

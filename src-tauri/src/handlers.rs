@@ -49,6 +49,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             | "data:hideout"
             | "data:items"
             | "data:intel"
+            | "data:guns"
             | "data:mapLayers"
             | "progress:get"
             | "raids:get"

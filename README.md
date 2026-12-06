@@ -29,6 +29,7 @@ More: [Privacy and safety](docs/privacy-and-safety.md).
 | **Overlays** | Minimap, GPS (heading-up, line to your next objective) and an item finder, on top of the game in Borderless mode. |
 | **Item recognition** | F3 on an item shows price, quest and hideout needs next to your cursor. |
 | **Kits** | List the gear you take into every raid. Screenshot your inventory and the app tells you what's missing. |
+| **Guns** | Every weapon's stats, and a builder: put parts in each slot and see ergonomics, recoil, weight and price change, with a shopping list. |
 | **Items, hideout, traders** | What you still need, a watch list with targets, keys by map, which quest unlocks an item, hideout upgrades that take items off your counts, craft profit per hour, Bitcoin farm, restock timers, trader inventories, trader offers cheaper than the flea market, flea price alerts. |
 | **Raid history and Raid Intel** | Raids and time spent from the logs, queue times, server region and ping, boss spawn chances, ammo chart. |
 | **Squad and phone** | Share positions and needs with friends over your own network (no server), or view the map on your phone. |

@@ -31,9 +31,11 @@
 //! - `service::item_name_candidates(mode: &str, lang: &str) -> Result<Arc<Value>>` — `[{ key, names }]`
 //! - `service::slot_candidates(mode: &str, lang: &str, all: bool) -> Result<Value>` — `[{ key, names }]`
 //! - `service::task_name_candidates(mode: &str, lang: &str) -> Result<Value>` — `[{ key, names }]`
+//! - `service::guns(mode: &str, lang: &str) -> Result<Arc<Value>>` — data:guns; weapons + mods for the gun builder; in memory 30 min
 //! - `service::clear_memory()` — empties the in-memory caches when the language changes
 //! - `service::MAPS_JSON_URL`
 pub mod extradata;
+pub mod guns;
 pub mod hideout;
 pub mod itemdb;
 pub mod js;
