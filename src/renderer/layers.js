@@ -308,6 +308,24 @@ function sideCount(layer, side) {
   return (c[side] || 0) + (side === 'pmc' || side === 'scav' ? (c.both || 0) + (c.all || 0) : 0);
 }
 
+// Spawn points of the same side that sit together (within SPAWN_MERGE_M, same floor) are drawn as one icon
+const SPAWN_MERGE_M = 20;
+function spawnSpots(spawns) {
+  const spots = [];
+  for (const s of spawns) {
+    const side = s.sides.includes('all') || (s.sides.includes('pmc') && s.sides.includes('scav')) ? 'all' : s.sides.includes('pmc') ? 'pmc' : 'scav';
+    const p = s.position;
+    const near = spots.find((o) => o.side === side && Math.hypot(o.sx / o.n - p.x, o.sz / o.n - p.z) < SPAWN_MERGE_M && Math.abs(o.y - (p.y ?? 0)) < 3);
+    if (near) {
+      near.n++;
+      near.sx += p.x;
+      near.sz += p.z;
+    } else spots.push({ side, n: 1, sx: p.x, sz: p.z, y: p.y ?? 0, first: p });
+  }
+  // the icon sits at the middle of its points (height of the first, so the floor stays right)
+  return spots.map((o) => ({ side: o.side, n: o.n, position: { ...o.first, x: o.sx / o.n, z: o.sz / o.n } }));
+}
+
 function drawStaticLayers(d) {
   const g = layerState.groups;
   // Merge PMC/Scav exits with the same name at the same place into a single marker
@@ -358,12 +376,12 @@ function drawStaticLayers(d) {
       )
     );
   }
-  for (const s of d.spawns) {
-    const side = s.sides.includes('all') || (s.sides.includes('pmc') && s.sides.includes('scav')) ? 'all' : s.sides.includes('pmc') ? 'pmc' : 'scav';
-    const c = side === 'all' ? FACTION_COLOR.both : FACTION_COLOR[side];
-    sideGroup('spawns', side).addLayer(
+  for (const s of spawnSpots(d.spawns)) {
+    const c = s.side === 'all' ? FACTION_COLOR.both : FACTION_COLOR[s.side];
+    const who = s.side === 'all' ? 'PMC + Scav' : s.side === 'pmc' ? 'PMC' : 'Scav';
+    sideGroup('spawns', s.side).addLayer(
       track(
-        miPoint(pos(s.position), MI.spawn(c), 14).bindTooltip(T('Spawn: {sides}', { sides: s.sides.join(', ') })),
+        miPoint(pos(s.position), MI.spawn(c), 14).bindTooltip(`${esc(T('Spawn: {sides}', { sides: who }))}${s.n > 1 ? ` <span class="tt-muted">· ${esc(T('{n} nokta', { n: s.n }))}</span>` : ''}`),
         s.position,
         'path'
       )
@@ -660,6 +678,7 @@ function buildLayerControl() {
     if (key === 'quests') return layerState.questCount ?? 0;
     if (key === 'custom') return layerState.markers.length;
     if (key === 'loose') return layerState.looseCount ?? 0;
+    if (key === 'spawns' && layerState.sideCount) return Object.values(layerState.sideCount.spawns).reduce((a, b) => a + b, 0); // icons, after merging
     return d?.[key]?.length ?? 0;
   };
   const Ctl = L.Control.extend({

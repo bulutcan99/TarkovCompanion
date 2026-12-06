@@ -20,7 +20,7 @@ Turn layers on and off in the **Layers** panel at the top right (your choice is 
 - **Transits** to other maps.
 - **Active quest objectives:** ★ exact place, • possible place.
 - **My markers:** right-click the map to add one; click it to rename or delete.
-- **Hazard zones** (mines, snipers), **locked doors** with key names, **player spawns** with **PMC / Scav** chips to show one side only.
+- **Hazard zones** (mines, snipers), **locked doors** with key names, **player spawns** with **PMC / Scav** chips to show one side only. Spawn points of the same side within about 20 m (same floor) are drawn as one icon; hover it to see how many points it covers.
 - **Containers**, which you can filter by type, **stationary weapons** and **switches**.
 - **Loose loot** (off by default) with a filter: items I need, keys, valuable (≥50k), or everything.
 

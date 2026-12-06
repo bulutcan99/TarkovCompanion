@@ -145,5 +145,6 @@
   "{map} haritasında · aç": "On {map} · open",
   "Odağı kapat": "Close focus",
   "Haritada göster: {map}": "Show on map: {map}",
-  "Ortak (co-op)": "Shared (co-op)"
+  "Ortak (co-op)": "Shared (co-op)",
+  "{n} nokta": "{n} points"
 }
