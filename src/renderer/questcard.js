@@ -33,12 +33,32 @@ function parseWikiGuide(html) {
   return steps.filter((s) => s.photos.length);
 }
 // The photos come through the app (the window can't load them from the wiki's image host itself)
-const wikiImgs = new Map(); // url → Promise<data: URL>
+const wikiImgs = new Map(); // url → Promise<data: URL | null>
+const wikiImgDone = new Map(); // url → data: URL, once it has arrived (used without waiting)
+const WIKI_BIG_KEEP = 40; // large photos kept in memory (they are on disk anyway)
+function wikiImg(u) {
+  if (!wikiImgs.has(u)) {
+    wikiImgs.set(
+      u,
+      tq.getWikiImage(u).then(
+        (d) => (wikiImgDone.set(u, d), d),
+        () => (wikiImgs.delete(u), null)
+      )
+    );
+    const big = [...wikiImgs.keys()].filter((k) => k.includes('/scale-to-width-down/1200'));
+    for (const k of big.slice(0, Math.max(0, big.length - WIKI_BIG_KEEP))) wikiImgs.delete(k), wikiImgDone.delete(k);
+  }
+  return wikiImgs.get(u);
+}
 function fillWikiImgs(root) {
   for (const img of root.querySelectorAll('img[data-wsrc]')) {
     const u = img.dataset.wsrc;
-    if (!wikiImgs.has(u)) wikiImgs.set(u, tq.getWikiImage(u).catch(() => (wikiImgs.delete(u), null)));
-    wikiImgs.get(u).then((d) => {
+    const now = wikiImgDone.get(u);
+    if (now) {
+      img.src = now; // already here: no flash of an empty box on re-render
+      continue;
+    }
+    wikiImg(u).then((d) => {
       if (d && img.dataset.wsrc === u) img.src = d;
       else if (!d) img.classList.add('broken');
     });
@@ -46,8 +66,13 @@ function fillWikiImgs(root) {
 }
 const wikiSized = (src, w) => (/\/scale-to-width-down\/\d+/.test(src) ? src.replace(/\/scale-to-width-down\/\d+/, `/scale-to-width-down/${w}`) : src.replace(/\/revision\/latest/, `/revision/latest/scale-to-width-down/${w}`));
 
-async function loadWikiGuide(link) {
-  if (!link || wikiGuides.has(link)) return;
+const wikiGuideP = new Map(); // wikiLink → Promise (one request per page)
+function loadWikiGuide(link) {
+  if (!link) return Promise.resolve();
+  if (!wikiGuideP.has(link)) wikiGuideP.set(link, fetchWikiGuide(link));
+  return wikiGuideP.get(link);
+}
+async function fetchWikiGuide(link) {
   wikiGuides.set(link, { state: 'loading', steps: [] });
   try {
     const j = JSON.parse(await tq.getWikiGuide(link));
@@ -55,6 +80,7 @@ async function loadWikiGuide(link) {
     wikiGuides.set(link, { state: steps.length ? 'ok' : 'none', steps });
   } catch {
     wikiGuides.set(link, { state: 'error', steps: [] });
+    setTimeout(() => wikiGuideP.delete(link), 60e3); // offline: try again later
   }
   const t = questFocus.quest && state.taskById.get(questFocus.quest);
   if (t?.wikiLink === link) renderFocusBar(t);
@@ -114,6 +140,30 @@ function renderFocusBar(t) {
   const strip = bar.querySelector('.qc-strip');
   if (strip) strip.scrollLeft = scroll;
   fillWikiImgs(bar);
+  if (g?.state === 'ok') warmGuide(t.wikiLink, true);
+}
+
+// ---------- fetching ahead ----------
+// The first look at a quest's photos waits on the wiki (about a second). So the guides of your active quests, and their
+// small photos, are fetched in the background a little after start and when you take a new quest; the large photos of
+// the quest in focus follow its small ones. Everything then comes from the disk cache.
+const warmed = new Set(); // 'small:'/'big:' + wikiLink
+async function warmGuide(link, big) {
+  const key = (big ? 'big:' : 'small:') + link;
+  if (!link || warmed.has(key)) return;
+  warmed.add(key);
+  await loadWikiGuide(link);
+  const g = wikiGuides.get(link);
+  if (g?.state !== 'ok') return warmed.delete(key);
+  const photos = g.steps.flatMap((s) => s.photos);
+  await Promise.all(photos.map((p) => wikiImg(wikiSized(p.src, 240))));
+  if (big) for (const p of photos) await wikiImg(wikiSized(p.src, 1200)); // one at a time: the card's own requests go first
+}
+async function warmActiveGuides() {
+  for (const t of state.tasks) {
+    if (state.progress.quests[t.id]?.status !== 'started' || !t.wikiLink) continue;
+    await warmGuide(t.wikiLink, false).catch(() => {});
+  }
 }
 
 // ---------- a photo, large ----------
@@ -144,12 +194,22 @@ function openGuidePhoto(k) {
   }
   box.dataset.k = k;
   box.hidden = false;
-  box.innerHTML = `<figure><img data-wsrc="${esc(wikiSized(p.src, 1200))}" alt="${esc(p.cap)}"/><figcaption><b>${esc(p.cap)}</b>${
+  const bigU = wikiSized(p.src, 1200);
+  const quick = wikiImgDone.get(bigU) || wikiImgDone.get(wikiSized(p.src, 240)); // the small one at once, the large when it arrives
+  box.innerHTML = `<figure><img data-wsrc="${esc(bigU)}" ${quick ? `src="${quick}"` : ''} class="${wikiImgDone.has(bigU) ? '' : 'lowres'}" alt="${esc(p.cap)}"/><figcaption><b>${esc(p.cap)}</b>${
     p.step.text ? `<p>${esc(p.step.text)}</p>` : ''
   }<small>${k + 1} / ${list.length} · ${esc(T('Fotoğraflar: Escape from Tarkov Wiki (CC BY-SA)'))}</small></figcaption></figure>
   <button class="gp-nav prev" data-gp="prev" aria-label="${esc(T('Önceki'))}">‹</button><button class="gp-nav next" data-gp="next" aria-label="${esc(T('Sonraki'))}">›</button>
   <button class="gp-x" data-gpclose aria-label="${esc(T('Kapat'))}">✕</button>`;
-  fillWikiImgs(box);
+  const img = box.querySelector('img');
+  wikiImg(bigU).then((d) => {
+    if (d && img.dataset.wsrc === bigU) {
+      img.src = d;
+      img.classList.remove('lowres');
+    }
+  });
+  // the neighbours, so ← → are instant
+  for (const n of [list[(k + 1) % list.length], list[(k - 1 + list.length) % list.length]]) wikiImg(wikiSized(n.src, 1200));
   box.querySelector('.gp-x').focus();
 }
 function closeGuidePhoto() {
@@ -193,3 +253,8 @@ function wireQuestCard() {
   }, true);
 }
 wireQuestCard();
+if (IS_MAIN) {
+  // a little after start (the quest list is loaded by then), then once a minute for newly taken quests
+  setTimeout(warmActiveGuides, 8000);
+  setInterval(warmActiveGuides, 60e3);
+}

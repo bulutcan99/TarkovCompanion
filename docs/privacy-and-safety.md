@@ -16,7 +16,7 @@
 ## What goes online
 - Game data from free [tarkov.dev](https://tarkov.dev) services: api.tarkov.dev, json.tarkov.dev, assets.tarkov.dev, and tarkov.dev's map settings on GitHub. The season dates and EFT server status also come from json.tarkov.dev. Nothing about you is sent.
 - A version check against GitHub Releases for updates (can be turned off).
-- **Quest photos:** when you open a quest on the map, its guide page is read from the Escape from Tarkov wiki (escapefromtarkov.fandom.com) and its photos from the wiki's image host (static.wikia.nocookie.net). Only the quest's page name and the photo addresses are sent; the page is kept for 7 days and the photos for 30 days in `cache`.
+- **Quest photos:** for your active quests (in the background, so they show at once) and when you open a quest on the map, its guide page is read from the Escape from Tarkov wiki (escapefromtarkov.fandom.com) and its photos from the wiki's image host (static.wikia.nocookie.net). Only the quest's page name and the photo addresses are sent; the page is kept for 7 days and the photos for 30 days in `cache`.
 - **Optional wipe stats:** your account ID goes to players.tarkov.dev only if you tick the consent box.
 - Squad and phone traffic stay between your own devices; there's no server in the middle.
 

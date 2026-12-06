@@ -1249,3 +1249,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 .quest ul.obj li.focus { background: rgba(255, 216, 74, 0.1); border-radius: 4px; box-shadow: inset 2px 0 0 #ffd84a; }
 .quest button.goto.away { color: var(--muted); }
 .qc-ph img.broken, .gp-box img.broken { opacity: .25; }
+.qc-ph img:not([src]) { background: linear-gradient(90deg, #15171b 0%, #23262c 50%, #15171b 100%); background-size: 200% 100%; animation: qc-wait 1.2s linear infinite; }
+@keyframes qc-wait { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .qc-ph img:not([src]) { animation: none; } }
+.gp-box img.lowres { filter: blur(2px); min-width: min(900px, 80vw); }
