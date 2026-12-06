@@ -1,10 +1,11 @@
 'use strict';
-/* global tq, T, LANG, esc, $, toast, IS_MAIN, idb, loadItemDb, itemOf, itemImg, fold, say, kitAnalyzeImage, kitCounts, kitCompare, page, modal */
+/* global tq, T, LANG, esc, $, toast, IS_MAIN, idb, loadItemDb, itemOf, itemImg, fold, say, kitAnalyzeImage, kitCounts, kitCompare, page, modal, gs, loadGuns, loadoutHtml, loClick, loChange, loInput */
 // Kits page: item lists you want to bring into each raid. When a screenshot is taken on the inventory screen (Character → Equipment),
 // the app reports what's missing; when a match is found / the map is loading it reminds you again if anything is missing.
-// Images are only read on this computer.
+// Images are only read on this computer. The page's second tab, Equipment, is the loadout builder (loadout.js).
 
 const kitst = {
+  tab: localStorage.getItem('kitTab') === 'gear' ? 'gear' : 'kits', // kits (the pre-raid check) | gear (the loadout builder)
   data: null, // { active, kits:[{id,name,items:[{id,count}]}], lastCheck, remind }
   sel: null,
   q: '',
@@ -243,9 +244,37 @@ function kitResultHtml(kit) {
     ${extra.length ? `<details class="small"><summary>${esc(T('Kitte olmayan, tanınan eşyalar ({n})', { n: extra.length }))}</summary><div class="kt-extra">${extra.map(([id, n]) => `<span>${esc(itShort(id))}${n > 1 ? ' ×' + n : ''}</span>`).join('')}</div></details>` : ''}`;
 }
 
+function kitTabsHtml() {
+  return `<div class="kt-tabbar"><div class="tabs seg" role="tablist">${[
+    ['kits', 'Kitler'],
+    ['gear', 'Ekipman'],
+  ]
+    .map(([k, l]) => `<button role="tab" aria-selected="${kitst.tab === k}" data-kittab="${k}" class="${kitst.tab === k ? 'active' : ''}">${esc(T(l))}</button>`)
+    .join('')}</div></div>`;
+}
+// The Equipment tab: the loadout builder, on the gun and gear data of the Guns page
+function renderGear(root) {
+  if (!gs.data) {
+    root.innerHTML = kitTabsHtml() + (gs.error ? `<p class="bad pad">${esc(T('Silah verisi alınamadı: {err}', { err: gs.error }))}</p>` : `<div class="gn-wrap"><div class="skeleton-list">${'<div class="sk"></div>'.repeat(6)}</div></div>`);
+    if (!gs.error) loadGuns();
+    return;
+  }
+  if (!idb.data && !idb.loading && !idb.error) loadItemDb(false).then(() => page.current === 'kits' && renderKits());
+  // keep the cursor in the search box over a redraw
+  const act = document.activeElement;
+  const typing = act?.id === 'loSearch' ? act.selectionStart : null;
+  const scroll = root.scrollTop;
+  root.innerHTML = kitTabsHtml() + loadoutHtml();
+  root.scrollTop = scroll;
+  if (typing != null && $('loSearch')) {
+    $('loSearch').focus();
+    $('loSearch').setSelectionRange(typing, typing);
+  }
+}
 function renderKits() {
   const root = $('page-kits');
   if (!root) return;
+  if (kitst.tab === 'gear') return renderGear(root);
   if (!kitst.data) {
     root.innerHTML = kitst.error
       ? `<p class="bad pad">${esc(T('Kitler okunamadı: {err}', { err: kitst.error }))} <button data-retry="kits">${esc(T('Tekrar dene'))}</button></p>`
@@ -270,7 +299,7 @@ function renderKits() {
         )
         .join('')
     : '';
-  root.innerHTML = `<div class="kt-wrap">
+  root.innerHTML = `${kitTabsHtml()}<div class="kt-wrap">
     <aside class="kt-side">
       <div class="kt-side-head"><b>${esc(T('Kitlerin'))}</b><button data-knew="1">+ ${esc(T('Yeni kit'))}</button></div>
       <ul class="kt-list">${list || `<li class="muted small">${esc(T('Henüz kit yok.'))}</li>`}</ul>
@@ -343,7 +372,19 @@ function initKitsUi() {
   });
   const root = $('page-kits');
   if (!root) return;
+  // the tabs, and the Equipment tab's clicks (loadout.js)
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.kittab) {
+      kitst.tab = b.dataset.kittab;
+      localStorage.setItem('kitTab', kitst.tab);
+      renderKits();
+      root.scrollTop = 0;
+    } else if (kitst.tab === 'gear') loClick(b.dataset);
+  });
   root.addEventListener('click', async (e) => {
+    if (kitst.tab === 'gear') return;
     const t = e.target.closest('[data-ksel],[data-kactive],[data-knew],[data-kcreate],[data-kdup],[data-kremove],[data-kadd],[data-kinc],[data-kdec],[data-kdel],[data-kcheck],[data-kpick],[data-kbought],[data-kcopy]');
     if (!t) return;
     const ds = t.dataset;
@@ -404,6 +445,7 @@ function initKitsUi() {
     renderKits();
   });
   root.addEventListener('input', (e) => {
+    if (kitst.tab === 'gear') return loInput(e) && renderKits();
     if (e.target.id === 'kSearch') {
       kitst.q = e.target.value;
       $('kResults').innerHTML = kitSearchHtml();
@@ -413,6 +455,7 @@ function initKitsUi() {
     if (e.target.id === 'kSearch' && e.key === 'Enter') root.querySelector('[data-kadd]')?.click();
   });
   root.addEventListener('change', async (e) => {
+    if (kitst.tab === 'gear') return loChange(e) && renderKits();
     if (e.target.id === 'kName') {
       const name = e.target.value.trim();
       if (name) await kitMutate((k) => ({ ...k, name }));

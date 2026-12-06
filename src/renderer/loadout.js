@@ -1,6 +1,6 @@
 'use strict';
-/* global gs, ls, esc, T, toast, rub, fold, LOCALE, idb, gunPrice, sellOf, buildParts, buildStats, getBuild, gunAmmo, renderGuns, priceOptsHtml */
-// Loadout builder (the Guns page's "Ekipman" tab): headwear, face cover, eyewear, headset, body armor, chest rig,
+/* global gs, ls, esc, T, toast, rub, fold, LOCALE, idb, gunPrice, sellOf, buildParts, buildStats, getBuild, gunAmmo, renderKits, showPage, priceOptsHtml */
+// Loadout builder (the Kits page's "Ekipman" tab): headwear, face cover, eyewear, headset, body armor, chest rig,
 // backpack and a gun, with the total weight, the movement, turning and ergonomics penalties, armor classes and price.
 // Gear data: tarkov.dev's item list (data:guns -> gear). Armor numbers are the item as sold, with its default plates.
 // The gun is the build you have for it on the builder. Buying is done by the player in the game.
@@ -332,8 +332,13 @@ function loClick(ds) {
     lo.sort = lo.sort.k === ds.losort && ds.losort !== 'price' ? { k: ds.losort, dir: -lo.sort.dir } : { k: ds.losort, dir: LO_COLS[ds.losort]?.[3] || 1 };
     loSave();
   } else if (ds.loedit) {
+    // the gun's build is edited on the Guns page; its Back button comes back here
     gs.gun = lo.cur.gun;
     gs.open = null;
+    gs.from = 'kits';
+    gs.btab = 'build';
+    showPage('guns');
+    return true;
   } else if (ds.losaveopen) {
     lo.saveOpen = ds.losaveopen === '1';
   } else if (ds.losave) {
@@ -353,12 +358,17 @@ function loClick(ds) {
     lo.cur = {};
     loSave();
   } else return false;
-  renderGuns();
+  renderKits();
   return true;
 }
 function loChange(e) {
   const id = e.target.id;
-  if (id === 'loGunSel') {
+  if (id === 'gunOnlyLL' || id === 'gunFleaOpt') {
+    // the price options, shared with the Guns page
+    if (id === 'gunOnlyLL') gs.onlyLL = e.target.checked;
+    else gs.flea = e.target.checked;
+    localStorage.setItem(id === 'gunOnlyLL' ? 'gunOnlyLL' : 'gunFlea', e.target.checked ? '1' : '0');
+  } else if (id === 'loGunSel') {
     lo.cur = { ...lo.cur, gun: e.target.value || undefined };
     loSave();
   } else if (id === 'loSavedSel' && e.target.value !== '') {

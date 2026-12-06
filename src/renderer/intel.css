@@ -113,8 +113,8 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 #page-guns { overflow: auto; }
 #page-guns .up { color: var(--ok); }
 #page-guns .down { color: var(--bad); }
-#page-guns .tabs button { background: transparent; border: 0; color: var(--muted); padding: 5px 10px; font-weight: 500; }
-#page-guns .tabs button.active { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line-2) inset; font-weight: 600; }
+#page-guns .tabs button, #page-kits .tabs button { background: transparent; border: 0; color: var(--muted); padding: 5px 10px; font-weight: 500; }
+#page-guns .tabs button.active, #page-kits .tabs button.active { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line-2) inset; font-weight: 600; }
 #page-guns .kt-copy { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 #page-guns .kt-copy:hover b { color: var(--accent); text-decoration: underline; }
 .gn-wrap, .gb-wrap { padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 10px; max-width: 1500px; width: 100%; }
@@ -128,8 +128,8 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .gn-table .num, .gb-ptable .num, .gb-itable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gn-table tbody tr[data-gun] { cursor: pointer; }
 .gn-table tbody tr[data-gun]:hover, .gn-table tbody tr[data-gun]:focus-visible { background: var(--hover); outline: none; }
-#page-guns .gn-th { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; }
-#page-guns .gn-th.on { color: var(--accent); }
+#page-guns .gn-th, #page-kits .gn-th { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; }
+#page-guns .gn-th.on, #page-kits .gn-th.on { color: var(--accent); }
 .gn-ic { width: 112px; }
 .gn-img { width: 104px; height: 40px; object-fit: contain; display: block; }
 /* tiles grouped by caliber or class */
@@ -199,8 +199,8 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .gb-ptable td, .gb-itable td { padding: 3px 6px; border-top: 1px solid var(--line); font-size: 12px; }
 .gb-ptable tr.on td { background: var(--accent-soft); }
 .gb-ptable tr.conf td { opacity: .5; }
-#page-guns .gb-put { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 2px 0; border: 0; background: none; color: var(--text); }
-#page-guns .gb-put:hover:not(:disabled) b { color: var(--accent); }
+#page-guns .gb-put, #page-kits .gb-put { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 2px 0; border: 0; background: none; color: var(--text); }
+#page-guns .gb-put:hover:not(:disabled) b, #page-kits .gb-put:hover:not(:disabled) b { color: var(--accent); }
 #page-guns .gb-ban { border: none; background: none; padding: 2px 4px; opacity: .3; }
 #page-guns .gb-ban:hover, #page-guns .gb-ban.on { opacity: 1; }
 .gb-items { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -261,14 +261,14 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .lo-card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); min-height: 150px; display: flex; }
 .lo-card.open { border-color: var(--accent); }
 .lo-card.blocked { opacity: .6; }
-#page-guns .lo-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 8px 10px; background: none; border: none; text-align: left; color: var(--text); }
-#page-guns button.lo-pick:hover { background: var(--well); }
+#page-guns .lo-pick, #page-kits .lo-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 8px 10px; background: none; border: none; text-align: left; color: var(--text); }
+#page-guns button.lo-pick:hover, #page-kits button.lo-pick:hover { background: var(--well); }
 .lo-sl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .lo-img { height: 64px; max-width: 100%; object-fit: contain; align-self: center; margin: 4px 0; }
 .lo-empty { flex: 1; display: grid; place-items: center; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); margin-top: 4px; padding: 0 6px; text-align: center; }
 .lo-nm { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lo-pr { color: var(--accent); font-variant-numeric: tabular-nums; }
-#page-guns .lo-x { position: absolute; top: 4px; right: 4px; min-width: 24px; min-height: 24px; padding: 0 6px; }
+#page-guns .lo-x, #page-kits .lo-x { position: absolute; top: 4px; right: 4px; min-width: 24px; min-height: 24px; padding: 0 6px; }
 .lo-gun select { width: 100%; margin: 6px 0; }
 .lo-gun button { align-self: flex-start; }
 .lo-picker { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -348,3 +348,6 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .fg-card > button:last-child { align-self: flex-end; }
 .fg-all tr.on td { background: var(--accent-soft); }
 @media (max-width: 1100px) { .fg-cols { grid-template-columns: 1fr; } .fg-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } }
+/* the Kits page's tabs: Kits | Equipment */
+.kt-tabbar { padding: 16px 20px 0; }
+.kt-tabbar .tabs { width: fit-content; }

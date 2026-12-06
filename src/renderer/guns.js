@@ -18,7 +18,7 @@ const gs = {
   loading: null,
   error: null,
   q: '',
-  tab: localStorage.getItem('gunTab') === 'gear' ? 'gear' : 'guns', // guns | gear (the loadout builder)
+  from: null, // 'kits' when the builder was opened from the Kits page's equipment tab (Back goes there)
   view: localStorage.getItem('gunView') || 'caliber', // caliber | class | table
   kind: localStorage.getItem('gunKind') || '', // '' | primary | handgun
   modes: ls('gunModes', []), // fire modes a gun must have
@@ -57,6 +57,7 @@ function loadGuns() {
     .finally(() => {
       gs.loading = null;
       if (page.current === 'guns') renderGuns();
+      if (page.current === 'kits') renderKits(); // the equipment tab uses the same data
     });
   return gs.loading;
 }
@@ -665,7 +666,7 @@ function builderHtml(gun) {
   const u = gs.undo[gun.id];
   const a = gs.data.ammo[ammo];
   const head = `<div class="gb-head">
-      <button data-gback="1">← ${esc(T(gs.tab === 'gear' ? 'Ekipman' : 'Silahlar'))}</button>
+      <button data-gback="1">← ${esc(T(gs.from === 'kits' ? 'Ekipman' : 'Silahlar'))}</button>
       ${gun.img ? `<img class="gb-gunimg" src="${esc(gun.img)}" alt=""/>` : gridImg(gun.id, 'gb-gunimg')}
       <div><h2>${esc(gun.name)}</h2><div class="muted small">${esc(gun.cls || '')} · ${esc(calName(gun.caliber))}${gun.rate ? ` · ${esc(T('{n} atış/dk', { n: gun.rate }))}` : ''} · ${esc((gun.modes || []).map((m) => T(MODE_LABEL[m] || m)).join(', '))}</div></div>
       <span class="gb-sp"></span>
@@ -738,15 +739,9 @@ function renderGuns() {
   const gun = gs.gun && gs.byId.get(gs.gun);
   // keep the cursor in a search box over a redraw
   const act = document.activeElement;
-  const typing = act && /^(gunSearch|gunPartSearch|forgeSearch|loSearch)$/.test(act.id) ? [act.id, act.selectionStart] : null;
+  const typing = act && /^(gunSearch|gunPartSearch|forgeSearch)$/.test(act.id) ? [act.id, act.selectionStart] : null;
   const scroll = root.scrollTop;
-  const tabs = `<div class="gn-tabbar"><div class="tabs seg gn-tabs" role="tablist">${[
-    ['guns', 'Silahlar'],
-    ['gear', 'Ekipman'],
-  ]
-    .map(([k, l]) => `<button role="tab" aria-selected="${gs.tab === k}" data-gtab="${k}" class="${gs.tab === k ? 'active' : ''}">${esc(T(l))}</button>`)
-    .join('')}</div></div>`;
-  root.innerHTML = gun ? builderHtml(gun) : tabs + (gs.tab === 'gear' ? loadoutHtml() : gunListHtml());
+  root.innerHTML = gun ? builderHtml(gun) : gunListHtml();
   root.scrollTop = scroll;
   if (typing && $(typing[0])) {
     $(typing[0]).focus();
@@ -762,9 +757,6 @@ function initGunsPage() {
     if (id === 'gunSearch') gs.q = e.target.value;
     else if (id === 'gunPartSearch') gs.pq = e.target.value;
     else if (forgeInput(e)) return;
-    else if (loInput(e)) {
-      // loadout.js
-    }
     else return;
     renderGuns();
   });
@@ -797,8 +789,6 @@ function initGunsPage() {
       }
     } else if (gun && id === 'gunCmp') {
       gs.cmp = e.target.value;
-    } else if (!gun && loChange(e)) {
-      // loadout.js
     } else if (forgeChange(e, gun)) {
       // gunforge.js
     } else return;
@@ -832,12 +822,7 @@ function initGunsPage() {
     const ds = t.dataset;
     const gun = gs.gun && gs.byId.get(gs.gun);
     if (gun && forgeClick(ds, gun)) return; // gunforge.js
-    if (!gun && loClick(ds)) return; // loadout.js
     if (ds.gretry) gs.error = null;
-    else if (ds.gtab) {
-      gs.tab = ds.gtab;
-      localStorage.setItem('gunTab', gs.tab);
-    }
     else if (ds.gun) {
       gs.gun = ds.gun;
       gs.open = null;
@@ -861,6 +846,10 @@ function initGunsPage() {
       localStorage.setItem('gunSort', gs.sort);
     } else if (ds.gback) {
       gs.gun = null;
+      if (gs.from === 'kits') {
+        gs.from = null;
+        return showPage('kits');
+      }
     } else if (ds.gpsort) {
       gs.psort = gs.psort.k === ds.gpsort && ds.gpsort !== 'price' ? { k: ds.gpsort, dir: -gs.psort.dir } : { k: ds.gpsort, dir: +ds.gpdir || -1 };
       localStorage.setItem('gunPartSort2', JSON.stringify(gs.psort));
