@@ -170,8 +170,6 @@
   "başlık takılmaz": "no headwear",
   "zırhlı yelek: zırh takılmaz": "armored rig: no body armor",
   "{n} plaka yuvası": "{n} plate slots",
-  "Çıkarır: {list}": "Takes off: {list}",
-  "{name} bu slotu engelliyor; buraya bir şey takarsan o çıkar.": "{name} blocks this slot; putting something here takes it off.",
   "En az sınıf": "Min class",
   "En fazla kg": "Max kg",
   "En fazla ceza %": "Max penalty %",
@@ -239,5 +237,8 @@
   "Ergo {e} · tepme {r}/{h} · {price} · {n} parça": "Ergo {e} · recoil {r}/{h} · {price} · {n} parts",
   "Bir noktanın üstüne gel: değerleri burada; tıkla: aşağıda silahın üstünde.": "Point at a dot to see its numbers here; click it to see it on the gun below.",
   "{n} mermilik şarjörlerden hiçbiri şu ayarlarla satın alınamıyor (seviyen ya da tüccar seviyelerin yetmiyor). Başka bir kapasite seç ya da \"Sadece satın alınabilen parçalar\"ı kapat.": "None of the {n}-round magazines can be bought with these settings (your level or trader levels are too low). Pick another size or untick \"Only parts you can buy\".",
-  "Silahın, Silahlar sayfasında kurduğun dizilimiyle sayılır.": "The gun counts with the build you made for it on the Guns page."
+  "Silahın, Silahlar sayfasında kurduğun dizilimiyle sayılır.": "The gun counts with the build you made for it on the Guns page.",
+  "Şununla takılmaz: {list}": "Can't be worn with: {list}",
+  "{name} bu slotu engelliyor: önce onu çıkar.": "{name} blocks this slot: take it off first.",
+  "Takılamayanları da göster ({n})": "Show what can't be worn too ({n})"
 }

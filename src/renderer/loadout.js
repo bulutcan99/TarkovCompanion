@@ -24,6 +24,7 @@ const lo = {
   maxKg: '',
   maxPen: '',
   buyable: false,
+  showOff: false, // list what can't be worn with what's on too (disabled)
   saveOpen: false,
 };
 const loSave = () => {
@@ -239,9 +240,12 @@ function loPickerHtml(slot, blocks) {
   const k = cols.includes(lo.sort.k) || lo.sort.k === 'price' ? lo.sort.k : cols[0];
   const val = (r) => (k === 'price' ? (r.pr ? r.pr.price : Infinity) : LO_COLS[k][1](r.it));
   const dir = k === 'price' ? 1 : lo.sort.dir;
-  // what putting an item on would take off (what it blocks or can't be worn with); those go last and greyed
+  // what's worn first stays: an item that would take something off (it blocks it, or the game won't wear the two
+  // together, like an Altyn and most masks and headsets) can't be picked; it is hidden unless asked for, then greyed
   const offOf = (id) => loResolve(slot, id).removed.map(([s, x]) => loName(loItem(s, x)));
   for (const r of rows) r.off = offOf(r.id);
+  const nOff = rows.filter((r) => r.off.length).length;
+  if (!lo.showOff) rows = rows.filter((r) => !r.off.length);
   rows.sort((a, b) => (k === 'cls' ? 0 : (a.off.length > 0) - (b.off.length > 0)) || (val(a) - val(b)) * dir || (a.pr?.price ?? Infinity) - (b.pr?.price ?? Infinity));
   const shown = rows.length;
   rows = rows.slice(0, 300);
@@ -254,7 +258,7 @@ function loPickerHtml(slot, blocks) {
       const on = lo.cur[slot] === id;
       const notes = [it.bh && T('kulaklık takılmaz'), it.be && T('gözlük takılmaz'), slot === 'face' && it.bw && T('başlık takılmaz'), slot === 'rig' && it.cls > 0 && T('zırhlı yelek: zırh takılmaz'), it.plates && T('{n} plaka yuvası', { n: it.plates })].filter(Boolean);
       return `${head}<tr class="${on ? 'on' : ''} ${off.length ? 'lo-off' : ''}">
-        <td><button class="gb-put" data-loput="${id}">${loImg(it, 'kt-ico')}<span class="gb-name"><b>${esc(loName(it))}</b>${notes.length ? `<span class="small muted">${esc(notes.join(' · '))}</span>` : ''}${off.length ? `<span class="small bad">${esc(T('Çıkarır: {list}', { list: off.join(', ') }))}</span>` : ''}</span></button></td>
+        <td><button class="gb-put" data-loput="${id}" ${off.length ? 'disabled' : ''}>${loImg(it, 'kt-ico')}<span class="gb-name"><b>${esc(loName(it))}</b>${notes.length ? `<span class="small muted">${esc(notes.join(' · '))}</span>` : ''}${off.length ? `<span class="small bad">${esc(T('Şununla takılmaz: {list}', { list: off.join(', ') }))}</span>` : ''}</span></button></td>
         ${cols.map((c) => `<td class="num">${LO_COLS[c][2](it)}</td>`).join('')}
         <td class="num">${pr ? `${rub(pr.price)}<div class="small muted">${esc(pr.flea ? T('Bit pazarı') : `${pr.trader} LL${pr.level}`)}</div>` : `<span class="muted">${esc(T('satılmıyor'))}</span>`}</td>
       </tr>`;
@@ -262,13 +266,14 @@ function loPickerHtml(slot, blocks) {
     .join('');
   const by = blocks[slot];
   return `<div class="lo-picker">
-    ${by ? `<p class="small bad">${esc(T('{name} bu slotu engelliyor; buraya bir şey takarsan o çıkar.', { name: loName(loItem(by, lo.cur[by])) }))}</p>` : ''}
+    ${by ? `<p class="small bad">${esc(T('{name} bu slotu engelliyor: önce onu çıkar.', { name: loName(loItem(by, lo.cur[by])) }))}</p>` : ''}
     <div class="row wrap lo-filters">
       <input id="loSearch" type="search" placeholder="${esc(T('Ara…'))}" value="${esc(lo.q)}" aria-label="${esc(T('Ara…'))}"/>
       ${cols.includes('cls') ? `<label class="small">${esc(T('En az sınıf'))} <select id="loMinCls">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === lo.minCls ? 'selected' : ''}>${n || '—'}</option>`).join('')}</select></label>` : ''}
       <label class="small">${esc(T('En fazla kg'))} <input id="loMaxKg" type="number" min="0" step="0.5" value="${esc(lo.maxKg)}" style="width:70px"/></label>
       ${cols.includes('sp') ? `<label class="small">${esc(T('En fazla ceza %'))} <input id="loMaxPen" type="number" min="0" step="1" value="${esc(lo.maxPen)}" style="width:70px"/></label>` : ''}
       <label class="check small"><input type="checkbox" id="loBuyable" ${lo.buyable ? 'checked' : ''}/> ${esc(T('Sadece satın alınabilenler'))}</label>
+      ${nOff ? `<label class="check small"><input type="checkbox" id="loShowOff" ${lo.showOff ? 'checked' : ''}/> ${esc(T('Takılamayanları da göster ({n})', { n: nOff }))}</label>` : ''}
       <span class="muted small">${esc(T('{n} eşya', { n: shown }))}</span>
     </div>
     <div class="gb-opts"><table class="gb-ptable lo-table"><thead><tr><th>${esc(T('Eşya'))}</th>${cols.map((c) => th(c, LO_COLS[c][0])).join('')}${th('price', 'Fiyat')}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length + 2}" class="muted">${esc(T('Eşleşen eşya yok.'))}</td></tr>`}</tbody></table></div>
@@ -324,6 +329,7 @@ function loClick(ds) {
     loSave();
   } else if (ds.loput) {
     const slot = lo.open;
+    if (loResolve(slot, ds.loput).removed.length) return true; // can't be worn with what's on
     const removed = loPut(slot, ds.loput);
     if (removed.length) toast(T('Çıkarıldı: {list}', { list: removed.map(([s, id]) => loName(loItem(s, id))).join(', ') }), { ms: 2500 });
     lo.open = null;
@@ -376,6 +382,7 @@ function loChange(e) {
     loSave();
   } else if (id === 'loMinCls') lo.minCls = +e.target.value;
   else if (id === 'loBuyable') lo.buyable = e.target.checked;
+  else if (id === 'loShowOff') lo.showOff = e.target.checked;
   else if (id === 'loMaxKg') lo.maxKg = e.target.value;
   else if (id === 'loMaxPen') lo.maxPen = e.target.value;
   else return false;
