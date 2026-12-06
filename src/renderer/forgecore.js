@@ -1,0 +1,180 @@
+'use strict';
+// The build generator's search (gunforge.js), with no page state: it gets everything it needs in one plain object, so
+// it runs the same on the page and in a Web Worker. As a worker it runs the search wider and wider, sending each
+// pass's best builds back, until it has gone through every width, the time is up or the page stops it.
+//
+// Bottom up over the slot tree: every slot keeps a list of the best ways to fill it (a way that another, no dearer
+// one beats on ergonomics and recoil is dropped), and a gun or part combines its slots' lists. A list longer than the
+// width keeps the best few on each measure and a spread of the rest, so a wider pass finds builds a narrower one
+// missed. Parts that conflict are never put together. Conditions (a suppressor, a kind of sight, a tactical device,
+// forced parts) are flags, so a way that meets a condition is never dropped for one that doesn't.
+
+const FORGE_SIGHT_CATS = { collimators: 'close', 'compact-collimators': 'close', 'assault-scopes': 'mid', 'special-purpose-sights': 'long' };
+const FORGE_TAC_CATS = new Set(['tactical-combo-devices', 'flashlights', 'laser-aiming-modules']);
+const forgeSightClass = (m) => (m?.cat === 'optics' ? ((m.zoom || 0) > 4 ? 'long' : 'mid') : FORGE_SIGHT_CATS[m?.cat] || null);
+
+// inp: { gun: { ergo, slots }, tree, locks: [slot paths], blocked: [ids], mods: { id: part }, price: { id: number|null },
+//   opt: { sup, sight, tac, buyable, weight, barrel, mag, forced } }  ->  { front: [ways], steps }
+// A way: { e, r, c, w, f, n (parts that can't be bought), ids, t (the build tree) }
+function forgeCore(inp, K) {
+  const o = inp.opt;
+  const M = inp.mods;
+  const mod = (id) => M[id];
+  const forced = (o.forced || []).filter((id) => mod(id));
+  const need = (o.sup === 'yes' ? 1 : 0) | (['close', 'mid', 'long'].includes(o.sight) ? 2 : 0) | (o.tac ? 4 : 0) | forced.reduce((m, _, i) => m | (8 << i), 0) | (o.barrel ? 8 << forced.length : 0);
+  const forcedIdx = new Map(forced.map((id, i) => [id, i]));
+  if (o.barrel) forcedIdx.set(o.barrel, forced.length);
+  const locks = new Set(inp.locks || []);
+  const blocked = new Set(inp.blocked || []);
+  const memo = new Map();
+  const lockedUnder = (path) => [...locks].some((l) => !path || l.startsWith(path + '/'));
+  const currentAt = (path) => {
+    let t = inp.tree;
+    let n = null;
+    for (const s of path.split('/')) {
+      n = t?.[s];
+      t = n?.k;
+    }
+    return n?.id || null;
+  };
+  const bitsOf = (id) => {
+    const m = mod(id);
+    let b = 0;
+    if (m.sup) b |= 1;
+    if (forgeSightClass(m) && forgeSightClass(m) === o.sight) b |= 2;
+    if (FORGE_TAC_CATS.has(m.cat)) b |= 4;
+    if (forcedIdx.has(id)) b |= 8 << forcedIdx.get(id);
+    return b;
+  };
+  const excluded = (id) => {
+    const m = mod(id);
+    if (blocked.has(id)) return true;
+    if (o.sup === 'no' && m.sup) return true;
+    if (o.sight === 'none' && forgeSightClass(m)) return true;
+    return false;
+  };
+  const priceOf = (id) => (id in inp.price ? inp.price[id] : null);
+  let steps = 0;
+  const prune = (list) => {
+    const groups = new Map();
+    for (const x of list) {
+      if (!groups.has(x.f)) groups.set(x.f, []);
+      groups.get(x.f).push(x);
+    }
+    const out = [];
+    for (const g of groups.values()) {
+      g.sort((a, b) => a.c - b.c || b.e - a.e || a.r - b.r || a.w - b.w);
+      const front = [];
+      for (const x of g) if (!front.some((f) => f.e >= x.e && f.r <= x.r && (!o.weight || f.w <= x.w))) front.push(x);
+      if (front.length <= K * 3) {
+        out.push(...front);
+        continue;
+      }
+      const pick = new Set();
+      const top = (cmp) => [...front].sort(cmp).slice(0, K).forEach((x) => pick.add(x));
+      top((a, b) => a.r - b.r || b.e - a.e);
+      top((a, b) => b.e - a.e || a.r - b.r);
+      top((a, b) => b.e - b.r - (a.e - a.r));
+      if (o.weight) top((a, b) => a.w - b.w);
+      const step = front.length / K;
+      for (let i = 0; i < K; i++) pick.add(front[Math.floor(i * step)]);
+      out.push(...pick);
+    }
+    return out;
+  };
+  const clash = (a, b) => a.bad.some((x) => b.has.includes(x)) || b.bad.some((x) => a.has.includes(x));
+  const EMPTY = { e: 0, r: 0, c: 0, w: 0, f: 0, n: 0, ids: [], has: [], bad: [], t: {} };
+  const fillSlots = (slots, path) => {
+    let acc = [EMPTY];
+    for (const s of slots || []) {
+      const p = path ? `${path}/${s.id}` : s.id;
+      const opts = slotWays(s, p);
+      const next = [];
+      for (const a of acc)
+        for (const b of opts) {
+          steps++;
+          if (!b.node) {
+            next.push(a);
+            continue;
+          }
+          if (clash(a, b)) continue;
+          next.push({ e: a.e + b.e, r: a.r + b.r, c: a.c + b.c, w: a.w + b.w, f: a.f | b.f, n: a.n + b.n, ids: a.ids.concat(b.ids), has: a.has.concat(b.has), bad: a.bad.concat(b.bad), t: { ...a.t, [s.id]: b.node } });
+        }
+      acc = prune(next);
+      if (!acc.length) return [];
+    }
+    return acc;
+  };
+  const partWays = (id, path) => {
+    const key = lockedUnder(path) ? null : id;
+    if (key && memo.has(key)) return memo.get(key);
+    const m = mod(id);
+    const own = { has: [id], bad: [...(m.conf || []), ...(m.cslots || [])] };
+    const bits = bitsOf(id);
+    const out = fillSlots(m.slots, path)
+      .filter((k) => !clash(own, k))
+      .map((k) => ({ e: k.e + (m.ergo || 0), r: k.r + (m.rm || 0), c: k.c, w: k.w + (m.weight || 0), f: k.f | bits, n: k.n, ids: [id, ...k.ids], has: [id, ...k.has], bad: own.bad.concat(k.bad), t: k.t }));
+    if (key) memo.set(key, out);
+    return out;
+  };
+  const slotWays = (s, path) => {
+    const cur = currentAt(path);
+    const isMag = /^mod_magazine/.test(s.n || '');
+    const fixed = (locks.has(path) || lockedUnder(path) || (isMag && !o.mag)) && !!cur;
+    let ids;
+    if (fixed) ids = [cur];
+    else {
+      ids = s.ok.filter((id) => mod(id) && !excluded(id));
+      if (isMag && o.mag) ids = ids.filter((id) => String(mod(id).cap) === String(o.mag));
+      // the chosen barrel is the only one for a barrel slot it fits
+      if (o.barrel && s.ok.includes(o.barrel)) ids = ids.filter((id) => id === o.barrel || mod(id).cat !== 'barrels');
+    }
+    const out = !fixed && !s.req ? [{ ...EMPTY }] : [];
+    for (const id of ids) {
+      if (!mod(id)) continue;
+      let price = priceOf(id);
+      let nb = 0;
+      if (price == null) {
+        if (o.buyable && !fixed) continue; // can't be bought
+        price = 0;
+        nb = 1;
+      }
+      for (const w of partWays(id, path)) out.push({ ...w, c: w.c + price, n: w.n + nb, has: [...w.has, s.id], node: { id, k: w.t } });
+    }
+    return prune(out);
+  };
+  const ways = fillSlots(inp.gun.slots, '').filter((x) => (x.f & need) === need);
+  const front = forgeFront(inp.gun.ergo, ways, o.weight).map(({ e, r, c, w, f, n, ids, t }) => ({ e, r, c, w, f, n, ids, t }));
+  return { front, steps };
+}
+
+// The best builds of a list: none other is at least as good on capped ergonomics, recoil and price (and weight)
+function forgeFront(gunErgo, ways, weight) {
+  const erg = (x) => Math.min(100, (gunErgo || 0) + x.e);
+  const list = [...ways].sort((a, b) => a.c - b.c || erg(b) - erg(a) || a.r - b.r);
+  const front = [];
+  for (const x of list) if (!front.some((f) => erg(f) >= erg(x) && f.r <= x.r && (!weight || f.w <= x.w))) front.push(x);
+  return front;
+}
+
+// As a worker: { inp, ks: [widths], until: ms timestamp } -> one message per width, then { done: true }
+if (typeof window === 'undefined' && typeof self !== 'undefined') {
+  self.onmessage = (ev) => {
+    const { inp, ks, until, slowMs } = ev.data;
+    for (const k of ks) {
+      if (Date.now() > until) break;
+      const t0 = Date.now();
+      let r;
+      try {
+        r = forgeCore(inp, k);
+      } catch (err) {
+        self.postMessage({ error: String(err?.message || err) });
+        return;
+      }
+      const ms = Date.now() - t0;
+      self.postMessage({ k, front: r.front, steps: r.steps, ms });
+      if (ms > slowMs) break; // the next width would take too long
+    }
+    self.postMessage({ done: true });
+  };
+}

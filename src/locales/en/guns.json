@@ -122,7 +122,6 @@
   "En fazla": "At most",
   "Bütçe": "Budget",
   "{n} parça satılmıyor": "{n} parts not sold",
-  "{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {steps} parça birleşimi denendi, {ms} ms.": "Showing {n} builds (of {all} best builds). Click a dot to put it on the gun. {steps} part combinations tried, {ms} ms.",
   "Ergonomi, tepme ve fiyat arasındaki en iyi dizilimleri bulur.": "Finds the best trade-offs between ergonomics, recoil and price.",
   "Susturucu": "Suppressor",
   "Fark etmez": "Any",
@@ -217,5 +216,9 @@
   "Silah ergonomisi": "Gun ergonomics",
   "Kafa koruması": "Head protection",
   "Gövde koruması": "Body protection",
-  "Tüm dizilimler ({n})": "All builds ({n})"
+  "Tüm dizilimler ({n})": "All builds ({n})",
+  "{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.": "Showing {n} builds (of {all} best builds). Click a dot to put it on the gun. {steps} part combinations tried in {rounds} passes, {s} s.",
+  "Daha iyi dizilimler aranıyor… {rounds}. tur bitti (genişlik {k}) · {steps} parça birleşimi · {s} sn": "Looking for better builds… pass {rounds} done (width {k}) · {steps} part combinations · {s} s",
+  "Durdur": "Stop",
+  "Baştan başlat": "Start over"
 }

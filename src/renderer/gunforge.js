@@ -1,16 +1,14 @@
 'use strict';
-/* global gs, esc, toast, page, T, fmtNum, rub, fold, gunMod, partName, partImg, gunPrice, getBuild, setBuild, buildStats, presetBuild, gunLocks, gunSave, renderGuns, cloneTree, nodeAt, gunAmmo, calName */
+/* global forgeCore, forgeFront, FORGE_TAC_CATS, forgeSightClass, gs, esc, toast, page, T, fmtNum, rub, fold, gunMod, partName, partImg, gunPrice, getBuild, setBuild, buildStats, presetBuild, gunLocks, gunSave, renderGuns, cloneTree, nodeAt, gunAmmo, calName */
 // Build generator for the Guns page (guns.js): finds the best builds for a gun on ergonomics, recoil and price.
-// Bottom up over the slot tree: every slot keeps a short list of the best ways to fill it (a way that another, no
-// dearer one beats on ergonomics and recoil is dropped), and a gun or part combines its slots' lists. Parts that
-// conflict are never put together. Conditions (a suppressor, a kind of sight, a tactical device, forced parts) are
-// tracked as flags, so a way that meets a condition is never dropped for one that doesn't.
-// Runs on this computer only, from the same data as the builder.
+// The search itself is in forgecore.js. It runs in a Web Worker, wider and wider, and every pass's builds are merged
+// into one list of the best, so the chart fills in while the page stays usable. Runs on this computer only, from the
+// same data as the builder.
 
-const FG_K = 10; // ways kept per measure at each step, for each set of conditions met
-const SIGHT_CATS = { collimators: 'close', 'compact-collimators': 'close', 'assault-scopes': 'mid', 'special-purpose-sights': 'long' };
-const TAC_CATS = new Set(['tactical-combo-devices', 'flashlights', 'laser-aiming-modules']);
-const sightClass = (m) => (m?.cat === 'optics' ? ((m.zoom || 0) > 4 ? 'long' : 'mid') : SIGHT_CATS[m?.cat] || null);
+const FG = { k: 10 }; // width of the quick search on the page (forgeSearch)
+const FORGE_KS = [10, 25, 60, 150, 400, 1000, 2500]; // widths the worker goes through
+const FORGE_MAX_MS = 120000; // the worker starts no new pass after this long
+const FORGE_SLOW_MS = 15000; // nor after a pass that took this long (the next one is a few times slower)
 
 const fopt = Object.assign(
   { sup: 'any', sight: 'any', tac: false, buyable: true, weight: false, barrel: '', mag: '', forced: [] },
@@ -36,144 +34,24 @@ function gunReach(gun) {
   return gun._reach;
 }
 
-function forgeSearch(gun, tree) {
-  const forced = fopt.forced.filter((id) => gunMod(id));
-  const need = (fopt.sup === 'yes' ? 1 : 0) | (['close', 'mid', 'long'].includes(fopt.sight) ? 2 : 0) | (fopt.tac ? 4 : 0) | forced.reduce((m, _, i) => m | (8 << i), 0) | (fopt.barrel ? 8 << forced.length : 0);
-  const forcedIdx = new Map(forced.map((id, i) => [id, i]));
-  if (fopt.barrel) forcedIdx.set(fopt.barrel, forced.length);
-  const locks = new Set(gunLocks(gun));
-  const blocked = new Set(gs.blocked);
+// Everything the search needs, as one plain object (it also goes to the worker): the parts that fit the gun with what
+// they do, and their prices by the page's settings (parts the gun is sold with are free when it's bought with them)
+function forgeData(gun, tree) {
   const def = new Set(gun.preset || []);
-  const memo = new Map();
-  const priceMemo = new Map();
-  const lockedUnder = (path) => [...locks].some((l) => !path || l.startsWith(path + '/'));
-  const currentAt = (path) => {
-    let t = tree;
-    let n = null;
-    for (const s of path.split('/')) {
-      n = t?.[s];
-      t = n?.k;
-    }
-    return n?.id || null;
-  };
-  const bitsOf = (id) => {
+  const mods = {};
+  const price = {};
+  for (const id of gunReach(gun)) {
     const m = gunMod(id);
-    let b = 0;
-    if (m.sup) b |= 1;
-    if (sightClass(m) && sightClass(m) === fopt.sight) b |= 2;
-    if (TAC_CATS.has(m.cat)) b |= 4;
-    if (forcedIdx.has(id)) b |= 8 << forcedIdx.get(id);
-    return b;
-  };
-  const excluded = (id) => {
-    const m = gunMod(id);
-    if (blocked.has(id)) return true;
-    if (fopt.sup === 'no' && m.sup) return true;
-    if (fopt.sight === 'none' && sightClass(m)) return true;
-    return false;
-  };
-  // price of a part in a build: parts the gun is sold with are free when the gun is bought with them
-  const priceOf = (id) => {
-    if (gs.buyGun && def.has(id)) return 0;
-    if (!priceMemo.has(id)) priceMemo.set(id, gunPrice(id)?.price ?? null);
-    return priceMemo.get(id);
-  };
-  let steps = 0;
-  const prune = (list) => {
-    const groups = new Map();
-    for (const o of list) {
-      if (!groups.has(o.f)) groups.set(o.f, []);
-      groups.get(o.f).push(o);
-    }
-    const out = [];
-    for (const g of groups.values()) {
-      g.sort((a, b) => a.c - b.c || b.e - a.e || a.r - b.r || a.w - b.w);
-      const front = [];
-      for (const o of g) if (!front.some((f) => f.e >= o.e && f.r <= o.r && (!fopt.weight || f.w <= o.w))) front.push(o);
-      if (front.length <= FG_K * 3) {
-        out.push(...front);
-        continue;
-      }
-      const pick = new Set();
-      const top = (cmp) => [...front].sort(cmp).slice(0, FG_K).forEach((o) => pick.add(o));
-      top((a, b) => a.r - b.r || b.e - a.e);
-      top((a, b) => b.e - a.e || a.r - b.r);
-      top((a, b) => b.e - b.r - (a.e - a.r));
-      if (fopt.weight) top((a, b) => a.w - b.w);
-      const step = front.length / FG_K;
-      for (let i = 0; i < FG_K; i++) pick.add(front[Math.floor(i * step)]);
-      out.push(...pick);
-    }
-    return out;
-  };
-  const clash = (a, b) => a.bad.some((x) => b.has.includes(x)) || b.bad.some((x) => a.has.includes(x));
-  const EMPTY = { e: 0, r: 0, c: 0, w: 0, f: 0, n: 0, ids: [], has: [], bad: [], t: {} };
-  const fillSlots = (slots, path) => {
-    let acc = [EMPTY];
-    for (const s of slots || []) {
-      const p = path ? `${path}/${s.id}` : s.id;
-      const opts = slotWays(s, p);
-      const next = [];
-      for (const a of acc)
-        for (const b of opts) {
-          steps++;
-          if (!b.node) {
-            next.push(a);
-            continue;
-          }
-          if (clash(a, b)) continue;
-          next.push({ e: a.e + b.e, r: a.r + b.r, c: a.c + b.c, w: a.w + b.w, f: a.f | b.f, n: a.n + b.n, ids: a.ids.concat(b.ids), has: a.has.concat(b.has), bad: a.bad.concat(b.bad), t: { ...a.t, [s.id]: b.node } });
-        }
-      acc = prune(next);
-      if (!acc.length) return [];
-    }
-    return acc;
-  };
-  const partWays = (id, path) => {
-    const key = lockedUnder(path) ? null : id;
-    if (key && memo.has(key)) return memo.get(key);
-    const m = gunMod(id);
-    const own = { has: [id], bad: [...(m.conf || []), ...(m.cslots || [])] };
-    const bits = bitsOf(id);
-    const out = fillSlots(m.slots, path)
-      .filter((k) => !clash(own, k))
-      .map((k) => ({ e: k.e + (m.ergo || 0), r: k.r + (m.rm || 0), c: k.c, w: k.w + (m.weight || 0), f: k.f | bits, n: k.n, ids: [id, ...k.ids], has: [id, ...k.has], bad: own.bad.concat(k.bad), t: k.t }));
-    if (key) memo.set(key, out);
-    return out;
-  };
-  const slotWays = (s, path) => {
-    const cur = currentAt(path);
-    const isMag = /^mod_magazine/.test(s.n || '');
-    const fixed = (locks.has(path) || lockedUnder(path) || (isMag && !fopt.mag)) && !!cur;
-    let ids;
-    if (fixed) ids = [cur];
-    else {
-      ids = s.ok.filter((id) => gunMod(id) && !excluded(id));
-      if (isMag && fopt.mag) ids = ids.filter((id) => String(gunMod(id).cap) === String(fopt.mag));
-      // the chosen barrel is the only one for a barrel slot it fits
-      if (fopt.barrel && s.ok.includes(fopt.barrel)) ids = ids.filter((id) => id === fopt.barrel || gunMod(id).cat !== 'barrels');
-    }
-    const out = !fixed && !s.req ? [{ ...EMPTY }] : [];
-    for (const id of ids) {
-      let price = priceOf(id);
-      let nb = 0;
-      if (price == null) {
-        if (fopt.buyable && !fixed) continue; // can't be bought
-        price = 0;
-        nb = 1;
-      }
-      for (const w of partWays(id, path)) out.push({ ...w, c: w.c + price, n: w.n + nb, has: [...w.has, s.id], node: { id, k: w.t } });
-    }
-    return prune(out);
-  };
+    mods[id] = { ergo: m.ergo, rm: m.rm, weight: m.weight, slots: m.slots, conf: m.conf, cslots: m.cslots, sup: m.sup, zoom: m.zoom, cat: m.cat, cap: m.cap };
+    price[id] = gs.buyGun && def.has(id) ? 0 : (gunPrice(id)?.price ?? null);
+  }
+  return { gun: { ergo: gun.ergo, slots: gun.slots }, tree, locks: gunLocks(gun), blocked: [...gs.blocked], mods, price, opt: { ...fopt, forced: [...fopt.forced] } };
+}
+// One quick pass on the page
+function forgeSearch(gun, tree) {
   const t0 = performance.now();
-  const ways = fillSlots(gun.slots, '').filter((o) => (o.f & need) === need);
-  // the final front: no other build at least as good on capped ergonomics, recoil and price
-  const erg = (o) => Math.min(100, (gun.ergo || 0) + o.e);
-  ways.sort((a, b) => a.c - b.c || erg(b) - erg(a) || a.r - b.r);
-  const front = [];
-  for (const o of ways) if (!front.some((f) => erg(f) >= erg(o) && f.r <= o.r && (!fopt.weight || f.w <= o.w))) front.push(o);
-  return { front, ms: Math.round(performance.now() - t0), steps };
+  const r = forgeCore(forgeData(gun, tree), FG.k);
+  return { ...r, ms: Math.round(performance.now() - t0), rounds: 1 };
 }
 
 // Named picks from the builds shown: the best balance, the least recoil, the most ergonomics, the cheapest one that
@@ -268,10 +146,14 @@ function forgeHtml(gun) {
         .join('')
     : '';
   let res = '';
-  if (fst.busy) res = `<p class="muted small" role="status">${esc(T('Hesaplanıyor…'))}</p>`;
+  const live = fst.busy && fst.res?.gun === gun.id;
+  const status = live
+    ? `<p class="small fg-live" role="status"><span class="fg-spin" aria-hidden="true"></span>${esc(T('Daha iyi dizilimler aranıyor… {rounds}. tur bitti (genişlik {k}) · {steps} parça birleşimi · {s} sn', { rounds: fst.res.rounds, k: fst.res.k || '—', steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 1000) }))} <button data-fstop="1">${esc(T('Durdur'))}</button></p>`
+    : '';
+  if (live && !fst.res.front.length) res = status || `<p class="muted small" role="status">${esc(T('Hesaplanıyor…'))}</p>`;
   else if (fst.res && fst.res.gun === gun.id) {
     const all = fst.res.front;
-    if (!all.length) res = `<p class="bad small">${esc(T('Bu ayarlarla ateş eden bir dizilim bulunamadı. Bir koşulu gevşet ya da bir yasağı kaldır.'))}</p>`;
+    if (!all.length) res = `${status}<p class="bad small">${esc(T('Bu ayarlarla ateş eden bir dizilim bulunamadı. Bir koşulu gevşet ya da bir yasağı kaldır.'))}</p>`;
     else {
       const lo = all[0].c;
       const hi = all[all.length - 1].c;
@@ -280,7 +162,7 @@ function forgeHtml(gun) {
       const picks = forgePicks(gun, shown);
       fst.shown = shown;
       fst.picks = picks;
-      res = `<div class="fg-res">
+      res = `<div class="fg-res">${status}
         <div class="fg-budget"><label class="small" for="forgeCap">${esc(T('En fazla'))} <b>${rub(cap)}</b></label>
           <input id="forgeCap" type="range" min="${lo}" max="${hi}" step="${Math.max(1, Math.round((hi - lo) / 200))}" value="${cap}" aria-label="${esc(T('Bütçe'))}"/>
           <span class="muted small">${rub(lo)} – ${rub(hi)}</span></div>
@@ -294,7 +176,7 @@ function forgeHtml(gun) {
             .join('')}</tbody></table>
         </div>
         ${forgeAllHtml(gun, shown, picks)}
-        <p class="muted small">${esc(T('{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {steps} parça birleşimi denendi, {ms} ms.', { n: shown.length, all: all.length, steps: fmtNum(fst.res.steps), ms: fst.res.ms }))}</p>
+        <p class="muted small">${esc(T('{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.', { n: shown.length, all: all.length, rounds: fst.res.rounds, steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 100) / 10 }))}</p>
       </div>`;
     }
   }
@@ -321,27 +203,47 @@ function forgeHtml(gun) {
     <p class="muted small">${esc(
       T('🔒 ile kilitlediğin slotlar olduğu gibi kalır ({n}). Fiyatlar sayfadaki ayarlara göre (tüccar seviyelerin, bit pazarı); silahı varsayılan parçalarıyla alıyorsan o parçalar bedava sayılır.', { n: gunLocks(gun).length })
     )}</p>
-    <div class="row"><button class="primary" data-frun="1" ${fst.busy ? 'disabled' : ''}>${esc(T('Dizilimleri üret'))}</button></div>
+    <div class="row"><button class="primary" data-frun="1">${esc(T(fst.busy ? 'Baştan başlat' : 'Dizilimleri üret'))}</button></div>
     ${res}
   </div>`;
 }
 
+let forgeWorker = null;
+function forgeStop() {
+  forgeWorker?.terminate();
+  forgeWorker = null;
+  fst.busy = false;
+}
 function forgeRun(gun) {
+  forgeStop();
+  const inp = forgeData(gun, getBuild(gun));
+  const weight = !!fopt.weight;
+  const t0 = performance.now();
+  fst.res = { gun: gun.id, front: [], steps: 0, ms: 0, k: 0, rounds: 0 };
+  fst.cap = 0;
   fst.busy = true;
-  renderGuns();
-  // let the "working" line show before the search holds the page
-  setTimeout(() => {
-    try {
-      const r = forgeSearch(gun, getBuild(gun));
-      fst.res = { ...r, gun: gun.id };
-      fst.cap = 0;
-    } catch (err) {
-      fst.res = null;
-      toast(T('Dizilim üretilemedi: {err}', { err: err.message }), { type: 'bad' });
-    }
-    fst.busy = false;
+  const w = new Worker('forgecore.js');
+  forgeWorker = w;
+  const fail = (msg) => {
+    forgeStop();
+    toast(T('Dizilim üretilemedi: {err}', { err: msg }), { type: 'bad' });
+  };
+  w.onmessage = (ev) => {
+    if (w !== forgeWorker) return;
+    const d = ev.data;
+    if (d.error) fail(d.error);
+    else if (d.done) forgeStop();
+    else fst.res = { ...fst.res, front: forgeFront(gun.ergo, fst.res.front.concat(d.front), weight), steps: fst.res.steps + d.steps, k: d.k, rounds: fst.res.rounds + 1 };
+    fst.res.ms = Math.round(performance.now() - t0);
+    // don't redraw under a dragged budget slider; letting go of it redraws
+    if (page.current === 'guns' && document.activeElement?.id !== 'forgeCap') renderGuns();
+  };
+  w.onerror = (e) => {
+    fail(e.message || 'worker');
     if (page.current === 'guns') renderGuns();
-  }, 30);
+  };
+  w.postMessage({ inp, ks: FORGE_KS, until: Date.now() + FORGE_MAX_MS, slowMs: FORGE_SLOW_MS });
+  renderGuns();
 }
 function forgeApply(gun, way, label) {
   setBuild(gun, cloneTree(way.t));
@@ -354,6 +256,11 @@ function forgeApply(gun, way, label) {
 function forgeClick(ds, gun) {
   if (ds.frun) {
     forgeRun(gun);
+    return true;
+  }
+  if (ds.fstop) {
+    forgeStop();
+    renderGuns();
     return true;
   }
   if (ds.fopt) {
