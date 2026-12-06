@@ -1152,3 +1152,14 @@ nav.pages .nav-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 6p
 .irow:hover .ibell, .ibell:focus-visible { opacity: .7; }
 .ibell:hover { opacity: 1; filter: none; }
 .ibell.on { opacity: 1; filter: none; }
+.wz-logs { border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 8px 10px; margin: 6px 0; }
+.wz-logs .small { margin-top: 3px; }
+.wz-verdict { margin-top: 6px; font-size: 12.5px; line-height: 1.4; }
+.wz-verdict.ok { color: var(--ok); }
+.wz-verdict.warn { color: var(--accent); }
+.wz-ocr ol { margin: 4px 0 6px; padding-left: 18px; line-height: 1.45; }
+.wz-live { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.wz-review { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.wz-rv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
+.wz-rv button { padding: 2px 9px; font-size: 12px; }
+.wz-list.short { max-height: 190px; }

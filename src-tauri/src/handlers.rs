@@ -75,6 +75,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let r = tokio::task::spawn_blocking(move || d.blocking_pick_folder()).await?;
             json!(r.and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().to_string()))
         }
+        "logs:info" => tokio::task::spawn_blocking(watch::logs_info).await?,
         "settings:detect" => json!({
             "logsDir": state::detect_logs_dir().map(|p| p.to_string_lossy().to_string()),
             "screenshotsDir": state::detect_shots_dir().map(|p| p.to_string_lossy().to_string()),

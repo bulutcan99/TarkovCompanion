@@ -14,8 +14,9 @@ The game doesn't write your full quest list to its logs. It only logs quests as 
 
 1. **Folders:** the game's `Logs` folder and your `Screenshots` folder. Both are usually found automatically.
 2. **Your level:** the *Available* quest list is filtered by it.
-3. **Your active quests.** The easiest way is a screenshot: open **Character → Tasks** in game and press your screenshot key (scroll and take a few more if the list is long), then click **Read recent screenshots**. The app reads quest names from the images on your PC and adds them; remove any wrong ones with ✕. You can also search by name.
-   Every quest before the ones you pick is counted as completed.
+3. **Your quests.** The wizard first shows what the logs already hold (sessions, active, completed and failed quests). If they reach back to the start of your profile (a first quest such as Debut is in them), just check the list and press **Finish**.
+   If they don't, it says from which date they start and asks for one screenshot pass: open **Character → Tasks** in game and press your screenshot key (scroll and press it again if the list is long). You don't need to come back to the app: while this step is open it reads every new screenshot by itself, on your PC. Quests it is sure about are added to your active list; the ones it isn't sure about wait under **Check these** until you press **Active** or **No**. Position screenshots taken in raid are skipped. **Choose files…** reads older screenshots, and you can also search by name; remove a wrong one with ✕.
+   Every quest before an active one, and before a quest the logs say you finished, is counted as completed.
 
 After that, the app follows the logs. You can reopen the wizard from the **Setup wizard** button in the left panel.
 

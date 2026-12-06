@@ -35,7 +35,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
     4. `dist\` içindeki **üç dosyayı** yükle: `TarkovCompanion-Setup-1.1.1.exe`, `TarkovCompanion-Setup-1.1.1.exe.sig` ve `latest.json`. `latest.json` olmadan uygulamalar yeni sürümü göremez.
 
 ## Kullanım
-İlk açılışta **kurulum sihirbazı** açılır: klasörler, seviye ve devam eden görevlerin (önceki zincir otomatik tamamlanır). Sonra açmak için sol paneldeki **Kurulum sihirbazı** düğmesi.
+İlk açılışta **kurulum sihirbazı** açılır: klasörler, seviye ve görevlerin: önce loglardan, loglar yetmezse Görevler ekranının ekran görüntüleriyle (önceki zincir otomatik tamamlanır). Sonra açmak için sol paneldeki **Kurulum sihirbazı** düğmesi.
 
 1. Raid'e gir. Harita loglardan otomatik seçilir (olmazsa üstten elle seç).
 2. Oyunda ekran görüntüsü tuşuna bas (varsayılan PrtScn). Ok işareti konumunu ve baktığın yönü gösterir; çok katlı haritalarda kat otomatik seçilir.
@@ -221,8 +221,9 @@ Ana penceredeki **Telefon** düğmesi → **Aç** → telefon kamerasıyla QR ko
 Oyun tam görev listeni loglara yazmaz; sadece "başladı / tamamlandı / başarısız" olaylarını yazar ve eski logları siler
 (launcher'daki "Clear Cache" de siler). Bu yüzden ilk açılışta:
 1. Seviyeni yaz (Alınabilir sekmesi buna göre süzülür).
-2. Devam eden görevlerini seç. En kolayı **ekran görüntüsüyle**: oyunda Karakter → Görevler ekranını aç, ekran görüntüsü tuşuna bas (liste uzunsa kaydırıp birkaç tane daha al), sihirbazın 3. adımında **Son ekran görüntülerini oku** de. Uygulama son 30 dakikadaki görüntüleri (ya da "Dosya seç…" ile seçtiklerini) okur, görev adlarını bulup listeye ekler; sen kontrol edip yanlışı ✕ ile kaldırırsın. Elle aramak da mümkün.
-   Seçtiğin görevlerden önceki zincir tamamlanmış sayılır.
+2. Görevlerin: sihirbaz önce loglarda ne olduğunu gösterir (oturum sayısı, aktif / tamamlanan / başarısız görevler). Loglar profilin başına kadar gidiyorsa (Debut gibi ilk görevlerden biri loglarda varsa) listeyi kontrol edip **Bitir**'e basman yeter.
+   Gitmiyorsa logların hangi tarihten başladığını söyler ve bir kez ekran görüntüsü ister: oyunda Karakter → Görevler ekranını aç, ekran görüntüsü tuşuna bas (liste uzunsa kaydırıp tekrar bas). Uygulamaya dönmen gerekmez: bu adım açıkken alınan her yeni görüntü kendiliğinden, bu bilgisayarda okunur. Emin olunan görevler aktif listesine eklenir; emin olunamayanlar **Kontrol et** altında **Aktif** ya da **Değil** diyene kadar bekler. Raid içinde alınan konum görüntüleri atlanır. Eski görüntüler için "Dosya seç…", elle aramak da mümkün; yanlışı ✕ ile kaldır.
+   Aktif görevlerden ve loglara göre bitirdiğin görevlerden önceki zincir tamamlanmış sayılır.
 3. Sonrasını uygulama loglardan takip eder; ilerleme `%APPDATA%\tarkov-yardimci\progress.json` içinde saklanır.
 
 Lightkeeper ve BTR Driver görevleri raid içinde loglara her zaman yazılmaz; bunları elle işaretle.

@@ -101,6 +101,7 @@
     setSettings: (p) => call('settings:set', p),
     browseFolder: (cur) => call('settings:browse', cur),
     detectFolders: () => call('settings:detect'),
+    logsInfo: () => call('logs:info'),
     getProgress: () => call('progress:get'),
     setQuests: (l) => call('progress:setQuests', l),
     setObjective: (id, done, count) => call('progress:setObjective', { id, done, count }),

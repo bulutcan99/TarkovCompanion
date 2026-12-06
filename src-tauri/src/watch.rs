@@ -482,6 +482,66 @@ pub fn status_payload() -> Value {
     })
 }
 
+// ---------- setup: what the logs cover ----------
+/// For the setup wizard: how far back the logs go, game versions and accounts seen.
+/// `{ok, folders, oldest, newest, versions:[{version, from}], accounts:[id]}`. Read-only; only the start of
+/// each application log is read (the account id is written right after login).
+pub fn logs_info() -> Value {
+    static ACC_RE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"AccountId:(\d+)").unwrap());
+    let logs = state::logs_dir();
+    let Ok(rd) = std::fs::read_dir(&logs) else { return json!({ "ok": false }) };
+    let mut folders: Vec<String> = rd
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with("log_"))
+        .collect();
+    folders.sort();
+    // "log_2026.12.03_13-47-07_1.3.5.1.48982" → ("2026-12-03 13:47", "1.3.5.1")
+    let parse = |n: &str| -> Option<(String, String)> {
+        let mut p = n.strip_prefix("log_")?.splitn(3, '_');
+        let (d, t, v) = (p.next()?, p.next()?, p.next().unwrap_or(""));
+        let when = format!("{} {}", d.replace('.', "-"), t.get(..5)?.replace('-', ":"));
+        let ver = v.split('.').take(4).collect::<Vec<_>>().join(".");
+        Some((when, ver))
+    };
+    let mut versions: Vec<Value> = vec![];
+    let mut accounts: Vec<String> = vec![];
+    for f in &folders {
+        let Some((when, ver)) = parse(f) else { continue };
+        if !ver.is_empty() && versions.last().and_then(|v| v.s("version")) != Some(ver.as_str()) {
+            versions.push(json!({ "version": ver, "from": when }));
+        }
+        let dir = logs.join(f);
+        let Ok(files) = std::fs::read_dir(&dir) else { continue };
+        for e in files.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if !is_log(&n, "application") {
+                continue;
+            }
+            let mut head = Vec::new();
+            if let Ok(fh) = std::fs::File::open(dir.join(&n)) {
+                let _ = fh.take(256 * 1024).read_to_end(&mut head);
+            }
+            if let Some(c) = ACC_RE.captures(&String::from_utf8_lossy(&head)) {
+                let id = c[1].to_string();
+                if !accounts.contains(&id) {
+                    accounts.push(id);
+                }
+            }
+        }
+    }
+    let when = |f: Option<&String>| f.and_then(|n| parse(n)).map(|x| x.0);
+    json!({
+        "ok": true,
+        "folders": folders.len(),
+        "oldest": when(folders.first()),
+        "newest": when(folders.last()),
+        "versions": versions,
+        "accounts": accounts,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_log;

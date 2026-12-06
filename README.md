@@ -42,7 +42,7 @@ More: [Privacy and safety](docs/privacy-and-safety.md).
 ## Get it
 1. Download `TarkovCompanion-Setup-<version>.exe` from [Releases](https://github.com/bulutcan99/TarkovCompanion/releases).
 2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you: **More info → Run anyway**.
-3. The setup wizard asks for your level and active quests once; after that the logs keep things up to date.
+3. The setup wizard asks for your level, reads your quests from the logs and, when the logs don't go back far enough, from screenshots of the Tasks screen; after that the logs keep things up to date.
 
 Updates are one click: the app checks GitHub Releases, tells you when a new version is out, and when you click Update it downloads it, verifies its signature, installs it and reopens.
 

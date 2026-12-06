@@ -104,9 +104,24 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
                     None
                 };
                 let since = a.n("since").unwrap_or(0.0);
-                let files = tc_vision::quest_shot_files(shots_dir().as_deref(), since, picked);
+                // setup listens for new screenshots: files read before are skipped, and so are position shots
+                // (taken in raid, their name holds coordinates; a Tasks screen shot is taken in the menu)
+                let skip: Vec<String> = a
+                    .get("skip")
+                    .and_then(Value::as_array)
+                    .map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                let auto = picked.is_none();
+                let files: Vec<_> = tc_vision::quest_shot_files(shots_dir().as_deref(), since, picked)
+                    .into_iter()
+                    .filter(|f| {
+                        let n = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                        !skip.contains(&n) && !(auto && tc_logs::parse_screenshot_name(&n).is_some())
+                    })
+                    .collect();
+                let names: Vec<String> = files.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().to_string())).collect();
                 if files.is_empty() {
-                    return Ok(json!({ "files": 0, "found": [] }));
+                    return Ok(json!({ "files": 0, "found": [], "names": [] }));
                 }
                 let c = cands(&data::task_name_candidates().await?);
                 let label = sender.to_string();
@@ -116,7 +131,9 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
                     })
                 })
                 .await?;
-                serde_json::to_value(res)?
+                let mut v = serde_json::to_value(res)?;
+                v["names"] = json!(names);
+                v
             }
             _ => return Err(anyhow!("__none__")),
         })
