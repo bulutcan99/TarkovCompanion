@@ -60,8 +60,8 @@ async function sbTick() {
   sbSet(
     'sbData',
     tasksOk && itemsOk ? 'ok' : tasksOk ? 'warn' : 'bad',
-    tasksOk ? T('{n} görev', { n: state.tasks.length }) + (itemsOk ? ' · ' + T('{n} eşya', { n: Object.keys(idb.data.items).length }) : ' · ' + T('eşyalar yükleniyor')) : T('Görevler yükleniyor'),
-    $('questStatus')?.textContent || ''
+    tasksOk ? T('Veri') + ': ' + T('{n} görev', { n: state.tasks.length }) + (itemsOk ? ' · ' + T('{n} eşya', { n: Object.keys(idb.data.items).length }) : ' · ' + T('eşyalar yükleniyor')) : T('Görevler yükleniyor'),
+    $('questStatus')?.textContent || T("tarkov.dev'den yüklenen oyun verisi: oyundaki tüm görevler ve eşyalar. Kalan sayın değil; ilerlemen Genel bakış sayfasında.")
   );
 }
 
