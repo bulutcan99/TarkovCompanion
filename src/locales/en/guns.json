@@ -84,7 +84,6 @@
   "Parçalar ve fiyat": "Parts and price",
   "Silahı varsayılan parçalarıyla satın al": "Buy the gun with its default parts",
   "Tüccara satış": "Sell to traders",
-  "{n} parça şu ayarlarla satın alınamıyor; fiyata dahil değil.": "{n} parts can't be bought with these settings; they aren't in the price.",
   "Nereden": "Where",
   "Satın almayı oyunda sen yaparsın. Fiyatlar tarkov.dev ortalamaları. Bir parçanın adına tıkla, kopyalanır.": "You do the buying in the game. Prices are tarkov.dev averages. Click a part's name to copy it.",
   "Değişiklik geçmişi: ergonomi ve tepme": "Change history: ergonomics and recoil",
@@ -240,5 +239,7 @@
   "Silahın, Silahlar sayfasında kurduğun dizilimiyle sayılır.": "The gun counts with the build you made for it on the Guns page.",
   "Şununla takılmaz: {list}": "Can't be worn with: {list}",
   "{name} bu slotu engelliyor: önce onu çıkar.": "{name} blocks this slot: take it off first.",
-  "Takılamayanları da göster ({n})": "Show what can't be worn too ({n})"
+  "Takılamayanları da göster ({n})": "Show what can't be worn too ({n})",
+  "El kitabı fiyatı": "Handbook price",
+  "{n} parça şu ayarlarla satın alınamıyor; fiyata el kitabı fiyatıyla (≈) katıldı.": "{n} parts can't be bought with these settings; they're in the price at their handbook price (≈)."
 }

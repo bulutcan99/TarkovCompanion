@@ -548,8 +548,10 @@ function itemsHtml(gun, tree, def) {
     const m = gunMod(id) || {};
     const incl = gs.buyGun && def.has(id);
     const pr = incl ? null : gunPrice(id);
+    // a part nobody sells counts at its handbook price, as in the generator
+    const base = !incl && !pr ? itemOf(id)?.basePrice || 0 : 0;
     if (pr) buy += pr.price;
-    else if (!incl) none++;
+    else if (!incl) (none++, (buy += base));
     sell += sellOf(id);
     const where = incl ? T('silahla gelir') : !pr ? T('satılmıyor') : pr.flea ? T('Bit pazarı') : `${pr.trader} LL${pr.level}`;
     if (!incl && pr) {
@@ -557,7 +559,7 @@ function itemsHtml(gun, tree, def) {
       groups.set(g, (groups.get(g) || 0) + 1);
     }
     return `<tr><td>${partImg(id, 'kt-ico')}</td><td><button class="kt-copy" data-gcopy="${esc(partName(id))}" title="${esc(T('Adı kopyala (bit pazarı aramasına Ctrl+V)'))}"><b>${esc(partName(id))}</b></button></td>
-      <td class="num">${fx(m.ergo, '', true)}</td><td class="num">${fx(m.rm, '%', false)}</td><td class="num small muted">${esc(where)}</td><td class="num">${incl ? '<span class="muted">—</span>' : pr ? rub(pr.price) : '—'}</td></tr>`;
+      <td class="num">${fx(m.ergo, '', true)}</td><td class="num">${fx(m.rm, '%', false)}</td><td class="num small muted">${esc(where)}</td><td class="num">${incl ? '<span class="muted">—</span>' : pr ? rub(pr.price) : base ? `<span class="muted" title="${esc(T('El kitabı fiyatı'))}">≈ ${rub(base)}</span>` : '—'}</td></tr>`;
   });
   return `<div class="gb-items">
     <div class="gb-items-head"><b>${esc(T('Parçalar ve fiyat'))}</b>
@@ -566,7 +568,7 @@ function itemsHtml(gun, tree, def) {
       <div><span class="muted small">${esc(T('Satın alma'))}</span><b>${idb.data ? rub(buy) : '…'}</b></div>
       <div><span class="muted small">${esc(T('Tüccara satış'))}</span><b>${idb.data ? rub(sell) : '…'}</b></div>
     </div>
-    ${none ? `<p class="small bad">${esc(T('{n} parça şu ayarlarla satın alınamıyor; fiyata dahil değil.', { n: none }))}</p>` : ''}
+    ${none ? `<p class="small bad">${esc(T('{n} parça şu ayarlarla satın alınamıyor; fiyata el kitabı fiyatıyla (≈) katıldı.', { n: none }))}</p>` : ''}
     <p class="muted small">${esc([...groups].map(([g, n]) => `${g}: ${n}`).join(' · '))}</p>
     <table class="gb-itable"><thead><tr><th></th><th>${esc(T('Parça'))}</th><th class="num">${esc(T('Ergo'))}</th><th class="num">${esc(T('Tepme'))}</th><th class="num">${esc(T('Nereden'))}</th><th class="num">${esc(T('Fiyat'))}</th></tr></thead>
       <tbody>${gs.buyGun && gp ? `<tr class="gb-gunrow"><td>${partImg(gun.id, 'kt-ico')}</td><td><b>${esc(gun.name)}</b></td><td></td><td></td><td class="num small muted">${esc(gp.flea ? T('Bit pazarı') : `${gp.trader} LL${gp.level}`)}</td><td class="num">${rub(gp.price)}</td></tr>` : ''}${rows.join('')}</tbody></table>

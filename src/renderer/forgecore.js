@@ -17,6 +17,7 @@ const forgeSightClass = (m) => (m?.cat === 'optics' ? ((m.zoom || 0) > 4 ? 'long
 // A strict pass lets a way replace another only if it clashes with no more than that one; a loose pass (inp.loose)
 // ignores clashes when comparing, so it gets wide much faster but can miss builds whose parts are picky.
 // inp: { loose, gun: { ergo, slots }, tree, locks: [slot paths], blocked: [ids], mods: { id: part }, price: { id: number|null },
+//   base: { id: handbook price of a part nobody sells },
 //   opt: { sup, sight, tac, buyable, weight, barrel, mag, forced } }  ->  { front: [ways], steps }
 // A way: { e, r, c, w, f, n (parts that can't be bought), ids, t (the build tree) }
 function forgeCore(inp, K) {
@@ -183,7 +184,7 @@ function forgeCore(inp, K) {
       let nb = 0;
       if (price == null) {
         if (o.buyable && !fixed) continue; // can't be bought
-        price = 0;
+        price = inp.base?.[id] || 0; // counted at its handbook price, and marked
         nb = 1;
       }
       for (const w of partWays(id, path)) out.push({ ...w, c: w.c + price, n: w.n + nb, has: [...w.has, s.id], node: { id, k: w.t } });

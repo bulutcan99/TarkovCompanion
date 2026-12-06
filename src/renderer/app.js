@@ -1146,6 +1146,11 @@ function resetModeData() {
   intel.data = null;
   intel.error = null;
   ov.loadingItems = ov.loadingHideout = false;
+  // the build generator's results were priced in the old mode
+  if (typeof forgeStop === 'function') {
+    forgeStop();
+    fst.res = null;
+  }
 }
 
 // Retry after a load error, and keep prices fresh: the backend cache decides when to refetch

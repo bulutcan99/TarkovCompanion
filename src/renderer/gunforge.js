@@ -51,12 +51,14 @@ function forgeData(gun, tree) {
   const def = new Set(gun.preset || []);
   const mods = {};
   const price = {};
+  const base = {}; // the handbook price, for parts nobody sells (counted when "only parts you can buy" is off)
   for (const id of gunReach(gun)) {
     const m = gunMod(id);
     mods[id] = { ergo: m.ergo, rm: m.rm, weight: m.weight, slots: m.slots, conf: m.conf, cslots: m.cslots, sup: m.sup, zoom: m.zoom, cat: m.cat, cap: m.cap };
     price[id] = gs.buyGun && def.has(id) ? 0 : (gunPrice(id)?.price ?? null);
+    if (price[id] == null) base[id] = itemOf(id)?.basePrice || 0;
   }
-  return { gun: { ergo: gun.ergo, slots: gun.slots }, tree, locks: gunLocks(gun), blocked: [...gs.blocked], mods, price, opt: { ...fopt, forced: [...fopt.forced] } };
+  return { gun: { ergo: gun.ergo, slots: gun.slots }, tree, locks: gunLocks(gun), blocked: [...gs.blocked], mods, price, base, opt: { ...fopt, forced: [...fopt.forced] } };
 }
 // One quick pass on the page
 function forgeSearch(gun, tree) {
