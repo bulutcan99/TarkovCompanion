@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.15 (2026-12-06)
 - Easier to use, after a UI review:
   - When the window is too narrow for every page tab, the rest go under **More ▾** instead of disappearing. **Ctrl+0…9** now open the pages in the top bar's order (each tab's tooltip shows its key), and **Ctrl+G** opens Guns.
   - The overlays menu is called **Overlays** (it was "Windows"), the gun builder's hand-build tab is **Build** (it was "Ready-made builds"), and Settings says **Shortcuts** like the rest of the app. The flea page is **Flea market**.
