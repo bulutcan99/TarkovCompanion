@@ -351,3 +351,5 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 /* the Kits page's tabs: Kits | Equipment */
 .kt-tabbar { padding: 16px 20px 0; }
 .kt-tabbar .tabs { width: fit-content; }
+.lo-table tr.lo-off td { opacity: .6; }
+.lo-table tr.lo-off:hover td { opacity: 1; }

@@ -75,19 +75,30 @@ function loBlocks(cur) {
   if (loItem('rig', cur.rig)?.cls > 0) out.armor = 'rig'; // an armored rig takes the place of body armor
   return out;
 }
-// Put an item on: whatever it blocks comes off, and so does whatever blocks its own slot. Returns the removed ids.
-function loPut(slot, id) {
+// Two worn items that the game won't put on together (an Altyn and most masks): either lists the other, or its slot
+function loClash(sa, a, sb, b) {
+  const x = loItem(sa, a);
+  const y = loItem(sb, b);
+  if (!x || !y) return false;
+  return (x.conf || []).includes(b) || (y.conf || []).includes(a) || (x.cs || []).includes(sb) || (y.cs || []).includes(sa);
+}
+// The loadout with an item put on in a slot: whatever it blocks or clashes with comes off, and so does whatever blocks
+// its own slot (the new item wins). -> { cur, removed: [[slot, id]] }
+function loResolve(slot, id) {
   const cur = { ...lo.cur, [slot]: id };
   const removed = [];
-  for (let i = 0; i < 4; i++) {
-    const b = loBlocks(cur);
-    const hit = Object.entries(b).find(([s]) => cur[s]);
-    if (!hit) break;
-    const [blocked, by] = hit;
-    const drop = blocked === slot ? by : blocked; // the new item wins
+  for (let i = 0; i < 8; i++) {
+    const hit = Object.entries(loBlocks(cur)).find(([s]) => cur[s]);
+    const drop = hit ? (hit[0] === slot ? hit[1] : hit[0]) : LO_SLOTS.map(([s]) => s).find((s) => s !== slot && cur[s] && loClash(slot, id, s, cur[s]));
+    if (!drop) break;
     removed.push([drop, cur[drop]]);
     delete cur[drop];
   }
+  return { cur, removed };
+}
+// Put an item on. Returns what came off: [[slot, id]]
+function loPut(slot, id) {
+  const { cur, removed } = loResolve(slot, id);
   lo.cur = cur;
   loSave();
   return removed;
@@ -181,7 +192,7 @@ function loGunCardHtml(g) {
           ? `<span class="lo-br small muted">${esc(T('Ergo {e} · tepme {r}/{h} · {w} kg', { e: g.st.ergo, r: g.st.rv, h: g.st.rh, w: g.st.weight.toFixed(2) }))}</span>
              <span class="lo-pr small">${rub(g.buy)}</span>
              <button data-loedit="1">${esc(T('Dizilimi düzenle'))}</button>`
-          : `<span class="small muted">${esc(T('Silahın, Silahlar sekmesinde kurduğun dizilimiyle sayılır.'))}</span>`
+          : `<span class="small muted">${esc(T('Silahın, Silahlar sayfasında kurduğun dizilimiyle sayılır.'))}</span>`
       }
     </div>
   </div>`;
@@ -228,33 +239,21 @@ function loPickerHtml(slot, blocks) {
   const k = cols.includes(lo.sort.k) || lo.sort.k === 'price' ? lo.sort.k : cols[0];
   const val = (r) => (k === 'price' ? (r.pr ? r.pr.price : Infinity) : LO_COLS[k][1](r.it));
   const dir = k === 'price' ? 1 : lo.sort.dir;
-  rows.sort((a, b) => (val(a) - val(b)) * dir || (a.pr?.price ?? Infinity) - (b.pr?.price ?? Infinity));
+  // what putting an item on would take off (what it blocks or can't be worn with); those go last and greyed
+  const offOf = (id) => loResolve(slot, id).removed.map(([s, x]) => loName(loItem(s, x)));
+  for (const r of rows) r.off = offOf(r.id);
+  rows.sort((a, b) => (k === 'cls' ? 0 : (a.off.length > 0) - (b.off.length > 0)) || (val(a) - val(b)) * dir || (a.pr?.price ?? Infinity) - (b.pr?.price ?? Infinity));
   const shown = rows.length;
   rows = rows.slice(0, 300);
   const th = (key, label) => `<th class="num"><button class="gn-th ${k === key ? 'on' : ''}" data-losort="${key}">${esc(T(label))}${k === key ? (dir < 0 ? ' ▾' : ' ▴') : ''}</button></th>`;
-  // what putting an item on would take off
-  const offOf = (id) => {
-    const removed = [];
-    const cur = { ...lo.cur, [slot]: id };
-    for (let i = 0; i < 4; i++) {
-      const b = loBlocks(cur);
-      const hit = Object.entries(b).find(([s]) => cur[s]);
-      if (!hit) break;
-      const drop = hit[0] === slot ? hit[1] : hit[0];
-      removed.push(loName(loItem(drop, cur[drop])));
-      delete cur[drop];
-    }
-    return removed;
-  };
   let lastCls = null;
   const body = rows
-    .map(({ id, it, pr }) => {
+    .map(({ id, it, pr, off }) => {
       const head = k === 'cls' && it.cls !== lastCls ? `<tr class="lo-grp"><td colspan="${cols.length + 3}">${esc(it.cls ? T('Sınıf {n}', { n: it.cls }) : T('Zırhsız'))}</td></tr>` : '';
       lastCls = it.cls;
-      const off = offOf(id);
       const on = lo.cur[slot] === id;
       const notes = [it.bh && T('kulaklık takılmaz'), it.be && T('gözlük takılmaz'), slot === 'face' && it.bw && T('başlık takılmaz'), slot === 'rig' && it.cls > 0 && T('zırhlı yelek: zırh takılmaz'), it.plates && T('{n} plaka yuvası', { n: it.plates })].filter(Boolean);
-      return `${head}<tr class="${on ? 'on' : ''}">
+      return `${head}<tr class="${on ? 'on' : ''} ${off.length ? 'lo-off' : ''}">
         <td><button class="gb-put" data-loput="${id}">${loImg(it, 'kt-ico')}<span class="gb-name"><b>${esc(loName(it))}</b>${notes.length ? `<span class="small muted">${esc(notes.join(' · '))}</span>` : ''}${off.length ? `<span class="small bad">${esc(T('Çıkarır: {list}', { list: off.join(', ') }))}</span>` : ''}</span></button></td>
         ${cols.map((c) => `<td class="num">${LO_COLS[c][2](it)}</td>`).join('')}
         <td class="num">${pr ? `${rub(pr.price)}<div class="small muted">${esc(pr.flea ? T('Bit pazarı') : `${pr.trader} LL${pr.level}`)}</div>` : `<span class="muted">${esc(T('satılmıyor'))}</span>`}</td>

@@ -34,7 +34,8 @@ fn zone(z: &str) -> String {
 /// `build_gear(items, items_l)` -> `{ slot: { id: {...} } }`, slot one of head, face, eyes, ears, armor, rig, back.
 /// Item: `{ name, short, icon, img, cls (armor class, 0 = none), dur, mat, at (Light/Heavy/None), sp / tp / ep (speed,
 /// turn and ergonomics penalty in %), w (kg), cap (grid cells), zones, plates (plate slots), ric (ricochet chance %),
-/// deaf, blind (%), bh / be / bw (blocks headset / eyewear / headwear) }`
+/// deaf, blind (%), bh / be / bw (blocks headset / eyewear / headwear), conf (items it can't be worn with, as the game's
+/// conflictingItems: an Altyn and most masks), cs (slots it can't be worn with) }`
 pub fn build_gear(items: &Value, items_l: &Value) -> Value {
     let il = js::data(items_l);
     let all = at(items.get("data"), "items");
@@ -52,6 +53,14 @@ pub fn build_gear(items: &Value, items_l: &Value) -> Value {
         zones.dedup();
         let plates = arr(at(p, "armorSlots")).iter().filter(|s| truthy(s.get("allowedPlates"))).count();
         let ric = to_num(at(p, "ricochetY"));
+        let conf: Vec<String> = arr(it.get("conflictingItems")).iter().map(|c| if c.is_string() { to_str(Some(c)) } else { to_str(c.get("id")) }).collect();
+        let cs: Vec<&str> = arr(it.get("conflictingCategories"))
+            .iter()
+            .filter_map(|c| {
+                let cid = if c.is_string() { to_str(Some(c)) } else { to_str(c.get("id")) };
+                SLOTS.iter().find(|(k, _)| *k == cid).map(|(_, s)| *s)
+            })
+            .collect();
         let v = json!({
             "name": nm("name"),
             "short": nm("shortName"),
@@ -71,9 +80,11 @@ pub fn build_gear(items: &Value, items_l: &Value) -> Value {
             "ric": if ric > 0.0 { json!((ric * 100.0).round()) } else { Value::Null },
             "deaf": at(p, "deafening"),
             "blind": pct(p, "blindnessProtection"),
-            "bh": at(p, "blocksHeadset").and_then(Value::as_bool).unwrap_or(false),
+            "bh": at(p, "blocksHeadset").or(it.get("blocksHeadphones")).and_then(Value::as_bool).unwrap_or(false),
             "be": at(p, "blocksEyewear").and_then(Value::as_bool).unwrap_or(false),
             "bw": at(p, "blocksHeadwear").and_then(Value::as_bool).unwrap_or(false),
+            "conf": conf,
+            "cs": cs,
         });
         if let Some(m) = out.get_mut(*slot).and_then(Value::as_object_mut) {
             m.insert(id, v);
@@ -90,7 +101,7 @@ mod tests {
     fn gear_slots_and_stats() {
         let items = json!({ "data": { "items": {
             "h1": { "name": "h1", "normalizedName": "helmet-one", "weight": 1.2, "types": ["helmet", "wearable"],
-                "categories": ["5a341c4086f77401f2541505", "x"],
+                "categories": ["5a341c4086f77401f2541505", "x"], "conflictingItems": [{ "id": "m1" }], "conflictingCategories": ["5a341c4686f77469e155819e"],
                 "properties": { "class": 3, "durability": 63, "speedPenalty": 0, "turnPenalty": -0.01, "ergoPenalty": -0.01,
                     "ricochetY": 0.7, "deafening": "High", "blocksHeadset": true, "blocksEyewear": false,
                     "zones": ["Collider Type ParietalHead", "Collider Type BackHead"] } },
@@ -109,6 +120,8 @@ mod tests {
         assert_eq!(h["tp"], -1.0);
         assert_eq!(h["ric"], 70.0);
         assert_eq!(h["bh"], true);
+        assert_eq!(h["conf"], json!(["m1"]));
+        assert_eq!(h["cs"], json!(["face"]));
         assert_eq!(h["zones"], json!(["ParietalHead", "BackHead"]));
         let a = &g["armor"]["a1"];
         assert_eq!(a["sp"], -9.0);

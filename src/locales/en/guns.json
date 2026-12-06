@@ -164,7 +164,6 @@
   "Silah yok": "No gun",
   "Ergo {e} · tepme {r}/{h} · {w} kg": "Ergo {e} · recoil {r}/{h} · {w} kg",
   "Dizilimi düzenle": "Edit the build",
-  "Silahın, Silahlar sekmesinde kurduğun dizilimiyle sayılır.": "The gun counts with the build you made for it on the Guns tab.",
   "Zırhsız": "No armor",
   "kulaklık takılmaz": "no headset",
   "gözlük takılmaz": "no eyewear",
@@ -239,5 +238,6 @@
   "hasar {n}": "dmg {n}",
   "Ergo {e} · tepme {r}/{h} · {price} · {n} parça": "Ergo {e} · recoil {r}/{h} · {price} · {n} parts",
   "Bir noktanın üstüne gel: değerleri burada; tıkla: aşağıda silahın üstünde.": "Point at a dot to see its numbers here; click it to see it on the gun below.",
-  "{n} mermilik şarjörlerden hiçbiri şu ayarlarla satın alınamıyor (seviyen ya da tüccar seviyelerin yetmiyor). Başka bir kapasite seç ya da \"Sadece satın alınabilen parçalar\"ı kapat.": "None of the {n}-round magazines can be bought with these settings (your level or trader levels are too low). Pick another size or untick \"Only parts you can buy\"."
+  "{n} mermilik şarjörlerden hiçbiri şu ayarlarla satın alınamıyor (seviyen ya da tüccar seviyelerin yetmiyor). Başka bir kapasite seç ya da \"Sadece satın alınabilen parçalar\"ı kapat.": "None of the {n}-round magazines can be bought with these settings (your level or trader levels are too low). Pick another size or untick \"Only parts you can buy\".",
+  "Silahın, Silahlar sayfasında kurduğun dizilimiyle sayılır.": "The gun counts with the build you made for it on the Guns page."
 }
