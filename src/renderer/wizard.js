@@ -1,5 +1,5 @@
 'use strict';
-/* global tq, state, $, esc, toast, modal, MODE_TR, prerequisiteChanges, renderAll, openSettings, IS_MAIN, fold, T, LOCALE */
+/* global tq, page, traderImg, loadTraders, state, $, esc, toast, modal, MODE_TR, prerequisiteChanges, renderAll, openSettings, IS_MAIN, fold, T, LOCALE */
 // First-run wizard: 1) folders and mode, 2) level, 3) quests: from the logs, and from screenshots of the Tasks screen
 // when the logs do not reach back far enough (the earlier chain is completed automatically).
 
@@ -102,8 +102,27 @@ async function runWizard() {
     $('wzList').innerHTML = rows
       .map((t) => `<li data-wz="${t.id}" class="${picked.has(t.id) ? 'on' : ''}"><span class="cb">${picked.has(t.id) ? '✓' : ''}</span><b>${esc(t.name)}</b><span class="muted">${esc(t.trader?.name || '')} · ${T('Sv {n}', { n: t.minPlayerLevel ?? '-' })}</span></li>`)
       .join('');
+    // active quests grouped under their trader (picture, name, count), traders in the game's order
+    const groups = new Map();
+    for (const id of picked) {
+      const tr = state.taskById.get(id)?.trader?.name || '?';
+      if (!groups.has(tr)) groups.set(tr, []);
+      groups.get(tr).push(id);
+    }
+    const order = (page.traders?.list || []).map((t) => t.name);
+    const rank = (n) => (order.includes(n) ? order.indexOf(n) : 99);
     $('wzPicked').innerHTML = picked.size
-      ? [...picked].map((id) => `<span class="chip" data-wz="${id}" title="${esc(T('Kaldır'))}">${esc(state.taskById.get(id)?.name || id)} ✕</span>`).join('')
+      ? [...groups]
+          .sort((x, y) => rank(x[0]) - rank(y[0]) || x[0].localeCompare(y[0], LOCALE))
+          .map(
+            ([tr, ids]) =>
+              `<div class="wz-tr">${traderImg(tr)}<div><div class="wz-trn">${esc(tr)} <span class="muted">${ids.length}</span></div><div class="wz-chips">${ids
+                .map((id) => state.taskById.get(id))
+                .sort((x, y) => (x?.minPlayerLevel || 0) - (y?.minPlayerLevel || 0))
+                .map((t) => `<span class="chip" data-wz="${t.id}" title="${esc(T('Kaldır'))}">${esc(t.name)} ✕</span>`)
+                .join('')}</div></div></div>`
+          )
+          .join('')
       : `<span class="muted small">${T('Henüz aktif görev yok')}</span>`;
     const rv = [...review.values()]
       .map(
@@ -166,6 +185,7 @@ async function runWizard() {
   };
   draw();
   ocrRead(false);
+  if (!page.traders && typeof loadTraders === 'function') loadTraders().then(() => $('wzPicked') && draw(), () => {});
   const c3 = await p3;
   clearInterval(timer);
   $('modalBody').onclick = null;

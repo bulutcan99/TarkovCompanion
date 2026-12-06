@@ -1163,3 +1163,9 @@ nav.pages .nav-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 6p
 .wz-rv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
 .wz-rv button { padding: 2px 9px; font-size: 12px; }
 .wz-list.short { max-height: 190px; }
+.wz-picked:has(.wz-tr) { display: grid; gap: 8px; max-height: 260px; overflow: auto; padding-right: 4px; }
+.wz-tr { display: grid; grid-template-columns: 32px 1fr; gap: 8px; align-items: start; }
+.wz-tr .tav { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: #222; }
+.wz-tr .tav.ph { display: inline-grid; place-items: center; font-weight: 700; color: #bbb; }
+.wz-trn { font-weight: 600; font-size: 12.5px; margin: 1px 0 4px; }
+.wz-chips { display: flex; flex-wrap: wrap; gap: 5px; }
