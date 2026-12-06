@@ -15,7 +15,6 @@ const FORGE_PLAN = [
   { k: 25, strict: true },
   { k: 150, strict: false },
   { k: 400, strict: false },
-  { k: 60, strict: true },
   { k: 1000, strict: false },
   { k: 2500, strict: false },
 ];
@@ -165,7 +164,8 @@ function forgeHtml(gun) {
     res = `<div class="fg-loading" role="status" aria-live="polite">
       <div class="fg-lhead"><span class="fg-spin" aria-hidden="true"></span><b>${esc(T('Dizilimler hesaplanıyor…'))}</b></div>
       <div class="fg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
-      <p class="small muted">${esc(T('{rounds}/{all}. tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim · {s} sn', { rounds: r.rounds, all: FORGE_PLAN.length, steps: fmtNum(r.steps), n: r.front.length, s: Math.round(r.ms / 1000) }))}</p>
+      <p class="small">${esc(T('{cur}/{all}. tur çalışıyor (genişlik {k}, {kind})', { cur: r.cur + 1, all: FORGE_PLAN.length, k: FORGE_PLAN[r.cur]?.k || '—', kind: T(FORGE_PLAN[r.cur]?.strict ? 'kesin' : 'hızlı') }))} · <span class="fg-clock">${esc(T('{s} sn', { s: Math.round((performance.now() - r.t0) / 1000) }))}</span></p>
+      <p class="small muted">${esc(T('{rounds} tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim', { rounds: r.rounds, steps: fmtNum(r.steps), n: r.front.length }))}</p>
       <p class="small muted">${esc(T('Arama her turda genişler; en fazla iki dakika sürer. İstersen durdur, o ana kadar bulunanlar gösterilir.'))}</p>
       <div class="row"><button data-fstop="1">${esc(T('Durdur ve sonuçları göster'))}</button></div>
     </div>`;
@@ -195,7 +195,7 @@ function forgeHtml(gun) {
             .join('')}</tbody></table>
         </div>
         ${forgeAllHtml(gun, shown, picks)}
-        <p class="muted small">${esc(T('{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.', { n: shown.length, all: all.length, rounds: fst.res.rounds, steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 100) / 10 }))}</p>
+        <p class="muted small">${esc(T('{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.', { n: shown.length, all: all.length, rounds: fst.res.rounds, steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 100) / 10 }))}${fst.res.late ? ` ${esc(T('Son tur iki dakika sınırına takıldı; ondan önceki turların sonuçları gösteriliyor.'))}` : ''}</p>
       </div>`;
     }
   }
@@ -228,9 +228,11 @@ function forgeHtml(gun) {
 }
 
 let forgeWorker = null;
+let forgeTick = 0;
 function forgeStop() {
   forgeWorker?.terminate();
   forgeWorker = null;
+  clearInterval(forgeTick);
   fst.busy = false;
 }
 function forgeRun(gun) {
@@ -238,7 +240,7 @@ function forgeRun(gun) {
   const inp = forgeData(gun, getBuild(gun));
   const weight = !!fopt.weight;
   const t0 = performance.now();
-  fst.res = { gun: gun.id, front: [], steps: 0, ms: 0, k: 0, rounds: 0 };
+  fst.res = { gun: gun.id, front: [], steps: 0, ms: 0, k: 0, rounds: 0, cur: 0, t0 };
   fst.cap = 0;
   fst.busy = true;
   const w = new Worker('forgecore.js');
@@ -251,7 +253,15 @@ function forgeRun(gun) {
     if (w !== forgeWorker) return;
     const d = ev.data;
     if (d.error) fail(d.error);
-    else if (d.done) forgeStop();
+    else if (d.start != null) {
+      fst.res.cur = d.start;
+      fst.res.ms = Math.round(performance.now() - t0);
+      if (page.current === 'guns' && document.activeElement?.id !== 'forgeCap') renderGuns();
+      return;
+    } else if (d.done) {
+      forgeStop();
+      fst.res.late = !!d.late;
+    }
     else fst.res = { ...fst.res, front: forgeFront(gun.ergo, fst.res.front.concat(d.front), weight), steps: fst.res.steps + d.steps, k: d.k, rounds: fst.res.rounds + 1 };
     fst.res.ms = Math.round(performance.now() - t0);
     // don't redraw under a dragged budget slider; letting go of it redraws
@@ -261,6 +271,11 @@ function forgeRun(gun) {
     fail(e.message || 'worker');
     if (page.current === 'guns') renderGuns();
   };
+  // the clock on the loading panel moves every second, between passes too
+  forgeTick = setInterval(() => {
+    const el = document.querySelector('#page-guns .fg-clock');
+    if (el) el.textContent = T('{s} sn', { s: Math.round((performance.now() - t0) / 1000) });
+  }, 1000);
   w.postMessage({ inp, plan: FORGE_PLAN, until: Date.now() + FORGE_MAX_MS, slowMs: FORGE_SLOW_MS });
   renderGuns();
 }

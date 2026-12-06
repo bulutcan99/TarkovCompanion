@@ -220,7 +220,12 @@
   "{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.": "Showing {n} builds (of {all} best builds). Click a dot to put it on the gun. {steps} part combinations tried in {rounds} passes, {s} s.",
   "Baştan başlat": "Start over",
   "Dizilimler hesaplanıyor…": "Working out the builds…",
-  "{rounds}/{all}. tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim · {s} sn": "Pass {rounds} of {all} done · {steps} part combinations tried · {n} best builds so far · {s} s",
   "Arama her turda genişler; en fazla iki dakika sürer. İstersen durdur, o ana kadar bulunanlar gösterilir.": "The search gets wider every pass and takes at most two minutes. Stop it if you like; what it found so far is shown.",
-  "Durdur ve sonuçları göster": "Stop and show the results"
+  "Durdur ve sonuçları göster": "Stop and show the results",
+  "{cur}/{all}. tur çalışıyor (genişlik {k}, {kind})": "Running pass {cur} of {all} (width {k}, {kind})",
+  "kesin": "strict",
+  "hızlı": "quick",
+  "{s} sn": "{s} s",
+  "{rounds} tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim": "{rounds} passes done · {steps} part combinations tried · {n} best builds so far",
+  "Son tur iki dakika sınırına takıldı; ondan önceki turların sonuçları gösteriliyor.": "The last pass hit the two-minute limit; the results of the passes before it are shown."
 }

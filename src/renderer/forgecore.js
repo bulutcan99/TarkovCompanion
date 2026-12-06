@@ -11,6 +11,7 @@
 
 const FORGE_SIGHT_CATS = { collimators: 'close', 'compact-collimators': 'close', 'assault-scopes': 'mid', 'special-purpose-sights': 'long' };
 const FORGE_TAC_CATS = new Set(['tactical-combo-devices', 'flashlights', 'laser-aiming-modules']);
+const FORGE_LATE = 'forge: past the deadline';
 const forgeSightClass = (m) => (m?.cat === 'optics' ? ((m.zoom || 0) > 4 ? 'long' : 'mid') : FORGE_SIGHT_CATS[m?.cat] || null);
 
 // A strict pass lets a way replace another only if it clashes with no more than that one; a loose pass (inp.loose)
@@ -88,6 +89,9 @@ function forgeCore(inp, K) {
     return true;
   };
   let steps = 0;
+  const checkLate = () => {
+    if (inp.deadline && Date.now() > inp.deadline) throw new Error(FORGE_LATE);
+  };
   const prune = (list) => {
     const groups = new Map();
     for (const x of list) {
@@ -98,7 +102,11 @@ function forgeCore(inp, K) {
     for (const g of groups.values()) {
       g.sort((a, b) => a.c - b.c || b.e - a.e || a.r - b.r || a.w - b.w);
       const front = [];
-      for (const x of g) if (!front.some((f) => f.e >= x.e && f.r <= x.r && (!o.weight || f.w <= x.w) && within(f, x))) front.push(x);
+      let seen = 0;
+      for (const x of g) {
+        if ((++seen & 255) === 0) checkLate();
+        if (!front.some((f) => f.e >= x.e && f.r <= x.r && (!o.weight || f.w <= x.w) && within(f, x))) front.push(x);
+      }
       if (front.length <= K * 3) {
         out.push(...front);
         continue;
@@ -129,7 +137,8 @@ function forgeCore(inp, K) {
       const next = [];
       for (const a of acc)
         for (const b of opts) {
-          steps++;
+          // a pass that runs past the deadline stops here; the worker keeps what earlier passes found
+          if ((++steps & 8191) === 0) checkLate();
           if (!b.node) {
             next.push(a);
             continue;
@@ -194,21 +203,28 @@ function forgeFront(gunErgo, ways, weight) {
   return front;
 }
 
-// As a worker: { inp, plan: [{ k (width), strict }], until (ms timestamp), slowMs } -> one message per pass, then
-// { done: true }. After a pass that took over slowMs, no wider pass of the same kind is started (it would take a lot
-// longer); none at all starts after the time is up.
+// As a worker: { inp, plan: [{ k (width), strict }], until (ms timestamp), slowMs } -> { start: i } before each pass,
+// one { k, strict, front, steps, ms } after it, then { done: true, late }. A pass still running at `until` stops
+// there (late). After a pass that took over slowMs, no wider pass of the same kind is started.
 if (typeof window === 'undefined' && typeof self !== 'undefined') {
   self.onmessage = (ev) => {
     const { inp, plan, until, slowMs } = ev.data;
     const slow = {};
-    for (const p of plan) {
+    let late = false;
+    for (let i = 0; i < plan.length && !late; i++) {
+      const p = plan[i];
       if (Date.now() > until) break;
       if (slow[p.strict]) continue;
+      self.postMessage({ start: i });
       const t0 = Date.now();
       let r;
       try {
-        r = forgeCore({ ...inp, loose: !p.strict }, p.k);
+        r = forgeCore({ ...inp, loose: !p.strict, deadline: until }, p.k);
       } catch (err) {
+        if (err?.message === FORGE_LATE) {
+          late = true;
+          break;
+        }
         self.postMessage({ error: String(err?.message || err) });
         return;
       }
@@ -216,6 +232,6 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
       self.postMessage({ k: p.k, strict: p.strict, front: r.front, steps: r.steps, ms });
       if (ms > slowMs) slow[p.strict] = true;
     }
-    self.postMessage({ done: true });
+    self.postMessage({ done: true, late });
   };
 }
