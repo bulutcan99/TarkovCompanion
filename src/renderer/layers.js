@@ -1,5 +1,5 @@
 'use strict';
-/* global L, tq, map, mapData, state, pos, esc, toast, floorFor, modal, $, IS_MAIN */
+/* global L, tq, map, mapData, state, pos, esc, toast, floorFor, modal, $, IS_MAIN, idb, questIndex, questStatus, setMap, setFloor, interactiveMapData, zoomForMeters, renderQuests */
 // Map layers: exits, transits, spawns, locks, hazards, containers, fixed weapons, switches, quest objectives, your own markers.
 // The on/off selection is stored per map (localStorage).
 
@@ -281,6 +281,33 @@ function hazardTip(h) {
   return h.name && h.name !== kind ? `${esc(h.name)} <span class="tt-muted">(${esc(kind)})</span>` : esc(h.name || kind);
 }
 
+// Exits and player spawns can be narrowed to one side: PMC, Scav and (exits) shared / co-op.
+// Each side is its own group inside the layer; an exit or spawn for both sides shows while either side is on.
+const SIDE_DEFS = {
+  extracts: [['pmc', 'PMC'], ['scav', 'Scav'], ['shared', T('Ortak (co-op)')]],
+  spawns: [['pmc', 'PMC'], ['scav', 'Scav']],
+};
+function sideGroup(layer, side) {
+  layerState.sideCount[layer][side] = (layerState.sideCount[layer][side] || 0) + 1;
+  return layerState.sides[layer][side] || (layerState.sides[layer][side] = L.layerGroup());
+}
+function sideOn(layer, side) {
+  return (layerPrefs()[`${layer}Sides`] || {})[side] !== false;
+}
+function applySides(layer) {
+  const parent = layerState.groups[layer];
+  for (const [side, grp] of Object.entries(layerState.sides?.[layer] || {})) {
+    const on = side === 'both' || side === 'all' ? sideOn(layer, 'pmc') || sideOn(layer, 'scav') : sideOn(layer, side);
+    if (on) parent.addLayer(grp);
+    else parent.removeLayer(grp);
+  }
+}
+// how many a side shows (the both-sides ones count for PMC and for Scav)
+function sideCount(layer, side) {
+  const c = layerState.sideCount?.[layer] || {};
+  return (c[side] || 0) + (side === 'pmc' || side === 'scav' ? (c.both || 0) + (c.all || 0) : 0);
+}
+
 function drawStaticLayers(d) {
   const g = layerState.groups;
   // Merge PMC/Scav exits with the same name at the same place into a single marker
@@ -291,13 +318,16 @@ function drawStaticLayers(d) {
       if (same.faction !== e.faction) same.faction = 'both';
     } else merged.push({ ...e });
   }
+  layerState.sides = { extracts: {}, spawns: {} };
+  layerState.sideCount = { extracts: {}, spawns: {} };
   for (const e of merged) {
     const c = FACTION_COLOR[e.faction] || FACTION_COLOR.shared;
-    if (e.outline) g.extracts.addLayer(track(polygon(e.outline, { color: c, weight: 1, fillOpacity: 0.15 }), e.position, 'path'));
-    g.extracts.addLayer(
+    const sg = sideGroup('extracts', FACTION_COLOR[e.faction] ? e.faction : 'shared');
+    if (e.outline) sg.addLayer(track(polygon(e.outline, { color: c, weight: 1, fillOpacity: 0.15 }), e.position, 'path'));
+    sg.addLayer(
       track(
         L.marker(pos(e.position), { icon: miIcon(MI.extract(c, (e.req || []).length > 0), 22, 'extract') }).bindTooltip(
-          `${esc(e.name)} <span class="tt-muted">(${e.faction === 'pmc' ? 'PMC' : e.faction === 'scav' ? 'Scav' : e.faction === 'both' ? 'PMC + Scav' : T('Ortak')})</span>${extractReqBadges(e)}`,
+          `${esc(e.name)} <span class="tt-muted">(${e.faction === 'pmc' ? 'PMC' : e.faction === 'scav' ? 'Scav' : e.faction === 'both' ? 'PMC + Scav' : T('Ortak (co-op)')})</span>${extractReqBadges(e)}`,
           { permanent: true, direction: 'right', className: 'tt-extract', offset: [12, 0] }
         ),
         e.position,
@@ -329,8 +359,9 @@ function drawStaticLayers(d) {
     );
   }
   for (const s of d.spawns) {
-    const c = s.sides.includes('pmc') || s.sides.includes('all') ? FACTION_COLOR.pmc : FACTION_COLOR.scav;
-    g.spawns.addLayer(
+    const side = s.sides.includes('all') || (s.sides.includes('pmc') && s.sides.includes('scav')) ? 'all' : s.sides.includes('pmc') ? 'pmc' : 'scav';
+    const c = side === 'all' ? FACTION_COLOR.both : FACTION_COLOR[side];
+    sideGroup('spawns', side).addLayer(
       track(
         miPoint(pos(s.position), MI.spawn(c), 14).bindTooltip(T('Spawn: {sides}', { sides: s.sides.join(', ') })),
         s.position,
@@ -338,6 +369,8 @@ function drawStaticLayers(d) {
       )
     );
   }
+  applySides('extracts');
+  applySides('spawns');
   drawContainersOnly();
   drawLooseOnly();
   for (const s of d.stationary) {
@@ -405,6 +438,10 @@ function renderQuestMarkers() {
   let n = 0;
   for (const t of state.tasks) {
     if (state.progress.quests[t.id]?.status !== 'started') continue;
+    if (t.id === questFocus.quest) {
+      n += (t.objectives || []).filter((o) => !state.progress.objectives[o.id] && (o.places || []).some((p) => p.map === state.currentMap)).length;
+      continue;
+    }
     for (const o of t.objectives || []) {
       if (state.progress.objectives[o.id]) continue;
       for (const pl of o.places || []) {
@@ -425,7 +462,128 @@ function renderQuestMarkers() {
   layerState.questCount = n;
   const cnt = layerState.control?.getContainer().querySelector('input[data-layer="quests"]')?.parentElement.querySelector('.n');
   if (cnt) cnt.textContent = n;
+  drawQuestFocus();
   refreshLevels();
+}
+
+// ---------- one quest in focus ----------
+// Clicking a quest (or one of its objectives) in the list draws that quest on top: every objective on this map with its
+// number, the chosen one outlined, pulsing and labelled, and the locked doors whose keys the quest needs.
+const questFocus = { quest: null, obj: null, fly: false, other: null };
+
+// What to show: the objective asked for, else the first unfinished one that has a place (else the first with a place)
+function questFocusTarget(t, objId) {
+  const objs = (t.objectives || []).filter((o) => o.places?.length);
+  if (!objs.length) return null;
+  let o = objId && objs.find((x) => x.id === objId);
+  if (!o) o = objs.find((x) => !state.progress.objectives[x.id]) || objs[0];
+  const m = o.places.some((p) => p.map === state.currentMap) ? state.currentMap : o.places[0].map;
+  return { o, map: m };
+}
+
+// switchMap false: stay on this map (a raid is on here) and offer the other map in the focus bar
+function focusQuest(tid, objId, switchMap = true) {
+  const t = state.taskById.get(tid);
+  if (!t) return;
+  const tg = questFocusTarget(t, objId);
+  if (!tg) {
+    if (objId) toast(T('Bu hedefin haritada yeri yok.'));
+    return clearQuestFocus();
+  }
+  Object.assign(questFocus, { quest: tid, obj: tg.o.id, fly: true, other: null });
+  if (tg.map !== state.currentMap) {
+    if (switchMap && interactiveMapData(tg.map)) {
+      setMap(tg.map, T('Görevden: {name}', { name: t.name })); // the layers load after this; drawQuestFocus flies there
+      return;
+    }
+    questFocus.other = tg.map;
+  }
+  if (typeof renderQuests === 'function') renderQuests();
+  else renderQuestMarkers();
+}
+function clearQuestFocus() {
+  if (!questFocus.quest) return;
+  Object.assign(questFocus, { quest: null, obj: null, fly: false, other: null });
+  if (typeof renderQuests === 'function') renderQuests();
+  else renderQuestMarkers();
+}
+
+function drawQuestFocus() {
+  if (!map) return;
+  if (!layerState.focus) layerState.focus = L.layerGroup();
+  const g = layerState.focus;
+  if (!map.hasLayer(g)) g.addTo(map);
+  g.clearLayers();
+  layerState.levelItems = layerState.levelItems.filter((i) => !i.focus);
+  const t = questFocus.quest && state.taskById.get(questFocus.quest);
+  if (t && questStatus(t) === 'completed') questFocus.quest = null;
+  renderFocusBar(questFocus.quest ? t : null);
+  if (!questFocus.quest) return;
+  const add = (layer, position, kind) => {
+    g.addLayer(layer);
+    layerState.levelItems.push({ layer, position, kind, focus: true });
+  };
+  const sel = [];
+  (t.objectives || []).forEach((o, i) => {
+    const here = (o.places || []).filter((p) => p.map === state.currentMap);
+    if (!here.length) return;
+    const on = o.id === questFocus.obj;
+    const done = !!state.progress.objectives[o.id];
+    const possible = here.every((p) => p.possible);
+    here.forEach((pl, k) => {
+      if (on) sel.push(pl);
+      if (pl.outline && pl.outline.length > 2)
+        add(polygon(pl.outline, on ? { color: '#ffd84a', weight: 3, fillOpacity: 0.26, className: 'qf-zone' } : { color: '#f2d06b', weight: 1.5, dashArray: '5 4', fillOpacity: 0.08 }), pl.position, 'path');
+      const cls = `qf-pin${on ? ' on' : ''}${done ? ' done' : ''}${pl.possible ? ' maybe' : ''}`;
+      const size = on ? 30 : 22;
+      const mk = L.marker(pos(pl.position), {
+        icon: L.divIcon({ className: 'lm qf', html: `<span class="${cls}"><i>${pl.possible ? '?' : i + 1}</i></span>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
+        zIndexOffset: on ? 900 : 400,
+      });
+      const label = `<b>${i + 1}.</b> ${esc(o.description)}${possible ? ` <span class="tt-muted">· ${T('olası yer')}</span>` : ''}${done ? ' ✓' : ''}`;
+      // the chosen objective keeps its label on screen (once, even when it has several possible spots)
+      if (on && k === 0) mk.bindTooltip(label, { permanent: true, direction: 'right', className: 'tt-qfocus', offset: [16, 0] });
+      else mk.bindTooltip(label);
+      if (!on) mk.on('click', () => focusQuest(t.id, o.id));
+      add(mk, pl.position, 'icon');
+    });
+  });
+  // doors this quest needs a key for (keys come from the item list; it may still be loading)
+  const keys = typeof questIndex === 'function' && idb.data ? questIndex().get(t.id)?.keys : null;
+  for (const l of layerState.data?.locks || []) {
+    if (!keys?.has(l.keyId)) continue;
+    const mk = L.marker(pos(l.position), { icon: miIcon(MI.lock(l.needsPower), 26, 'lock qf-door'), zIndexOffset: 800 }).bindTooltip(
+      `🔑 ${esc(l.name)}${l.needsPower ? ' · ' + T('elektrik gerekli') : ''}`,
+      { permanent: true, direction: 'left', className: 'tt-qdoor', offset: [-14, 0] }
+    );
+    add(mk, l.position, 'icon');
+  }
+  if (questFocus.fly && sel.length) {
+    questFocus.fly = false;
+    const pts = sel.flatMap((p) => (p.outline && p.outline.length > 2 ? p.outline : [p.position]).map(pos));
+    const half = Math.min(map.getSize().x, map.getSize().y) / 2;
+    if (pts.length === 1) map.setView(pts[0], zoomForMeters(90, half), { animate: false });
+    else map.fitBounds(L.latLngBounds(pts).pad(0.5), { maxZoom: zoomForMeters(90, half), animate: false });
+    map.panBy([Math.min(150, map.getSize().x * 0.12), 0], { animate: false }); // the label goes right of the pin: leave it room
+    // a map with floors: show the floor the objective is on
+    if ((mapData.layers || []).length && typeof setFloor === 'function') {
+      $('autoFloor').checked = false;
+      setFloor(floorFor(sel[0].position));
+    }
+  }
+}
+
+// The bar above the map: which quest is in focus, the chosen objective, and a way out
+function renderFocusBar(t) {
+  const bar = $('questFocusBar');
+  if (!bar) return;
+  bar.hidden = !t;
+  if (!t) return (bar.innerHTML = '');
+  const o = (t.objectives || []).find((x) => x.id === questFocus.obj);
+  const other = questFocus.other && state.apiMaps.find((m) => m.normalizedName === questFocus.other);
+  bar.innerHTML = `<span class="qf-t"><b>${esc(t.name)}</b>${o ? `<small>${esc(o.description)}</small>` : ''}</span>${
+    other ? `<button data-qfmap="${esc(other.normalizedName)}">${esc(T('{map} haritasında · aç', { map: other.name }))}</button>` : ''
+  }<button class="qf-x" data-qfclose title="${esc(T('Odağı kapat'))}" aria-label="${esc(T('Odağı kapat'))}">✕</button>`;
 }
 
 // ---------- your own markers ----------
@@ -517,6 +675,11 @@ function buildLayerControl() {
         LAYER_DEFS.map(
           ([k, label]) =>
             `<label><input type="checkbox" data-layer="${k}" ${isOn(k) ? 'checked' : ''}/> ${miSvg(LAYER_LEGEND[k](), 16)} ${label} <span class="n">${count(k)}</span></label>` +
+            (SIDE_DEFS[k] && d
+              ? `<div class="mi-sides">${SIDE_DEFS[k]
+                  .map(([s, n]) => `<label title="${esc(n)}"><input type="checkbox" data-sidelayer="${k}" data-side="${s}" ${sideOn(k, s) ? 'checked' : ''}/><i style="background:${s === 'shared' ? FACTION_COLOR.shared : FACTION_COLOR[s]}"></i>${esc(n)} <span class="n">${sideCount(k, s)}</span></label>`)
+                  .join('')}</div>`
+              : '') +
             (k === 'containers' && d?.containers?.length
               ? `<div class="mi-kinds">${CONTAINER_KINDS.map((c) => `<span title="${esc(c[4])}">${miSvg(containerSpec(c), 15)}</span>`).join('')}</div>`
               : '')
@@ -532,7 +695,19 @@ function buildLayerControl() {
       div.onchange = (e) => {
         const k = e.target.dataset.layer;
         const prefs = layerPrefs();
-        if (k) {
+        if (e.target.dataset.sidelayer) {
+          const lk = e.target.dataset.sidelayer;
+          prefs[`${lk}Sides`] = { ...(prefs[`${lk}Sides`] || {}), [e.target.dataset.side]: e.target.checked };
+          if (e.target.checked) prefs[lk] = true; // picking a side turns the layer on
+          saveLayerPrefs(prefs);
+          applySides(lk);
+          if (prefs[lk] !== false && isOn(lk)) {
+            layerState.groups[lk].addTo(map);
+            const box = e.currentTarget.querySelector(`input[data-layer="${lk}"]`);
+            if (box) box.checked = true;
+          }
+          refreshLevels();
+        } else if (k) {
           prefs[k] = e.target.checked;
           saveLayerPrefs(prefs);
           e.target.checked ? layerState.groups[k].addTo(map) : layerState.groups[k].remove();

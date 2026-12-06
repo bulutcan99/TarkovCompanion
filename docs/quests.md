@@ -21,11 +21,11 @@ Click ☆ to make a quest a **favorite**: favorites stay at the top of every tab
 
 ![Available quests with suggestions](images/available.png)
 
-Click a quest to open it:
+Click a quest to open it. It also shows the quest on the map (see [A quest on the map](map-and-overlays.md#a-quest-on-the-map)):
 - an objective progress bar, and **−/+ counters** for multi-step objectives (for example 2/5 kills);
 - rewards (XP, reputation, items) and the trader offers and barters the quest **unlocks**;
 - **Required items and keys** for its objectives, with how many you have (click one to open it in Items);
-- ◎ shows the objective on the map;
+- click an objective (or ◎) to show that objective on the map, switching to its map if needed;
 - buttons to set the quest active, completed or failed by hand, open its wiki page or hide it;
 - **Helps unlock:** the quests that need this one, marked **ready** when nothing else blocks them or **waiting** with what's still missing.
 

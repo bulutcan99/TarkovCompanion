@@ -139,5 +139,11 @@
   "evet": "yes",
   "Ağırlık": "Weight",
   "Boyut": "Size",
-  "Kapat": "Close"
+  "Kapat": "Close",
+  "Bu hedefin haritada yeri yok.": "This objective has no place on the map.",
+  "Görevden: {name}": "From quest: {name}",
+  "{map} haritasında · aç": "On {map} · open",
+  "Odağı kapat": "Close focus",
+  "Haritada göster: {map}": "Show on map: {map}",
+  "Ortak (co-op)": "Shared (co-op)"
 }

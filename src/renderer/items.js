@@ -807,13 +807,8 @@ function gotoObjective(objId, reveal = true) {
   for (const t of state.tasks) {
     const o = (t.objectives || []).find((x) => x.id === objId);
     if (!o) continue;
-    const pl = (o.places || []).filter((p) => p.map === state.currentMap);
-    if (pl.length && map) {
-      const pts = pl.map((p) => pos(p.position));
-      if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 3.5));
-      else map.fitBounds(L.latLngBounds(pts).pad(0.4), { maxZoom: 4 });
-    }
     if (reveal) revealQuest(t.id);
+    focusQuest(t.id, objId); // the same focus as clicking it in the quest list
     return;
   }
 }

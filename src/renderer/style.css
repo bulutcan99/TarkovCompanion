@@ -1201,3 +1201,19 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 .mp-min:hover { color: var(--text); background: var(--card); border-color: var(--line); }
 .map-panel.min { width: auto; }
 .map-panel.min > :not(.mp-row) { display: none; }
+
+/* Quest focus: bar above the map, the quest and objective it shows */
+.qf-bar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(520px, calc(100% - 780px)); min-width: 240px; background: rgba(23,25,30,.95); border: 1px solid #ffd84a; border-radius: 9px; padding: 6px 6px 6px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+.qf-bar[hidden] { display: none; }
+.qf-bar .qf-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.qf-bar .qf-t b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qf-bar .qf-t small { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qf-bar button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
+.qf-bar button:hover { border-color: var(--accent); color: var(--accent); }
+.qf-bar .qf-x { width: 26px; padding: 4px 0; }
+@media (max-width: 1100px) { .qf-bar { left: auto; right: 56px; transform: none; max-width: calc(100% - 420px); } }
+.quest.qfocus { box-shadow: inset 3px 0 0 #ffd84a; }
+.quest ul.obj li.placed > span { cursor: pointer; }
+.quest ul.obj li.placed:hover > span { color: var(--accent); }
+.quest ul.obj li.focus { background: rgba(255, 216, 74, 0.1); border-radius: 4px; box-shadow: inset 2px 0 0 #ffd84a; }
+.quest button.goto.away { color: var(--muted); }

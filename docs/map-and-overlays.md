@@ -16,17 +16,24 @@ Position screenshots pile up over time. If you turn on **Settings → General �
 ## Map layers
 Turn layers on and off in the **Layers** panel at the top right (your choice is saved per map):
 
-- **Extracts:** PMC green, Scav blue, both white, co-op purple. Hover one to see its requirements: money (₽ $ €), an item, co-op, or special conditions such as paracord or a cover.
+- **Extracts:** PMC green, Scav blue, both white, shared / co-op yellow. The **PMC / Scav / Shared (co-op)** chips under it show only the exits you can use (an exit for both sides stays while either is on). Hover one to see its requirements: money (₽ $ €), an item, co-op, or special conditions such as paracord or a cover.
 - **Transits** to other maps.
 - **Active quest objectives:** ★ exact place, • possible place.
 - **My markers:** right-click the map to add one; click it to rename or delete.
-- **Hazard zones** (mines, snipers), **locked doors** with key names, **player spawns**.
+- **Hazard zones** (mines, snipers), **locked doors** with key names, **player spawns** with **PMC / Scav** chips to show one side only.
 - **Containers**, which you can filter by type, **stationary weapons** and **switches**.
 - **Loose loot** (off by default) with a filter: items I need, keys, valuable (≥50k), or everything.
 
 Markers that aren't on the selected floor are faded. Zoom and position are saved per map. Data comes from json.tarkov.dev, for your game mode, cached for 24 hours.
 
-## Raid plan
+## A quest on the map
+Click a quest in the left list and the map goes to it: the first unfinished objective that has a place, on its own map (the map switches if needed, and the floor too). Click an objective, or its ◎, to show that one instead.
+
+- Every objective of the quest on this map gets a numbered pin; the chosen one pulses, its zone is outlined and its text stays next to it. **?** marks a possible place.
+- Doors the quest needs a key for are marked with the key's name.
+- Click another numbered pin to switch to that objective. The bar at the bottom of the map names the quest and objective; **✕** (or closing the quest) ends the focus.
+- During a raid (the map came from the game's logs in the last 50 minutes), opening a quest from another map doesn't pull the map away: the bar offers **On <map> · open** instead.
+
 At the bottom left of the map: your **active objectives on this map** (click to show them), the **keys** to bring, and **items to place or mark**. The **Notes** box keeps your own notes for this map, or general notes for all maps (saved on this PC). With a squad, your friends' objectives on this map are listed too, in their colours, and quests you share are tagged "shared".
 
 ## Overlays: minimap, GPS, item finder

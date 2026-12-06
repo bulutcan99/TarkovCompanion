@@ -126,7 +126,8 @@ function revealQuest(id) {
   $('questSearch').value = t.name;
   state.expanded.add(id);
   if (document.body.classList.contains('side-collapsed')) setSide(false, false); // the quest list must be visible
-  renderQuests();
+  if (typeof focusQuest === 'function' && questFocusTarget(t)) focusQuest(id, null, !raidHere()); // also show it on the map (renders the list)
+  else renderQuests();
   const el = document.querySelector(`#questList .quest[data-id="${id}"]`);
   if (!el) return;
   el.scrollIntoView({ block: 'start', behavior: 'smooth' });

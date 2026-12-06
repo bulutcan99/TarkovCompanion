@@ -672,7 +672,10 @@ function questHtml(t, st, why) {
             ? `<span class="ctr"><button data-cdec="${esc(o.id)}" data-max="${o.count}">−</button><b>${done ? o.count : n}/${o.count}</b><button data-cinc="${esc(o.id)}" data-max="${o.count}">+</button></span>`
             : '';
           const here = (o.places || []).some((p) => p.map === state.currentMap);
-          return `<li class="${done ? 'done' : ''}"><input type="checkbox" data-obj="${esc(o.id)}" ${done ? 'checked' : ''}/><span>${esc(o.description)}${o.optional ? ` <i class="opt">${T('(isteğe bağlı)')}</i>` : ''}${here ? ` <button class="goto" data-goto="${esc(o.id)}" title="${esc(T('Haritada göster'))}">◎</button>` : ''}${typeof objItemsHtml === 'function' ? objItemsHtml(o.id) : ''}</span>${counter}</li>`;
+          const placed = !!o.places?.length;
+          const fo = questFocus.quest === t.id && questFocus.obj === o.id;
+          const goTitle = here ? T('Haritada göster') : T('Haritada göster: {map}', { map: state.apiMaps.find((m) => m.normalizedName === o.places?.[0]?.map)?.name || '' });
+          return `<li class="${done ? 'done' : ''}${placed ? ' placed' : ''}${fo ? ' focus' : ''}"${placed ? ` data-fobj="${esc(o.id)}" data-fq="${t.id}"` : ''}><input type="checkbox" data-obj="${esc(o.id)}" ${done ? 'checked' : ''}/><span>${esc(o.description)}${o.optional ? ` <i class="opt">${T('(isteğe bağlı)')}</i>` : ''}${placed ? ` <button class="goto${here ? '' : ' away'}" data-goto="${esc(o.id)}" data-fq="${t.id}" title="${esc(goTitle)}">◎</button>` : ''}${typeof objItemsHtml === 'function' ? objItemsHtml(o.id) : ''}</span>${counter}</li>`;
         })
         .join('')}</ul>
       ${rewards.length ? `<div class="rewards"><span class="muted">${T('Ödül:')}</span> ${rewards.map((r) => `<span>${esc(r)}</span>`).join('')}</div>` : ''}
@@ -691,7 +694,7 @@ function questHtml(t, st, why) {
   const fav = questFav.has(t.id);
   const helps = open ? (typeof questExtrasHtml === 'function' ? questExtrasHtml(t) : '') + helpsUnlockHtml(t) : '';
   const badge = rec?.source === 'log' ? `<span class="badge log" title="${esc(T('Loglardan otomatik'))}">${STATUS_TR[st]} · log</span>` : `<span class="badge">${STATUS_TR[st]}</span>`;
-  return `<li class="quest s-${st}" data-id="${t.id}">
+  return `<li class="quest s-${st}${questFocus.quest === t.id ? ' qfocus' : ''}" data-id="${t.id}">
     <div class="top" data-toggle="${t.id}">
       <div><div class="name"><button class="qstar${fav ? ' on' : ''}" data-fav="${t.id}" title="${esc(fav ? T('Favorilerden çıkar') : T('Favorilere ekle'))}">${fav ? '★' : '☆'}</button>${esc(t.name)}${newTag(t)}</div>
       <div class="meta">${metaHtml(t, st, why, objList, doneN, pctTxt, opens)}</div>${why ? `<div class="why">★ ${esc(why)}</div>` : ''}</div>
@@ -1249,6 +1252,12 @@ function handleRaidMap(ev) {
   applyRaidMap(ev);
   if (typeof showPage === 'function' && page.current !== 'map') showPage('map'); // a new raid: bring the map forward
 }
+function raidHere() {
+  const r = state.lastRaid;
+  if (!r?.time) return false;
+  const at = new Date(String(r.time).replace(' ', 'T')).getTime();
+  return Date.now() - at < 50 * 60e3 && mapFromRaid(r) === state.currentMap;
+}
 function applyRaidMap(ev) {
   const name = mapFromRaid(ev);
   if (name) setMap(name, T('Loglardan algılandı: {id} ({time})', { id: ev.nameId, time: ev.time }));
@@ -1381,11 +1390,19 @@ function wire() {
       if (n >= max) toast(T('Hedef tamamlandı ✓'));
       return renderQuests();
     }
-    if (el.dataset.goto) return typeof gotoObjective === 'function' && gotoObjective(el.dataset.goto, false);
+    if (el.dataset.goto) return focusQuest(el.dataset.fq, el.dataset.goto);
     if (el.dataset.toggle || el.closest('[data-toggle]')) {
       const id = (el.dataset.toggle ? el : el.closest('[data-toggle]')).dataset.toggle;
-      state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
-      renderQuests();
+      // opening a quest shows it on the map; closing the one in focus lets it go
+      if (state.expanded.has(id)) {
+        state.expanded.delete(id);
+        if (questFocus.quest === id) return clearQuestFocus();
+        renderQuests();
+      } else {
+        state.expanded.add(id);
+        focusQuest(id, null, !raidHere());
+        if (questFocus.quest !== id) renderQuests(); // no place on any map: just open it
+      }
     } else if (el.dataset.set !== undefined && el.dataset.id) {
       if (el.dataset.set) await setQuestWithChain(el.dataset.id, el.dataset.set);
       else {
@@ -1397,6 +1414,19 @@ function wire() {
       renderQuests();
     } else if (el.dataset.wiki) {
       tq.openExternal(el.dataset.wiki);
+    } else if (el.closest('[data-fobj]') && !el.closest('input,button,a,[data-qitem],.ctr')) {
+      const r = el.closest('[data-fobj]');
+      focusQuest(r.dataset.fq, r.dataset.fobj);
+    }
+  };
+  $('questFocusBar').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.qfclose !== undefined) return clearQuestFocus();
+    if (b.dataset.qfmap) {
+      questFocus.fly = true;
+      questFocus.other = null;
+      setMap(b.dataset.qfmap, T('Görevden: {name}', { name: state.taskById.get(questFocus.quest)?.name || '' }));
     }
   };
   $('posInfo').onclick = (e) => {

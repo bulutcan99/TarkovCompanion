@@ -15,3 +15,30 @@
 .layer-panel .mi-kinds { display: flex; gap: 4px; margin: 0 0 3px 20px; }
 .layer-panel .mi-kinds span { display: inline-flex; cursor: help; }
 .layer-panel .mi-kinds svg.mi { overflow: visible; }
+
+/* One quest in focus (clicked in the list): numbered objectives, the chosen one pulsing and labelled, its key doors */
+.lm.qf { background: none; border: 0; }
+.qf-pin { position: relative; display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; border-radius: 50%; background: #f5cf4a; color: #14171b; border: 2px solid #0b0d10; box-shadow: 0 0 0 1px rgba(245, 207, 74, 0.5), 0 2px 6px rgba(0, 0, 0, 0.6); box-sizing: border-box; cursor: pointer; }
+.qf-pin i { font: 700 11px/1 system-ui, sans-serif; font-style: normal; }
+.qf-pin.on { background: #ffd84a; cursor: default; }
+.qf-pin.on i { font-size: 14px; }
+.qf-pin.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #ffd84a; animation: qf-pulse 1.6s ease-out infinite; pointer-events: none; }
+.qf-pin.maybe { background: rgba(245, 207, 74, 0.35); border-style: dashed; border-color: #f5cf4a; color: #fff; }
+.qf-pin.done { background: #5d636b; color: #d6d9dd; box-shadow: none; }
+@keyframes qf-pulse { from { transform: scale(1); opacity: 0.9; } to { transform: scale(2.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .qf-pin.on::after { animation: none; transform: scale(1.35); opacity: 0.6; } }
+path.qf-zone { animation: qf-zone 2s ease-in-out infinite; }
+@keyframes qf-zone { 50% { stroke-opacity: 0.45; } }
+.leaflet-tooltip.tt-qfocus { background: rgba(20, 22, 26, 0.95); border: 1px solid #ffd84a; color: #f3f1ea; font-size: 12.5px; max-width: 300px; white-space: normal; width: max-content; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55); }
+.leaflet-tooltip.tt-qfocus::before { border-right-color: #ffd84a; }
+.leaflet-tooltip.tt-qdoor { background: rgba(20, 22, 26, 0.92); border: 1px solid #e2a93b; color: #f2d9a6; font-size: 11.5px; }
+.leaflet-tooltip.tt-qdoor::before { border-right-color: #e2a93b; }
+.lm.lmi.qf-door svg.mi { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 6px rgba(226, 169, 59, 0.9)); }
+
+/* PMC / Scav / co-op chips under Extracts and Player spawns */
+.layer-panel .mi-sides { display: flex; flex-wrap: wrap; gap: 4px; margin: 1px 0 4px 20px; }
+.layer-panel .mi-sides label { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 3px; border: 1px solid var(--line, #333); border-radius: 10px; font-size: 11.5px; cursor: pointer; margin: 0; }
+.layer-panel .mi-sides label:has(input:not(:checked)) { opacity: 0.5; }
+.layer-panel .mi-sides input { margin: 0; width: 12px; height: 12px; }
+.layer-panel .mi-sides i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.layer-panel .mi-sides .n { margin-left: 0; }

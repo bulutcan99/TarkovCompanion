@@ -41,7 +41,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
 2. Oyunda ekran görüntüsü tuşuna bas (varsayılan PrtScn). Ok işareti konumunu ve baktığın yönü gösterir; çok katlı haritalarda kat otomatik seçilir.
 3. Görevler sol panelde: Aktif / Alınabilir / Tamamlanan / Tümü. Bir göreve tıkla, hedefleri işaretle ya da durumunu elle değiştir.
    Görev başladı/tamamlandı/başarısız olayları loglardan otomatik işlenir ("log" rozeti).
-   Görev kartında: hedef ilerleme çubuğu, çok adımlı hedeflerde **−/+ sayaç** (ör. 2/5 kill), ödüller (XP, itibar, eşya), ◎ = hedefi haritada göster.
+   Görev kartında: hedef ilerleme çubuğu, çok adımlı hedeflerde **−/+ sayaç** (ör. 2/5 kill), ödüller (XP, itibar, eşya), Göreve tıklayınca harita ilk bitmemiş hedefine gider (gerekirse haritayı ve katı değiştirir); bir hedefe ya da ◎'ye tıklarsan o hedefi gösterir. Haritada görevin hedefleri numaralı, seçilen hedef yanıp söner, bölgesi çizilir, yazısı yanında durur; anahtar gereken kapılar anahtar adıyla işaretlenir. Alttaki çubuktaki ✕ odağı kapatır. Raid sürerken başka haritadaki görev haritayı değiştirmez, çubukta "… haritasında · aç" çıkar.
    Görevler **tüccara göre gruplu** (başlığa tıkla → aç/kapa). **Alınabilir** sekmesinin başında **Önerilen** görevler (çok görev açanlar, Kappa, aktif görevlerinle aynı harita). Haritası şu anki haritaysa harita etiketi yeşil.
 4. Üst çubuk: sayfalar, arama, **Overlay'ler** menüsü (oyun üstü pencereler), mod (sağ üstteki mod rozetine tıklayıp PvP, PvP Season, PvE ya da otomatik seçilir). ☰ veya **Ctrl+B** görev panelini gizler. **Ctrl+0…9** sayfaları üst çubuktaki sırayla açar (Genel bakış Ctrl+0), **Ctrl+G** Silahlar'ı açar, **?** tüm kısayolları gösterir. Pencere dar olunca sığmayan sekmeler **Daha fazla ▾** menüsündedir. **Ayarlar → Genel → Arayüz boyutu** her şeyi büyütür ya da küçültür.
 5. Konum kartında: **⌖** konumuna gider, altında **en yakın 3 çıkış** (düz mesafe, yön oku; PMC/Scav seçilebilir, tıkla → haritada göster). Aynı raid'deki (son 60 dk) ekran görüntülerin haritada kesikli **iz** olarak çizilir.
@@ -93,8 +93,8 @@ Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üst
 
 ## Harita katmanları
 Haritanın sağ üstündeki **Katmanlar** panelinden aç/kapa (seçim harita başına saklanır):
-çıkışlar (PMC yeşil, Scav mavi, ikisi birden beyaz, ortak mor), geçişler, **aktif görev hedefleri** (★ kesin yer, • olası yer),
-kendi işaretlerin, tehlikeli bölgeler (mayın vb.), kilitli kapılar ve anahtar adları, oyuncu spawn noktaları, konteynerler (türe göre süzülebilir),
+çıkışlar (PMC yeşil, Scav mavi, ikisi birden beyaz, ortak / co-op sarı; altındaki **PMC / Scav / Ortak** seçimleriyle sadece kullanabildiklerin), geçişler, **aktif görev hedefleri** (★ kesin yer, • olası yer),
+kendi işaretlerin, tehlikeli bölgeler (mayın vb.), kilitli kapılar ve anahtar adları, oyuncu spawn noktaları (**PMC / Scav** ayrı seçilir), konteynerler (türe göre süzülebilir),
 sabit silahlar, şalterler, **yerdeki eşyalar** (varsayılan kapalı; süzgeç: bana gerekenler / anahtarlar / değerli ≥50k / tümü). Seçili katta olmayan işaretler soluk görünür.
 Çıkışların üstüne gelince gereksinim rozeti çıkar: para (₽ $ €), gereken eşya, ortak (co-op), ip / kapak gibi özel koşullar. Haritanın yakınlaştırma ve konumu harita başına saklanır.
 **Kendi işaretin:** haritada sağ tıkla, ad ver. İşarete tıklayıp adını değiştirebilir veya silebilirsin.
