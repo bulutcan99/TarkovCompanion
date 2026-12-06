@@ -326,15 +326,38 @@ function spawnSpots(spawns) {
   return spots.map((o) => ({ side: o.side, n: o.n, position: { ...o.first, x: o.sx / o.n, z: o.sz / o.n } }));
 }
 
+// PMC and Scav records closer than this are the same exit (real neighbours are 14 m+ apart)
+const EXTRACT_SAME_M = 6;
+
 function drawStaticLayers(d) {
   const g = layerState.groups;
-  // Merge PMC/Scav exits with the same name at the same place into a single marker
+  // One marker per exit: the PMC and Scav records of an exit sit on the same spot but may carry different names
+  // (the translations differ), so they are matched by place. Shared / co-op exits stay apart.
   const merged = [];
+  const ps = (f) => f === 'pmc' || f === 'scav' || f === 'both';
   for (const e of d.extracts) {
-    const same = merged.find((m) => m.name === e.name && Math.hypot(m.position.x - e.position.x, m.position.z - e.position.z) < 25);
-    if (same) {
+    const dist = (m) => Math.hypot(m.position.x - e.position.x, m.position.z - e.position.z);
+    const same = merged.find((m) => (m.name === e.name && dist(m) < 25) || (dist(m) < EXTRACT_SAME_M && (m.faction === e.faction || (ps(m.faction) && ps(e.faction)))));
+    if (!same) merged.push({ ...e, parts: [e] });
+    else {
       if (same.faction !== e.faction) same.faction = 'both';
-    } else merged.push({ ...e });
+      // keep the PMC name first; the Scav one comes along when it reads differently
+      if (e.name !== same.name && !(same.names || []).includes(e.name)) {
+        if (e.faction === 'pmc') {
+          same.names = [same.name, ...(same.names || [])];
+          same.name = e.name;
+        } else same.names = [...(same.names || []), e.name];
+      }
+      same.parts.push(e);
+    }
+  }
+  // requirements of every record; when PMC and Scav differ, each says whose it is
+  for (const m of merged) {
+    if (m.parts.length < 2) continue;
+    const key = (p) => (p.req || []).map((q) => q.text).sort().join('|');
+    if (m.parts.every((p) => key(p) === key(m.parts[0]))) continue;
+    const seen = new Set();
+    m.req = m.parts.flatMap((p) => (p.req || []).map((q) => ({ ...q, text: `${q.text} (${p.faction === 'scav' ? 'Scav' : p.faction === 'pmc' ? 'PMC' : T('Ortak')})` }))).filter((q) => !seen.has(q.text) && seen.add(q.text));
   }
   layerState.sides = { extracts: {}, spawns: {} };
   layerState.sideCount = { extracts: {}, spawns: {} };
@@ -345,7 +368,7 @@ function drawStaticLayers(d) {
     sg.addLayer(
       track(
         L.marker(pos(e.position), { icon: miIcon(MI.extract(c, (e.req || []).length > 0), 22, 'extract') }).bindTooltip(
-          `${esc(e.name)} <span class="tt-muted">(${e.faction === 'pmc' ? 'PMC' : e.faction === 'scav' ? 'Scav' : e.faction === 'both' ? 'PMC + Scav' : T('Ortak (co-op)')})</span>${extractReqBadges(e)}`,
+          `${esc(e.name)}${e.names ? ` <span class="tt-muted">/ ${e.names.map(esc).join(' / ')}</span>` : ''} <span class="tt-muted">(${e.faction === 'pmc' ? 'PMC' : e.faction === 'scav' ? 'Scav' : e.faction === 'both' ? 'PMC + Scav' : T('Ortak (co-op)')})</span>${extractReqBadges(e)}`,
           { permanent: true, direction: 'right', className: 'tt-extract', offset: [12, 0] }
         ),
         e.position,
@@ -678,7 +701,7 @@ function buildLayerControl() {
     if (key === 'quests') return layerState.questCount ?? 0;
     if (key === 'custom') return layerState.markers.length;
     if (key === 'loose') return layerState.looseCount ?? 0;
-    if (key === 'spawns' && layerState.sideCount) return Object.values(layerState.sideCount.spawns).reduce((a, b) => a + b, 0); // icons, after merging
+    if ((key === 'spawns' || key === 'extracts') && layerState.sideCount) return Object.values(layerState.sideCount[key]).reduce((a, b) => a + b, 0); // icons, after merging
     return d?.[key]?.length ?? 0;
   };
   const Ctl = L.Control.extend({

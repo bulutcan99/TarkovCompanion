@@ -93,7 +93,7 @@ Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üst
 
 ## Harita katmanları
 Haritanın sağ üstündeki **Katmanlar** panelinden aç/kapa (seçim harita başına saklanır):
-çıkışlar (PMC yeşil, Scav mavi, ikisi birden beyaz, ortak / co-op sarı; altındaki **PMC / Scav / Ortak** seçimleriyle sadece kullanabildiklerin), geçişler, **aktif görev hedefleri** (★ kesin yer, • olası yer),
+çıkışlar (PMC yeşil, Scav mavi, ikisi birden beyaz, ortak / co-op sarı; altındaki **PMC / Scav / Ortak** seçimleriyle sadece kullanabildiklerin; iki tarafın kullandığı çıkış konumuna göre tek işaret olur, adları farklıysa ikisi de yazar, tek tarafa ait gereksinim hangi taraf olduğunu söyler), geçişler, **aktif görev hedefleri** (★ kesin yer, • olası yer),
 kendi işaretlerin, tehlikeli bölgeler (mayın vb.), kilitli kapılar ve anahtar adları, oyuncu spawn noktaları (**PMC / Scav** ayrı seçilir; aynı taraftan yaklaşık 20 m içindeki noktalar tek ikon, üstüne gelince kaç nokta olduğu yazar), konteynerler (türe göre süzülebilir),
 sabit silahlar, şalterler, **yerdeki eşyalar** (varsayılan kapalı; süzgeç: bana gerekenler / anahtarlar / değerli ≥50k / tümü). Seçili katta olmayan işaretler soluk görünür.
 Çıkışların üstüne gelince gereksinim rozeti çıkar: para (₽ $ €), gereken eşya, ortak (co-op), ip / kapak gibi özel koşullar. Haritanın yakınlaştırma ve konumu harita başına saklanır.

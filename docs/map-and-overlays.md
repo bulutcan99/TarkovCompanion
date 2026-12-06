@@ -16,7 +16,7 @@ Position screenshots pile up over time. If you turn on **Settings → General �
 ## Map layers
 Turn layers on and off in the **Layers** panel at the top right (your choice is saved per map):
 
-- **Extracts:** PMC green, Scav blue, both white, shared / co-op yellow. The **PMC / Scav / Shared (co-op)** chips under it show only the exits you can use (an exit for both sides stays while either is on). Hover one to see its requirements: money (₽ $ €), an item, co-op, or special conditions such as paracord or a cover.
+- **Extracts:** PMC green, Scav blue, both white, shared / co-op yellow. The **PMC / Scav / Shared (co-op)** chips under it show only the exits you can use (an exit for both sides stays while either is on). An exit that both sides use is one marker, found by place, so it stays one even when its PMC and Scav names differ (both names are shown; a requirement for one side only says which). Hover one to see its requirements: money (₽ $ €), an item, co-op, or special conditions such as paracord or a cover.
 - **Transits** to other maps.
 - **Active quest objectives:** ★ exact place, • possible place.
 - **My markers:** right-click the map to add one; click it to rename or delete.

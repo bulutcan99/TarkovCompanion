@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Quests on the map: clicking a quest takes the map to its first unfinished objective (switching map and floor if needed); clicking an objective, or its ◎, shows that one. The quest's objectives get numbered pins, the chosen one pulses with its zone outlined and its text beside it, and doors the quest needs a key for are marked with the key's name. A bar at the bottom of the map names the quest; ✕ ends it. During a raid a quest from another map doesn't pull the map away.
-- Map layers: **Extracts** have PMC / Scav / Shared (co-op) chips and **Player spawns** have PMC / Scav chips, so you can show one side only. Exits and spawns for both sides stay while either side is on. Spawn points of the same side that sit together (about 20 m, same floor) are drawn as one icon, so the map stays readable.
+- Map layers: **Extracts** have PMC / Scav / Shared (co-op) chips and **Player spawns** have PMC / Scav chips, so you can show one side only. Exits and spawns for both sides stay while either side is on. Spawn points of the same side that sit together (about 20 m, same floor) are drawn as one icon, so the map stays readable. Exits used by both sides are matched by place, so an exit whose PMC and Scav names differ (often in Turkish) is one marker showing both names; a requirement for one side says which.
 
 ## 1.1.0-beta.15 (2026-12-06)
 - Easier to use, after a UI review:
