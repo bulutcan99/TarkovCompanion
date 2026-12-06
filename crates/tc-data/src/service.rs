@@ -364,7 +364,12 @@ pub async fn guns(mode: &str, lang: &str) -> Result<Arc<Value>> {
         .get(&format!("{mode}|{lang}"), false, Some(MIN30), || async {
             let (items, items_l) =
                 tokio::try_join!(hget(mode, "items".into(), false, 3 * HOUR), hget(mode, format!("items_{lang}"), false, 24 * HOUR))?;
-            let g = tokio::task::spawn_blocking(move || crate::guns::build_guns(&items, &items_l)).await?;
+            let g = tokio::task::spawn_blocking(move || {
+                let mut g = crate::guns::build_guns(&items, &items_l);
+                g["gear"] = crate::gear::build_gear(&items, &items_l);
+                g
+            })
+            .await?;
             Ok(g)
         })
         .await

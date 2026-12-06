@@ -1,6 +1,6 @@
 'use strict';
-/* global tq, state, $, esc, toast, page, idb, itemOf, loadItemDb, rub, fold, T, LOCALE, fmtNum, fleaOpen, forgeHtml, forgeClick, forgeChange, forgeInput */
-// Guns page: every weapon with its stats, and a builder that puts parts in the gun's slots and shows what the build
+/* global tq, state, $, esc, toast, page, idb, itemOf, loadItemDb, rub, fold, T, LOCALE, fmtNum, fleaOpen, forgeHtml, forgeClick, forgeChange, forgeInput, loadoutHtml, loClick, loChange, loInput */
+// Guns page (the loadout tab lives in loadout.js): every weapon with its stats, and a builder that puts parts in the gun's slots and shows what the build
 // does to ergonomics, recoil, accuracy, velocity, weight and price. The build generator lives in gunforge.js.
 // Data: tarkov.dev's item list (data:guns), prices and trader offers from the item database.
 // Buying is always done by the player in the game: the app only says where a part is cheapest.
@@ -18,6 +18,7 @@ const gs = {
   loading: null,
   error: null,
   q: '',
+  tab: localStorage.getItem('gunTab') === 'gear' ? 'gear' : 'guns', // guns | gear (the loadout builder)
   view: localStorage.getItem('gunView') || 'caliber', // caliber | class | table
   kind: localStorage.getItem('gunKind') || '', // '' | primary | handgun
   modes: ls('gunModes', []), // fire modes a gun must have
@@ -606,7 +607,7 @@ function builderHtml(gun) {
   const a = gs.data.ammo[ammo];
   return `<div class="gb-wrap">
     <div class="gb-head">
-      <button data-gback="1">← ${esc(T('Silahlar'))}</button>
+      <button data-gback="1">← ${esc(T(gs.tab === 'gear' ? 'Ekipman' : 'Silahlar'))}</button>
       ${gridImg(gun.id, 'gb-gunimg')}
       <div><h2>${esc(gun.name)}</h2><div class="muted small">${esc(gun.cls || '')} · ${esc(calName(gun.caliber))}${gun.rate ? ` · ${esc(T('{n} atış/dk', { n: gun.rate }))}` : ''} · ${esc((gun.modes || []).map((m) => T(MODE_LABEL[m] || m)).join(', '))}</div></div>
       <span class="gb-sp"></span>
@@ -671,9 +672,15 @@ function renderGuns() {
   const gun = gs.gun && gs.byId.get(gs.gun);
   // keep the cursor in a search box over a redraw
   const act = document.activeElement;
-  const typing = act && /^(gunSearch|gunPartSearch|forgeSearch)$/.test(act.id) ? [act.id, act.selectionStart] : null;
+  const typing = act && /^(gunSearch|gunPartSearch|forgeSearch|loSearch)$/.test(act.id) ? [act.id, act.selectionStart] : null;
   const scroll = root.scrollTop;
-  root.innerHTML = gun ? builderHtml(gun) : gunListHtml();
+  const tabs = `<div class="gn-tabbar"><div class="tabs seg gn-tabs" role="tablist">${[
+    ['guns', 'Silahlar'],
+    ['gear', 'Ekipman'],
+  ]
+    .map(([k, l]) => `<button role="tab" aria-selected="${gs.tab === k}" data-gtab="${k}" class="${gs.tab === k ? 'active' : ''}">${esc(T(l))}</button>`)
+    .join('')}</div></div>`;
+  root.innerHTML = gun ? builderHtml(gun) : tabs + (gs.tab === 'gear' ? loadoutHtml() : gunListHtml());
   root.scrollTop = scroll;
   if (typing && $(typing[0])) {
     $(typing[0]).focus();
@@ -689,6 +696,9 @@ function initGunsPage() {
     if (id === 'gunSearch') gs.q = e.target.value;
     else if (id === 'gunPartSearch') gs.pq = e.target.value;
     else if (forgeInput(e)) return;
+    else if (loInput(e)) {
+      // loadout.js
+    }
     else return;
     renderGuns();
   });
@@ -721,6 +731,8 @@ function initGunsPage() {
       }
     } else if (gun && id === 'gunCmp') {
       gs.cmp = e.target.value;
+    } else if (!gun && loChange(e)) {
+      // loadout.js
     } else if (forgeChange(e, gun)) {
       // gunforge.js
     } else return;
@@ -740,7 +752,12 @@ function initGunsPage() {
     const ds = t.dataset;
     const gun = gs.gun && gs.byId.get(gs.gun);
     if (gun && forgeClick(ds, gun)) return; // gunforge.js
+    if (!gun && loClick(ds)) return; // loadout.js
     if (ds.gretry) gs.error = null;
+    else if (ds.gtab) {
+      gs.tab = ds.gtab;
+      localStorage.setItem('gunTab', gs.tab);
+    }
     else if (ds.gun) {
       gs.gun = ds.gun;
       gs.open = null;

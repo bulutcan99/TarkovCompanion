@@ -73,5 +73,16 @@ Click a gun to open the builder. It starts from the gun's default build.
 - Prices follow the page's price settings. With **Buy the gun with its default parts** the gun's own parts count as free. Parts that can't be bought are used only when **Only parts you can buy** is off, and the build says how many.
 - How it works: going up from the smallest parts, each slot keeps a short list of the best ways to fill it, dropping any way that another, no dearer one beats on both ergonomics and recoil, kept apart by which conditions it meets. Parts that conflict are never put together. It runs on this computer.
 
+### Equipment (loadout)
+
+The **Equipment** tab on the Guns page puts a raid loadout together: headwear, face cover, eyewear, headset, body armor, chest rig, backpack and a gun.
+
+- The totals on top: weight, movement speed, turn speed and ergonomics penalties (the sum of the worn items'), the gun's ergonomics after the gear's ergonomics penalty (a percentage of the gun's), the best armor class on the head and on the body, the purchase price and what everything sells for to traders. Items that can't be bought with the page's price settings are counted and left out of the price.
+- Click a slot for a table of what fits it, grouped by armor class when sorted by class. Columns depend on the slot: class, durability, protected zones, ricochet chance, deafening, cells (rigs and backpacks), speed / turn / ergonomics penalties, weight and the cheapest price with where to buy it. Filter by the minimum class, the maximum weight and the maximum penalty, show only what you can buy, or search.
+- Items that can't be worn together are handled as in the game: a helmet or face cover that blocks the headset or eyewear takes it off (and the table says so before you pick), a face cover that blocks headwear takes the helmet off, and an armored rig takes the place of body armor.
+- Armor is counted as sold, with its default plates; the table shows how many plate slots it has.
+- The gun counts with the build you made for it on the Guns tab; **Edit the build** opens the builder, and **←** comes back here.
+- **Save…** keeps the loadout under a name; **Saved loadout** loads one back.
+
 Data comes from tarkov.dev's item list, which the app already keeps for prices; nothing else is fetched.
 

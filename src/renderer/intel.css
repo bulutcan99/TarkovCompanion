@@ -245,3 +245,34 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .gb-itable th:nth-child(6) { width: 76px; }
 .gb-itable td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-itable td:nth-child(5) { white-space: normal; }
+
+/* Loadout builder (Guns page, Loadout tab) */
+.gn-tabbar { padding: 14px 20px 0; }
+#page-guns .gn-tabs { width: fit-content; }
+.row.lo-savebar label { width: auto; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; flex: none; }
+.lo-savebar select { min-width: 160px; }
+.lo-wrap { display: flex; flex-direction: column; gap: 10px; }
+.lo-savebar { gap: 8px; align-items: center; }
+.lo-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.lo-stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.lo-stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.lo-stat.lo-money b { color: var(--accent); }
+.lo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.lo-card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); min-height: 150px; display: flex; }
+.lo-card.open { border-color: var(--accent); }
+.lo-card.blocked { opacity: .6; }
+#page-guns .lo-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 8px 10px; background: none; border: none; text-align: left; color: var(--text); }
+#page-guns button.lo-pick:hover { background: var(--well); }
+.lo-sl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.lo-img { height: 64px; max-width: 100%; object-fit: contain; align-self: center; margin: 4px 0; }
+.lo-empty { flex: 1; display: grid; place-items: center; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); margin-top: 4px; padding: 0 6px; text-align: center; }
+.lo-nm { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lo-pr { color: var(--accent); font-variant-numeric: tabular-nums; }
+#page-guns .lo-x { position: absolute; top: 4px; right: 4px; min-width: 24px; min-height: 24px; padding: 0 6px; }
+.lo-gun select { width: 100%; margin: 6px 0; }
+.lo-gun button { align-self: flex-start; }
+.lo-picker { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.lo-filters { gap: 10px; align-items: center; }
+.lo-table tr.on td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.lo-table tr.lo-grp td { font-weight: 700; font-size: 12px; color: var(--muted); background: var(--well); }
+.lo-table .gb-put { max-width: 360px; }
