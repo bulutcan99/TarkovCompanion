@@ -105,7 +105,8 @@ pub fn build_guns(items: &Value, items_l: &Value) -> Value {
             "name": name(il, it, "name"),
             "short": name(il, it, "shortName"),
             "icon": it.get("iconLink"),
-            "img": it.get("image512pxLink").or(it.get("baseImageLink")),
+            // the gun as it's sold (its default preset's picture), else the bare gun
+            "img": js::get(all, &def).and_then(|pr| pr.get("image512pxLink")).filter(|v| truthy(Some(v))).or(it.get("image512pxLink")).or(it.get("baseImageLink")),
             "cls": cls,
             "clsKey": nn,
             "caliber": p.get("caliber"),

@@ -354,7 +354,7 @@ function gunTile(g) {
   return `<button class="gn-tile" data-gun="${g.id}" title="${esc(g.name)}">
     ${(g.variants || []).length > 1 ? `<span class="gn-badge" title="${esc(T('{n} hazır dizilim', { n: g.variants.length }))}">${g.variants.length}</span>` : ''}
     ${saved ? `<span class="gn-saved" title="${esc(T('{n} kayıtlı dizilim', { n: saved }))}">★${saved}</span>` : ''}
-    <span class="gn-timgbox">${gridImg(g.id, 'gn-timg')}</span>
+    <span class="gn-timgbox">${g.img ? `<img class="gn-timg" src="${esc(g.img)}" alt="" loading="lazy"/>` : gridImg(g.id, 'gn-timg')}</span>
     <span class="gn-tname">${esc(g.short || g.name)}</span>
     <span class="gn-tmeta"><span title="${esc(T('Atış/dk'))}">${g.rate || '—'}</span><span title="${esc(T('Ergo'))}">E ${defStats(g).ergo}</span><span title="${esc(T('Ağırlık'))}">${defStats(g).weight.toFixed(2)} kg</span></span>
     <span class="gn-tprice">${pr ? rub(pr.price) : '—'}</span>
@@ -608,7 +608,7 @@ function builderHtml(gun) {
   return `<div class="gb-wrap">
     <div class="gb-head">
       <button data-gback="1">← ${esc(T(gs.tab === 'gear' ? 'Ekipman' : 'Silahlar'))}</button>
-      ${gridImg(gun.id, 'gb-gunimg')}
+      ${gun.img ? `<img class="gb-gunimg" src="${esc(gun.img)}" alt=""/>` : gridImg(gun.id, 'gb-gunimg')}
       <div><h2>${esc(gun.name)}</h2><div class="muted small">${esc(gun.cls || '')} · ${esc(calName(gun.caliber))}${gun.rate ? ` · ${esc(T('{n} atış/dk', { n: gun.rate }))}` : ''} · ${esc((gun.modes || []).map((m) => T(MODE_LABEL[m] || m)).join(', '))}</div></div>
       <span class="gb-sp"></span>
       <button data-gundo="-1" ${u?.back.length ? '' : 'disabled'} title="${esc(T('Geri al'))}" aria-label="${esc(T('Geri al'))}">↶</button>
