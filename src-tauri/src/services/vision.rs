@@ -99,7 +99,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: &Value) -> Option<Result<Value>
             // ---------- quest list from screenshot (setup) ----------
             "ocr:questShots" => {
                 let picked = if a.b("pick") {
-                    Some(pick_images(T!("Görevler ekranının ekran görüntülerini seç"), 12).await.unwrap_or_default())
+                    Some(pick_images(T!("Görevler ekranının ekran görüntülerini seç"), 80).await.unwrap_or_default())
                 } else {
                     None
                 };

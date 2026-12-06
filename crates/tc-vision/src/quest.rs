@@ -7,10 +7,10 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// The latest images in the screenshots folder (newer than `since` ms, newest 8) or the picked ones (at most 12).
+/// The latest images in the screenshots folder (newer than `since` ms, newest 8) or the picked ones (at most 80: one pass over every trader).
 pub fn quest_shot_files(shots_dir: Option<&Path>, since: f64, picked: Option<Vec<PathBuf>>) -> Vec<PathBuf> {
     if let Some(p) = picked {
-        return p.into_iter().take(12).collect();
+        return p.into_iter().take(80).collect();
     }
     let Some(dir) = shots_dir else { return vec![] };
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
