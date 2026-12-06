@@ -45,7 +45,7 @@ Small windows that stay on top of the game (Borderless mode). They never take fo
 |---|---|
 | F10 | Minimap on/off |
 | F9 | GPS on/off |
-| F3 | Recognize the item under the cursor (or Alt + Shift + left click on it) |
+| F3 | Recognize the item under the cursor |
 | F6 | Minimap see-through |
 | F7 | Zoom to the player (near / medium) |
 | F8 | Enlarge the minimap to almost the whole screen and show the whole map (press again to return to its size and the player) |

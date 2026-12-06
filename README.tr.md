@@ -47,7 +47,7 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
 5. Konum kartında: **⌖** konumuna gider, altında **en yakın 3 çıkış** (düz mesafe, yön oku; PMC/Scav seçilebilir, tıkla → haritada göster). Aynı raid'deki (son 60 dk) ekran görüntülerin haritada kesikli **iz** olarak çizilir.
 6. Alttaki **durum çubuğu**: oyun açık mı / raid'de mi (kaç dakikadır), loglar ve ekran görüntüsü klasörü çalışıyor mu, son görüntü ne zaman, veri yüklendi mi. Kırmızı olana tıkla → Ayarlar. Raid bitince bildirim gelir. **Scav** düğmesi Scav bekleme sayacını başlatır (oyun raidin PMC mi Scav mı olduğunu loglara yazmadığı için elle); süre dolunca bildirim gelir. **Sunucular** tarkov.dev'den EFT sunucu durumunu gösterir, sorun olunca uyarır.
 7. Bildirimler sağ altta üst üste dizilir; görev olaylarında **Göster** düğmesi görevi açar. Üzerine gelince kapanmaz.
-8. **Ayarlar** (⚙): Genel (mod, klasörler, sihirbazı yeniden aç, ilerleme ve yedekler), Kısayollar (fareyle tanıma dahil), Gizlilik ve hakkında.
+8. **Ayarlar** (⚙): Genel (mod, klasörler, sihirbazı yeniden aç, ilerleme ve yedekler), Kısayollar (eşya tanıma tuşu dahil), Gizlilik ve hakkında.
 
 ## İlerleme, yedek ve yeni wipe
 **Ayarlar → Genel → İlerleme ve yedekler:**
@@ -78,8 +78,8 @@ Sağda eşya ayrıntısı: bit pazarı / tüccar fiyatı, bit pazarı ücreti, e
 ## Eşya bul (oyun üstü, Ctrl+Shift+F)
 Oyundayken **Ctrl+Shift+F** küçük bir pencere açar: eşya adını yaz (ör. "gpu"), görev/hideout ihtiyacını ve fiyatını gör, topladığını +/− ile işaretle. **Esc** kapatır, oyuna dönersin.
 
-## Eşya tanıma (F3 veya Alt+Shift+Click)
-Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas, ya da eşyaya **Alt + Shift + sol tık** yap (Ayarlar → Kısayollar → Fareyle tanıma'dan Shift + sol tık'a çevirebilirsin). İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
+## Eşya tanıma (F3)
+Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üstüne getir ve **F3**'e bas. İmlecin yanında küçük bir **bilgi kutusu** çıkar (oyuna odak çalmaz, tıklamaları engellemez, 7 saniye sonra kaybolur): eşyanın adı, en iyi satış fiyatı (hücre başı da), görev/hideout ihtiyacı, FiR gerekip gerekmediği, ekip ihtiyacı.
 - İstersen bilgi kutusu yerine büyük **Eşya bul** penceresini açtırabilirsin: Ayarlar → Kısayollar → "Tanınan eşyayı göster".
 - Uygulama imlecin çevresinden küçük bir ekran parçası alır. Eşyanın çerçevesini (1×1, 2×1, döndürülmüş…) bulur ve tarkov.dev'in eşya resimleriyle karşılaştırır. Benzer paketleri (ör. M61 / M80 / TCW SP) ayırmak için sağ üstteki kısa ada da bakar.
 - **Ad okuma:** Simgeden emin olamazsa imlecin olduğu satırdaki yazıyı okur (ör. eşyanın inceleme penceresinin başlığı) ve eşya adlarıyla eşleştirir. Yazı tanıma Windows'un kendi OCR motoruyla (Windows.Media.Ocr) bu bilgisayarda yapılır; hiçbir şey indirilmez ya da gönderilmez.
@@ -88,11 +88,7 @@ Envanterde, stash'te veya tüccar ekranında farenin imlecini bir eşyanın üst
 - Eşya bul penceresi 9 saniye sonra kendiliğinden gizlenir (alttaki ince çizgi kalan süreyi gösterir). Farenle üstüne gelirsen ya da tıklarsan açık kalır.
 - İlk açılışta eşya resimleri bir kez indirilir ve dizin hazırlanır (durum çubuğunda "Tanıma hazır · F3" yazana kadar).
 - Tuşu Ayarlar → Kısayollar'dan değiştirebilirsin. Oyunun ekranını sürekli izlemez, belleğini okumaz.
-- **Alt+Shift+Click**, fare tuşu ve klavye durumuna (`GetAsyncKeyState`) saniyede yaklaşık 60 kez bakılarak fark edilir. Fare kancası yoktur: düşük seviye kanca (`WH_MOUSE_LL`) her fare hareketini oyundan önce uygulamadan geçirir ve yüksek polling rate'li farelerde takılmaya yol açabilir. Sadece öndeki pencere Escape from Tarkov'a aitse tepki verilir.
-  - Kod uygulamanın içinde, Rust ile yazılmıştır: [crates/tc-net/src/clickhook.rs](crates/tc-net/src/clickhook.rs), tamamı okunabilir. Ayrı bir program kurulmaz.
-  - Tıklamayı sadece dinler: engellemez, değiştirmez, oyuna hiçbir girdi göndermez, oyun işlemini açmaz, belleğini okumaz. Oyunu sadece öndeki pencerenin işlem adına ya da pencere sınıfına bakarak tanır. Başka programların gönderdiği sahte tıklamaları yok sayar.
-  - Ayarlar → Kısayollar → "Fareyle tanıma"dan kapatabilirsin. Kapatınca dinleyici tamamen kapanır.
-  - Oyun yönetici olarak çalışıyorsa Windows tıklamaları bu uygulamaya göstermez; o durumda bu uygulamayı da yönetici olarak aç ya da F3'ü kullan.
+- F3 oyun öndeyken de çalışır: uygulama tuş durumuna (`GetAsyncKeyState`) saniyede yaklaşık 60 kez bakar ve sadece öndeki pencere Escape from Tarkov'a aitse tepki verir. Klavye ya da fare kancası yoktur, oyuna hiçbir girdi gönderilmez. Kod: [crates/tc-net/src/keyhook.rs](crates/tc-net/src/keyhook.rs).
 - Test: gerçek bir stash ekran görüntüsündeki 12 farklı eşyanın 12'si doğru tanındı.
 
 ## Harita katmanları
@@ -260,7 +256,7 @@ Oyunun güncel sürümünde birçok görev ön görevle değil, oyun içi deği�
 - `TQ_SELFTEST_SCAN=<png>|x,y` simgeden tanımayı, `TQ_SELFTEST_NAMESCAN=<png>|x,y` ad okumayı (`namescan.json`) dener; `TQ_SELFTEST_EVAL=<js>` arayüzde bir betik çalıştırıp sonucunu (`window.__selftest`) `summary.json`'a yazar.
 - Yazı tanıma Windows'un kendi OCR motoruyla (Windows.Media.Ocr) yapılır; ek dil verisi indirilmez. Ekran yakalama yalnızca bellekte işlenir.
 - Kullanılan açık kaynak paketler: Tauri (MIT/Apache-2.0), Leaflet (BSD-2), tokio, reqwest, serde, image, qrcode ve diğer Rust kitaplıkları (`Cargo.lock`).
-- Shift+Click yöntemi, tarama geçmişi, bilgi kutusu ve hızlı bağlantılar fikir olarak RatScanner'dan alındı; RatScanner'ın kodu (Elastic License 2.0 tabanlı) kopyalanmadı, hepsi bu projede yazıldı.
+- Eşya tarama, tarama geçmişi, bilgi kutusu ve hızlı bağlantılar fikir olarak RatScanner'dan alındı; RatScanner'ın kodu (Elastic License 2.0 tabanlı) kopyalanmadı, hepsi bu projede yazıldı.
 - Uygulama simgesi `src/assets/icon.png` bu projede çizildi (pusula). Durum çubuğu ana süreçteki `status:get` IPC'sinden 5 sn'de bir okur.
 
 Harita çizimleri ve projeksiyon: [tarkov.dev](https://tarkov.dev) (açık kaynak). Bu proje Battlestate Games ile bağlantılı değildir.

@@ -362,7 +362,7 @@ pub fn index_save(cache_dir: &Path, data: &Value) -> Result<bool> {
 }
 
 /// Recognition request/response matcher (scan.js `createScanner`). The app crate:
-/// `scan:result` → [`Scanner::handle_result`], hotkey / Shift+Click → [`Scanner::scan_now`].
+/// `scan:result` → [`Scanner::handle_result`], hotkey → [`Scanner::scan_now`].
 pub struct Scanner {
     emit: Emit,
     pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,

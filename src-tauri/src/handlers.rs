@@ -434,7 +434,6 @@ fn settings_get() -> Value {
     s.insert("update".into(), updater::status());
     s.insert("activeMode".into(), json!(mode));
     s.insert("logMode".into(), json!(log_mode));
-    s.insert("clickHook".into(), crate::services::click_hook_state());
     s.insert("info".into(), json!({ "logs": folder_info(&logs, "logs"), "shots": folder_info(&shots, "shots") }));
     Value::Object(s)
 }
@@ -449,13 +448,6 @@ fn settings_set(patch: &Value) -> Result<Value> {
     }
     if let Some(v) = patch.s("gameMode").filter(|m| *m == "auto" || MODES.contains(m)) {
         clean.insert("gameMode".into(), json!(v));
-    }
-    if let Some(v) = patch.get("shiftClick").and_then(Value::as_bool) {
-        clean.insert("shiftClick".into(), json!(v));
-    }
-    if let Some(v) = patch.s("clickMod").filter(|m| *m == "altshift" || *m == "shift") {
-        clean.insert("clickMod".into(), json!(v));
-        tc_net::clickhook::set_need_alt(v == "altshift");
     }
     if let Some(v) = patch.s("scanDisplay").filter(|m| *m == "tip" || *m == "window") {
         clean.insert("scanDisplay".into(), json!(v));
@@ -493,11 +485,6 @@ fn settings_set(patch: &Value) -> Result<Value> {
     };
     if clean.contains_key("hotkeys") {
         overlays::register_keys();
-    }
-    match clean.get("shiftClick").and_then(Value::as_bool) {
-        Some(true) => crate::services::click_hook_start(), // retries on every save if it hasn't started
-        Some(false) => crate::services::click_hook_stop(),
-        None => {}
     }
     if clean.contains_key("screenshotsDir") || clean.contains_key("logsDir") {
         watch::restart();

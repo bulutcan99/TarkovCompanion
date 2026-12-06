@@ -5,7 +5,7 @@
 | [Getting started](getting-started.md) | Install, the setup wizard, your first raid, settings, updates, progress and backups |
 | [Map, overlays and position](map-and-overlays.md) | Position from screenshots, map layers, raid plan, minimap, GPS, hotkeys |
 | [Quests](quests.md) | Quest panel, logs, objectives, quest tree, suggestions, game modes |
-| [Items, item recognition and kits](items-and-kits.md) | Items page, item finder, F3 / Alt+Shift+Click, scan history, kit check |
+| [Items, item recognition and kits](items-and-kits.md) | Items page, item finder, F3 recognition, scan history, kit check |
 | [Hideout, traders, raids and Raid Intel](hideout-traders-intel.md) | Builds, crafts, Bitcoin farm, timers, traders, raid history, bosses, ammo, voice alerts |
 | [Squad and phone map](squad-and-phone.md) | Sharing with friends without a server, the phone map |
 | [Privacy and safety](privacy-and-safety.md) | What the app reads, what it sends, file formats |

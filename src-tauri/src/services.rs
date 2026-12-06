@@ -1,4 +1,4 @@
-//! Wiring the domain crates into the app: squad, phone, mouse hook, stats, scan history,
+//! Wiring the domain crates into the app: squad, phone, stats, scan history,
 //! tarkov.dev data (tc-data), OCR / kit / item recognition (tc-vision).
 use crate::state::{self, ST};
 use crate::{app, emit, handlers, overlays, watch};
@@ -8,11 +8,10 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tc_core::{read_json, user_dir, write_json, J, T};
-use tc_net::{create_click_hook, create_phone_server, create_squad, qr_data_url, ClickHook, PhoneOptions, PhoneServer, Squad};
+use tc_net::{create_phone_server, create_squad, qr_data_url, PhoneOptions, PhoneServer, Squad};
 
 static SQUAD: OnceCell<Squad> = OnceCell::new();
 static PHONE: OnceCell<PhoneServer> = OnceCell::new();
-static HOOK: OnceCell<ClickHook> = OnceCell::new();
 
 struct Shared {
     squad_needs: Option<Value>,
@@ -74,19 +73,8 @@ pub fn start() {
     if phone_on {
         PHONE.get().unwrap().start();
     }
-
-    // ---------- Shift+Click recognition (only LISTENS to the mouse) ----------
-    tc_net::clickhook::set_need_alt(setting("clickMod").as_str() != Some("shift"));
-    let hook = create_click_hook(|| setting("shiftClick").as_bool() != Some(false), scan_now);
-    let _ = HOOK.set(hook);
-    if setting("shiftClick").as_bool() != Some(false) && (!selftest || std::env::var("TQ_SELFTEST_CLICK").is_ok()) {
-        click_hook_start();
-    }
 }
 pub fn stop() {
-    if let Some(h) = HOOK.get() {
-        h.stop();
-    }
     if let Some(s) = SQUAD.get() {
         s.leave();
     }
@@ -102,23 +90,6 @@ pub fn phone_notify() {
 pub fn squad_update() {
     if let Some(s) = SQUAD.get() {
         s.update();
-    }
-}
-pub fn click_hook_state() -> Value {
-    HOOK.get().map(|h| h.state()).unwrap_or_else(|| json!({ "running": false, "error": null }))
-}
-pub fn click_hook_start() {
-    if let Some(h) = HOOK.get() {
-        // start() waits for the hook to be installed: don't block the UI
-        std::thread::spawn(|| {
-            HOOK.get().unwrap().start();
-        });
-        let _ = h;
-    }
-}
-pub fn click_hook_stop() {
-    if let Some(h) = HOOK.get() {
-        h.stop();
     }
 }
 

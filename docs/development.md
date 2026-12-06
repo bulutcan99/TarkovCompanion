@@ -10,7 +10,7 @@
 | `crates/tc-logs` | Log and screenshot-name parsers, raid tracker, session stats |
 | `crates/tc-data` | tarkov.dev data: quests, maps and layers, items, hideout, traders, intel |
 | `crates/tc-vision` | Windows OCR, kit layout, item and quest scanning, screen capture (memory only) |
-| `crates/tc-net` | Squad (LAN), phone server, QR codes, Alt+Shift+Click and in-game hotkeys (key-state polling) |
+| `crates/tc-net` | Squad (LAN), phone server, QR codes and in-game hotkeys (key-state polling) |
 
 More in [architecture.md](architecture.md).
 

@@ -54,7 +54,7 @@ async function sbTick() {
     const ix = scIndexStatus();
     const el = sbScan;
     if (ix.total) sbSet('sbScan', 'warn', T('Eşya tanıma hazırlanıyor %{p}', { p: Math.round((ix.done / ix.total) * 100) }), T('tarkov.dev ızgara resimleri bir kereliğine indiriliyor'));
-    else if (ix.size) sbSet('sbScan', 'ok', T('Tanıma hazır · {key} / {click}', { key: showAccel((sbState.keys || {}).scanItem) || 'F3', click: clickLabel() }), T('Oyunda imleci bir eşyanın üstüne getir ve tuşa bas, ya da eşyaya {click} yap', { click: clickLabel() }));
+    else if (ix.size) sbSet('sbScan', 'ok', T('Tanıma hazır · {key}', { key: showAccel((sbState.keys || {}).scanItem) || 'F3' }), T('Oyunda imleci bir eşyanın üstüne getir ve tuşa bas'));
     else if (el) el.hidden = false;
   }
   sbSet(
@@ -95,9 +95,6 @@ async function showShortcutHelp() {
   const global = Object.keys(ov.defaults)
     .filter((k) => ov.keys[k])
     .map((k) => [kbd(showAccel(ov.keys[k])), esc(ov.labels[k])]);
-  // the mouse click that recognizes an item (Settings → Shortcuts → Mouse recognition), when it's on
-  const st = await tq.getSettings();
-  if (st.shiftClick !== false) global.push([kbd(clickLabel()), T('Tıkladığın eşyayı tanı')]);
   const body = `<div class="kgrid">
     <div><h3>${T('Bu pencerede')}</h3>${rows([
       [kbd('Ctrl+K'), T('Her şeyi ara (görev, eşya, harita, tüccar)')],

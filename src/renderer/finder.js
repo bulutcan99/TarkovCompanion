@@ -1,5 +1,5 @@
 'use strict';
-/* global tq, state, $, esc, VIEW, idb, loadItemDb, itemOf, itemDetailHtml, clickLabel, needsOf, haveOf, bestSell, rub, fold, palScore, changeHave, showAccel, T */
+/* global tq, state, $, esc, VIEW, idb, loadItemDb, itemOf, itemDetailHtml, needsOf, haveOf, bestSell, rub, fold, palScore, changeHave, showAccel, T */
 // "Find item" window (on top of the game): type an item name to see its quest/hideout needs and price.
 // Scan hotkey (default F3): the item under the cursor is recognised and the result opens here (the window doesn't steal focus).
 
@@ -18,7 +18,7 @@ function fdSearch() {
     fd.list = hist.map((h) => h.id).filter((id) => !seen.has(id) && seen.add(id)).slice(0, 15);
     fd.sel = 0;
     if (!fd.list.length) {
-      $('fdList').innerHTML = `<li class="muted hint">${T('Ad veya kısa ad yaz. Gereken eşyalar önce gelir.')}<br>${T('Oyunda eşyaya <b>{click}</b> ya da imleç üstündeyken <b>F3</b>: tanınan eşyalar burada listelenir.', { click: clickLabel() })}</li>`;
+      $('fdList').innerHTML = `<li class="muted hint">${T('Ad veya kısa ad yaz. Gereken eşyalar önce gelir.')}<br>${T('Oyunda imleç bir eşyanın üstündeyken <b>F3</b>: tanınan eşyalar burada listelenir.')}</li>`;
       fdShow(null);
       return;
     }

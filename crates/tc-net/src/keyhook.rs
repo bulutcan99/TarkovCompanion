@@ -3,7 +3,9 @@
 //!
 //! No hook: a low-level keyboard hook would put this app in the way of every key the game gets. This only READS key
 //! state: nothing is blocked or altered, no input is sent, the game process is not opened and its memory is not read.
-//! A key only counts while the game's window is in front (`clickhook::tarkov_foreground`).
+//! A key only counts while the game's window is in front ([`tarkov_foreground`]): the game is recognised by comparing
+//! the process id of the foreground window against "EscapeFromTarkov.exe" in the process list (Toolhelp snapshot, no
+//! handle is opened), or by window class/title (UnityWndClass + "EscapeFromTarkov").
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -98,15 +100,91 @@ pub fn start(on_key: impl Fn(String) + Send + Sync + 'static) -> Result<(), Stri
     r
 }
 
+/// Is the game's window in front? (window/process check only; the game process is not opened)
+pub fn tarkov_foreground() -> bool {
+    #[cfg(windows)]
+    {
+        imp::tarkov_foreground()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 fn find(vk: u16, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
     BINDS.lock().iter().find(|b| b.vk == vk && b.ctrl == ctrl && b.shift == shift && b.alt == alt).map(|b| b.action.clone())
 }
 
 #[cfg(windows)]
 mod imp {
-    use crate::clickhook::imp::{down, key_state, POLL};
     use std::sync::atomic::Ordering;
-    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
+    use std::time::Duration;
+    use windows::Win32::Foundation::{CloseHandle, HWND};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
+
+    /// How often the key state is looked at (Windows rounds a sleep up to its ~16 ms tick, so ~60 times a second;
+    /// a key press lasts longer than that).
+    const POLL: Duration = Duration::from_millis(8);
+
+    /// (held now, pressed since the previous look). The second is only a hint (Windows shares it between programs).
+    fn key_state(k: u16) -> (bool, bool) {
+        let s = unsafe { GetAsyncKeyState(k as i32) } as u16;
+        (s & 0x8000 != 0, s & 1 != 0)
+    }
+    fn down(k: u16) -> bool {
+        key_state(k).0
+    }
+
+    fn wide_to_string(b: &[u16], n: i32) -> String {
+        String::from_utf16_lossy(&b[..n.max(0) as usize])
+    }
+
+    /// Is the foreground window Tarkov's? (the game process is not opened)
+    pub(super) fn tarkov_foreground() -> bool {
+        unsafe {
+            let fg: HWND = GetForegroundWindow();
+            if fg.0.is_null() {
+                return false;
+            }
+            let mut pid = 0u32;
+            if GetWindowThreadProcessId(fg, Some(&mut pid)) == 0 || pid == 0 {
+                return false;
+            }
+            if process_name_is(pid, "escapefromtarkov.exe") {
+                return true;
+            }
+            let mut cls = [0u16; 128];
+            let n = GetClassNameW(fg, &mut cls);
+            let mut title = [0u16; 256];
+            let t = GetWindowTextW(fg, &mut title);
+            wide_to_string(&cls, n) == "UnityWndClass" && wide_to_string(&title, t) == "EscapeFromTarkov"
+        }
+    }
+
+    /// Exe name of the pid in the process list (snapshot). No handle is opened on the process.
+    fn process_name_is(pid: u32, exe_lower: &str) -> bool {
+        unsafe {
+            let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false };
+            let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut found = false;
+            let mut ok = Process32FirstW(snap, &mut e).is_ok();
+            while ok {
+                if e.th32ProcessID == pid {
+                    let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+                    found = String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase() == exe_lower;
+                    break;
+                }
+                ok = Process32NextW(snap, &mut e).is_ok();
+            }
+            let _ = CloseHandle(snap);
+            found
+        }
+    }
 
     pub(super) fn start(on_key: Box<dyn Fn(String) + Send + Sync>) -> Result<(), String> {
         std::thread::Builder::new()
@@ -129,7 +207,7 @@ mod imp {
                         }
                     }
                     if let Some(a) = fire {
-                        if crate::clickhook::tarkov_foreground() {
+                        if tarkov_foreground() {
                             on_key(a);
                         }
                     }
@@ -168,5 +246,6 @@ mod tests {
         set_binds(vec![parse_accel("F9", "toggleGps").unwrap()]);
         assert_eq!(find(0x78, false, false, false).as_deref(), Some("toggleGps"));
         assert_eq!(find(0x78, true, false, false), None);
+        let _ = tarkov_foreground(); // must run without crashing
     }
 }

@@ -37,7 +37,7 @@ async fn pick_images(title: String, max: usize) -> Option<Vec<PathBuf>> {
     Some(r.into_iter().filter_map(|p| p.into_path().ok()).take(max).collect())
 }
 
-/// F3 / Shift+Click: capture the area around the cursor (in memory), recognize from the icon; if unsure, try by name
+/// F3: capture the area around the cursor (in memory), recognize from the icon; if unsure, try by name
 pub async fn scan_now() {
     if BUSY.swap(true, Ordering::SeqCst) {
         return;

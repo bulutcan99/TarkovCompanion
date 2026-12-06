@@ -510,7 +510,7 @@ pub fn register_keys() {
         let ok = gs
             .on_shortcut(accel.as_str(), move |_app, _sc, ev| {
                 // with the game in front the keyboard hook runs it (Windows hotkeys don't arrive there); never twice
-                if ev.state() == ShortcutState::Pressed && !(tc_net::keyhook::running() && tc_net::clickhook::tarkov_foreground()) {
+                if ev.state() == ShortcutState::Pressed && !(tc_net::keyhook::running() && tc_net::keyhook::tarkov_foreground()) {
                     // creating a window in the hotkey handler can deadlock: leave it to the main thread
                     let a = a.clone();
                     let _ = app().run_on_main_thread(move || run_action(&a));

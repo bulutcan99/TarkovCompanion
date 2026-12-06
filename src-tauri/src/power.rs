@@ -2,7 +2,7 @@
 //! cores (EcoQoS). Only OUR OWN process is changed; the game's is never opened or touched.
 //!
 //! Below-normal priority is set before any window exists, so the WebView processes that draw the pages start with it
-//! too (a child process takes the priority of a below-normal parent). For a moment after F3 / Alt+Shift+Click the
+//! too (a child process takes the priority of a below-normal parent). For a moment after F3 the
 //! slow-down is lifted so recognition stays quick. The WebView sets its page and GPU processes to normal / above-normal
 //! priority itself, so those (our own child processes, found by parent id) are put back to below normal now and then.
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -109,5 +109,5 @@
   "Göndermek için izin kutusunu işaretle": "Tick the permission box to send",
   "Hesap kimliği geçersiz": "Invalid account ID",
   "İzin kaldırıldı: hesap kimliği artık gönderilmeyecek": "Permission revoked: account ID will no longer be sent",
-  "Oyunda eşyaya <b>{click}</b> ya da imleç üstündeyken <b>F3</b>: tanınan eşyalar burada listelenir.": "In game, <b>{click}</b> an item or hover it and press <b>F3</b>: recognized items are listed here."
+  "Oyunda imleç bir eşyanın üstündeyken <b>F3</b>: tanınan eşyalar burada listelenir.": "In game, hover an item and press <b>F3</b>: recognized items are listed here."
 }

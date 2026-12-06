@@ -1,4 +1,4 @@
-//! LAN squad, phone map server, QR, Alt+Shift+Click and in-game hotkeys (key-state polling, no hooks) (squad.js, phone.js, clickhook.js + TarkovYardimciFare.cs).
+//! LAN squad, phone map server, QR and in-game hotkeys (key-state polling, no hooks) (squad.js, phone.js).
 //! RULE: the game process, its memory, its network traffic and BattlEye are never touched. Click and hotkey detection ONLY READS
 //! key state (it neither blocks nor alters input, sends none). No external server; squad and phone work on the local network only.
 //! If called from within a Tokio runtime it uses that runtime, otherwise its own small one.
@@ -33,25 +33,13 @@
 //! }
 //! pub fn qr_data_url(text: &str) -> String;           // "data:image/png;base64,…" (240 px, margin 1); on error: ""
 //! pub fn phone::lan_addresses() -> Vec<Value>;        // [{address,name,score}]
-//!
-//! // ---- clickhook (src/clickhook.js + native/TarkovYardimciFare.cs) ----
-//! pub fn create_click_hook(is_enabled: impl Fn() -> bool + Send + Sync + 'static,
-//!                          on_shift_click: impl Fn() + Send + Sync + 'static) -> ClickHook;
-//! impl ClickHook {
-//!     pub fn start(&self) -> Value;   // state
-//!     pub fn stop(&self);
-//!     pub fn state(&self) -> Value;   // {running, starting, error, method: "native"|null}
-//!     pub fn set_any_window(&self, any: bool); // for testing: report in any window
-//! }
 //! ```
 mod net;
 
-pub mod clickhook;
 pub mod keyhook;
 pub mod phone;
 pub mod squad;
 
-pub use clickhook::{create_click_hook, ClickHook};
 pub use net::BoxFuture;
 pub use phone::{create_phone_server, qr_data_url, PhoneOptions, PhoneServer};
 pub use squad::{create_squad, Squad};
