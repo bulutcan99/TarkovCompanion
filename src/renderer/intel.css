@@ -231,9 +231,22 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .fg-ylab { font-size: 11px; color: var(--muted); }
 .fg-plot { position: relative; height: 240px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .fg-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
-#page-guns .fg-pt { position: absolute; width: 12px; height: 12px; margin: 0 0 -6px -6px; padding: 0; border-radius: 50%; border: 1px solid rgba(0,0,0,.5); background: var(--c); }
+#page-guns .fg-pt { position: absolute; width: 12px; height: 12px; margin: 0 0 -6px -6px; padding: 0; border-radius: 50%; border: 1px solid rgba(0,0,0,.5); background: var(--c); font-size: 10px; font-weight: 700; line-height: 1; color: #000; display: grid; place-items: center; }
+#page-guns .fg-pt.pick { width: 18px; height: 18px; margin: 0 0 -9px -9px; border: 2px solid #fff; z-index: 1; }
+.fg-tag { position: absolute; transform: translate(-50%, -14px); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; background: rgba(0,0,0,.7); color: #fff; padding: 1px 5px; border-radius: 4px; pointer-events: none; z-index: 1; }
+.fg-tag.b { transform: translate(-50%, calc(100% + 14px)); }
+.fg-area { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 6px; }
+.fg-yax { position: relative; }
+.fg-yax span { position: absolute; right: 0; transform: translateY(50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fg-hgrid { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.fg-xax { position: relative; height: 14px; margin-left: 36px; }
+.fg-xax span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+.fg-xtitle { text-align: center; font-size: 11px; color: var(--muted); margin-left: 36px; }
+.fg-no { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--text); font-size: 10px; font-weight: 700; }
+.fg-all summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.fg-all .gb-opts { max-width: 640px; }
+.fg-all .gn-table { width: 100%; }
 #page-guns .fg-pt:hover, #page-guns .fg-pt:focus-visible { transform: scale(1.5); border-color: #fff; z-index: 2; }
-.fg-xlab { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .fg-legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
 .fg-legend i { flex: 1; height: 6px; border-radius: 3px; }
 @media (max-width: 1250px) { .gb-cols, .fg-cols, .gb-top { grid-template-columns: 1fr; } }

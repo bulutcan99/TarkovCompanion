@@ -1,5 +1,5 @@
 'use strict';
-/* global tq, state, $, esc, toast, page, idb, itemOf, loadItemDb, rub, fold, T, LOCALE, fmtNum, fleaOpen, forgeHtml, forgeClick, forgeChange, forgeInput, loadoutHtml, loClick, loChange, loInput */
+/* global tq, state, $, esc, toast, page, idb, itemOf, loadItemDb, rub, fold, T, LOCALE, fmtNum, fleaOpen, forgeHtml, forgeClick, forgeChange, forgeInput, fst, loadoutHtml, loClick, loChange, loInput */
 // Guns page (the loadout tab lives in loadout.js): every weapon with its stats, and a builder that puts parts in the gun's slots and shows what the build
 // does to ergonomics, recoil, accuracy, velocity, weight and price. The build generator lives in gunforge.js.
 // Data: tarkov.dev's item list (data:guns), prices and trader offers from the item database.
@@ -738,6 +738,14 @@ function initGunsPage() {
     } else return;
     renderGuns();
   });
+  // the generator's "All builds" table stays open over a redraw ('toggle' doesn't bubble, so listen while capturing)
+  root.addEventListener(
+    'toggle',
+    (e) => {
+      if (e.target.classList?.contains('fg-all')) fst.allOpen = e.target.open;
+    },
+    true,
+  );
   root.addEventListener('keydown', (e) => {
     const tr = e.target.closest?.('tr[data-gun]');
     if (tr && (e.key === 'Enter' || e.key === ' ')) {
