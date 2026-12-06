@@ -49,26 +49,29 @@ List the gear you take into every raid once (for example "Customs kit": Gamma, 2
 
 ## Guns page
 
-The **Guns** page lists every weapon with its class, caliber, ergonomics, vertical / horizontal recoil, fire rate and the cheapest place to buy it. Search by name or caliber, filter by class and sort by name, ergonomics, recoil or price. The numbers are for the bare gun.
+The **Guns** page lists every weapon. **Caliber** groups them by caliber, **Class** by weapon class, **Table** shows a sortable table. Filter by primary weapon or handgun, by fire mode (auto, single, burst; pick several) and by class, or search by name or caliber. Each tile shows the gun as it's sold (its default build): fire rate, ergonomics, weight and the cheapest price. The number in the corner is how many ready-made builds the gun has; ★ means you saved builds for it.
 
-Click a gun to open the builder. It starts from the gun's default build (the parts it's sold with).
+Prices: **Only offers at my trader levels** uses the loyalty levels you set on the Traders page (and quest-locked offers only once the quest is done); untick **Flea market prices** to buy from traders only.
 
-- Each slot shows the part in it, with what it does (for example `+5 ergo -1.5% recoil`). Click a slot to list the parts that fit it; sort them by ergonomics, recoil or price, or search. Parts that conflict with something already on the gun are greyed out, with the part they clash with. ✕ takes a part off, with everything mounted on it.
-- Swapping a part keeps whatever was mounted on the old one if it also fits the new one.
-- The cards on top show ergonomics, vertical and horizontal recoil, weight and total price, with the change from the default build. Ergonomics is the gun's plus every part's; recoil is the gun's times one plus the sum of the parts' recoil percentages, the same as tarkov.dev's preset numbers.
-- A warning says when a required slot (for example the pistol grip or the magazine on some guns) is empty: the gun won't fire like that.
-- The shopping list groups the gun and its parts by where each is cheapest: a trader (with the loyalty level the offer needs) or the flea market. Click a name to copy it for the flea market search. You buy in the game yourself.
-- Builds are saved per gun on this computer. **Default build** puts the gun back the way it's sold; **Remove all** strips it.
+Click a gun to open the builder. It starts from the gun's default build.
 
-### Meta build
+- **Stats**: bars for ergonomics, vertical and horizontal recoil, accuracy, muzzle velocity and weight, with the change from the build you compare with (the line on each bar). Ergonomics is the gun's plus every part's (0 to 100); recoil is the gun's times one plus the sum of the parts' recoil percentages, the same as tarkov.dev; the recoil with the chosen ammo is shown next to it. Accuracy is the sum of the parts' accuracy modifiers (the game's MOA formula isn't public, so the app doesn't guess it). Velocity is the ammo's speed changed by the gun's and the parts' velocity percentages. Pick the ammo under the bars.
+- **Slots**: the parts tree. Parts that come with the gun say so. Click a slot for a table of the parts that fit, with tabs for the game's part categories (reflex sight, compact reflex sight, assault scope…) and sortable columns: ergonomics, recoil, accuracy, velocity, weight, zoom, magazine capacity and price. Parts that conflict with something already on the gun are greyed out, with the part they conflict with. Swapping a part keeps whatever was mounted on the old one if it also fits the new one. A warning says when a required slot is empty: the gun won't fire like that.
+- **Undo / redo** step through your changes; the small graph next to the stats draws ergonomics (green) and recoil (blue) over them.
+- **Ready-made build** loads one of the gun's presets from the game. **Save…** names and saves the current build; **Saved** loads one back. **Compare with** sets the build the bars compare against (the default build unless you pick a saved one).
+- **Share / import** gives a code for the build (`TCG1.` followed by text). Send it to a friend; they paste it into the same box and click **Load from code**. Parts that no longer fit are dropped.
+- **Parts and price** lists the gun and its parts with where each is cheapest (trader and loyalty level, or the flea market), the purchase total and what the parts sell for to traders. **Buy the gun with its default parts** counts the gun's price once and its own parts as free. Click a name to copy it for the flea market search. You buy in the game yourself.
 
-**Meta build** in the builder looks for the best builds for the gun. Set a budget for the parts (empty means no limit) and whether flea market prices count, then **Generate builds**. You get up to four builds, each with its ergonomics, vertical / horizontal recoil, number of parts and price; **Apply** puts one on the gun (your old build is replaced).
+### Build generator
 
-- **Balanced**: the most ergonomics plus recoil reduction (one ergonomics point counts the same as 1 % less recoil). **Least recoil** and **Most ergonomics** push one side. **Cheapest upgrade on the default**: the cheapest build that is at least as good as the gun's default build on both.
-- Ergonomics above 100 counts for nothing, as in the game.
-- 🔒 on a slot keeps its part (and the parts it's mounted on); ⛔ next to a part in a slot's list blocks it, and blocked parts show above the results, where a click unblocks them. The magazine stays as it is, so a build doesn't win ergonomics with a 10-round magazine.
-- Only parts you can buy are used (from a trader at any loyalty level, or the flea market if it's ticked and open at your level). The budget covers the parts, not the gun.
-- How it works: going up from the smallest parts, each slot keeps a short list of the best ways to fill it, dropping any way that another, no dearer one beats on both ergonomics and recoil. Parts that conflict are never put together. A few ways are kept per step, so it's very close to the best but not guaranteed to be.
+**Build generator** in the builder finds the best trade-offs between ergonomics, recoil and price.
+
+- Conditions: **Suppressor** (any, yes, no), **Scope** (any, none, close/reflex, mid up to 4×, long), **Tactical device** (any, at least one), **Barrel** (any, or one you pick), **Magazine** (keep the current one, or only magazines of a capacity you pick, 10 to 100 rounds), **Only parts you can buy**, **Count weight too**.
+- **Blocked / forced**: search any part that fits the gun, then **Block** it (never used) or **Force** it (every build has it). The same ⛔ button is in each slot's part table. 🔒 on a slot keeps its part, and the parts it's mounted on.
+- **Generate builds** draws every best build on a chart: ergonomics across, vertical recoil up, colour for the price. A build is shown only if no other, no dearer build beats it on both. The **budget** slider hides builds above it. Click a dot to put that build on the gun (you can undo it).
+- Next to the chart: **Balanced** (one ergonomics point counts the same as 1 % less recoil; ergonomics above 100 counts for nothing), **Least recoil**, **Most ergonomics** and **Cheapest upgrade on the default** (the cheapest build at least as good as the default on both). **Apply** puts one on the gun.
+- Prices follow the page's price settings. With **Buy the gun with its default parts** the gun's own parts count as free. Parts that can't be bought are used only when **Only parts you can buy** is off, and the build says how many.
+- How it works: going up from the smallest parts, each slot keeps a short list of the best ways to fill it, dropping any way that another, no dearer one beats on both ergonomics and recoil, kept apart by which conditions it meets. Parts that conflict are never put together. It runs on this computer.
 
 Data comes from tarkov.dev's item list, which the app already keeps for prices; nothing else is fetched.
 

@@ -31,9 +31,24 @@ fn slots(p: Option<&Value>, mods: &mut HashSet<String>) -> Vec<Value> {
         .collect()
 }
 
+/// A preset's parts (without the gun itself)
+fn preset_parts(pr: &Value, gun: &str) -> Vec<Value> {
+    arr(pr.get("containsItems"))
+        .iter()
+        .filter_map(|c| {
+            let iid = to_str(c.get("item").and_then(|i| if i.is_string() { Some(i) } else { i.get("id") }));
+            (iid != gun).then_some(json!(iid))
+        })
+        .collect()
+}
+
 /// `build_guns(items, items_l)` -> `{ guns: [...], mods: { id: {...} } }`
 /// - gun: `{ id, name, short, icon, img, cls, caliber, ergo, rv, rh, weight, rate, slots, preset: [ids] }`
-/// - mod: `{ name, short, icon, ergo, rm (recoil modifier, -0.05 = -5 %), weight, slots, conf: [ids], cslots: [slot nameIds] }`
+/// - mod: `{ name, short, icon, ergo, rm (recoil modifier in %), weight, slots, conf: [ids], cslots: [slot nameIds],
+///   acc (accuracy modifier in %), vel (muzzle velocity modifier in %), cat / catName (handbook category), cap (magazine
+///   capacity), zoom (strongest scope zoom), sup (a suppressor) }`
+/// - gun also: `variants: [{ id, name, default, parts }]` (every preset), `modes` (fire modes), `vel`, `ammo`, `defAmmo`
+/// - ammo: `{ id: { name, short, icon, speed (m/s), dmg, pen, acc (%), rm (%) } }`
 pub fn build_guns(items: &Value, items_l: &Value) -> Value {
     let il = js::data(items_l);
     let data = items.get("data");
@@ -45,13 +60,25 @@ pub fn build_guns(items: &Value, items_l: &Value) -> Value {
         cat_nn.insert(id, (to_str(c.get("normalizedName")), name(il, c, "name")));
     }
     let mut want: HashSet<String> = HashSet::new();
+    let mut want_ammo: HashSet<String> = HashSet::new();
+    // every preset of each gun (base item -> [(preset id, preset)])
+    let mut presets_of: HashMap<String, Vec<(String, &Value)>> = HashMap::new();
+    for (pid, pr) in entries(all) {
+        let base = to_str(at(pr.get("properties"), "baseItem"));
+        if !base.is_empty() && base != "null" {
+            presets_of.entry(base).or_default().push((pid, pr));
+        }
+    }
+    let first_cat = |it: &Value| {
+        arr(it.get("handbookCategories")).first().and_then(|c| {
+            let cid = if c.is_string() { to_str(Some(c)) } else { to_str(c.get("id")) };
+            cat_nn.get(&cid).cloned()
+        })
+    };
     let mut guns = Vec::new();
     for (id, it) in entries(all) {
         let Some(p) = it.get("properties").filter(|p| to_str(p.get("propertiesType")) == "ItemPropertiesWeapon") else { continue };
-        let Some((nn, cls)) = arr(it.get("handbookCategories")).first().and_then(|c| {
-            let cid = if c.is_string() { to_str(Some(c)) } else { to_str(c.get("id")) };
-            cat_nn.get(&cid).cloned()
-        }) else {
+        let Some((nn, cls)) = first_cat(it) else {
             continue;
         };
         if SKIP_CLASSES.contains(&nn.as_str()) {
@@ -62,17 +89,17 @@ pub fn build_guns(items: &Value, items_l: &Value) -> Value {
             continue;
         }
         // the default preset's parts, to start a build from the gun as it's sold
-        let preset: Vec<Value> = js::get(all, &to_str(p.get("defaultPreset")))
-            .map(|pr| {
-                arr(pr.get("containsItems"))
-                    .iter()
-                    .filter_map(|c| {
-                        let iid = to_str(c.get("item").and_then(|i| if i.is_string() { Some(i) } else { i.get("id") }));
-                        (iid != id).then_some(json!(iid))
-                    })
-                    .collect()
-            })
+        let preset: Vec<Value> = js::get(all, &to_str(p.get("defaultPreset"))).map(|pr| preset_parts(pr, &id)).unwrap_or_default();
+        let def = to_str(p.get("defaultPreset"));
+        let mut variants: Vec<Value> = presets_of
+            .get(&id)
+            .map(|v| v.iter().map(|(pid, pr)| json!({ "id": pid, "name": name(il, pr, "name"), "default": *pid == def, "parts": preset_parts(pr, &id) })).collect())
             .unwrap_or_default();
+        variants.sort_by_key(|v| (!v["default"].as_bool().unwrap_or(false), to_str(v.get("name"))));
+        let ammo: Vec<Value> = arr(p.get("allowedAmmo")).to_vec();
+        for a in &ammo {
+            want_ammo.insert(to_str(Some(a)));
+        }
         guns.push(json!({
             "id": id,
             "name": name(il, it, "name"),
@@ -89,6 +116,11 @@ pub fn build_guns(items: &Value, items_l: &Value) -> Value {
             "rate": p.get("fireRate"),
             "slots": sl,
             "preset": preset,
+            "variants": variants,
+            "modes": p.get("fireModes").cloned().unwrap_or(json!([])),
+            "vel": it.get("velocity").cloned().unwrap_or(json!(0)),
+            "ammo": ammo,
+            "defAmmo": p.get("defaultAmmo"),
         }));
     }
     // every mod that fits somewhere, and the mods that fit on those (breadth first)
@@ -109,6 +141,17 @@ pub fn build_guns(items: &Value, items_l: &Value) -> Value {
             .map(|c| if c.is_string() { c.clone() } else { c.get("id").cloned().unwrap_or(Value::Null) })
             .filter(|c| !c.is_null())
             .collect();
+        let (cat, cat_name) = first_cat(it).unwrap_or_default();
+        // the strongest zoom of a scope (zoomLevels: one list per sight mode)
+        let zoom = arr(p.and_then(|p| p.get("zoomLevels")))
+            .iter()
+            .flat_map(|z| arr(Some(z)).iter().map(|v| to_num(Some(v))).collect::<Vec<_>>())
+            .fold(0.0_f64, f64::max);
+        // accuracy in % (properties holds a fraction, the item itself a percentage)
+        let acc = match p.and_then(|p| p.get("accuracyModifier")) {
+            Some(v) => to_num(Some(v)) * 100.0,
+            None => to_num(it.get("accuracyModifier")),
+        };
         mods.insert(
             mid.clone(),
             json!({
@@ -121,11 +164,37 @@ pub fn build_guns(items: &Value, items_l: &Value) -> Value {
                 "slots": sl,
                 "conf": conf,
                 "cslots": it.get("conflictingSlotIds").cloned().unwrap_or(json!([])),
+                "acc": r2(acc),
+                "vel": r2(to_num(it.get("velocity"))),
+                "cat": cat,
+                "catName": if cat_name.is_null() { json!("") } else { cat_name },
+                "cap": p.and_then(|p| p.get("capacity")).cloned().unwrap_or(Value::Null),
+                "zoom": zoom,
+                "sup": arr(it.get("types")).iter().any(|t| t == "suppressor"),
             }),
         );
     }
     guns.sort_by_key(|a| to_str(a.get("name")));
-    json!({ "guns": guns, "mods": mods })
+    let mut ammo = Map::new();
+    for aid in want_ammo {
+        let Some(it) = js::get(all, &aid) else { continue };
+        let p = it.get("properties");
+        let n = |k: &str| p.and_then(|p| p.get(k)).map(|v| to_num(Some(v))).unwrap_or(0.0);
+        ammo.insert(
+            aid,
+            json!({
+                "name": name(il, it, "name"),
+                "short": name(il, it, "shortName"),
+                "icon": it.get("iconLink"),
+                "speed": n("initialSpeed"),
+                "dmg": n("damage"),
+                "pen": n("penetrationPower"),
+                "acc": r2(n("accuracyModifier") * 100.0),
+                "rm": r2(n("recoilModifier") * 100.0),
+            }),
+        );
+    }
+    json!({ "guns": guns, "mods": mods, "ammo": ammo })
 }
 
 #[cfg(test)]
@@ -139,14 +208,15 @@ mod tests {
             "items": {
                 "g": { "id": "g", "name": "g", "shortName": "gs", "weight": 3.0, "handbookCategories": ["c1"],
                        "properties": { "propertiesType": "ItemPropertiesWeapon", "ergonomics": 50, "recoilVertical": 100, "recoilHorizontal": 200,
-                         "defaultPreset": "p", "slots": [{ "id": "s1", "nameId": "mod_stock", "required": true, "filters": { "allowedItems": ["m1"] } },
+                         "defaultPreset": "p", "allowedAmmo": ["a1"], "slots": [{ "id": "s1", "nameId": "mod_stock", "required": true, "filters": { "allowedItems": ["m1"] } },
                                                          { "id": "s2", "nameId": "mod_empty", "filters": { "allowedItems": [] } }] } },
                 "f": { "id": "f", "name": "f", "handbookCategories": ["c2"], "properties": { "propertiesType": "ItemPropertiesWeapon",
                          "slots": [{ "id": "s", "filters": { "allowedItems": ["m1"] } }] } },
-                "m1": { "id": "m1", "name": "m1", "conflictingItems": ["m2"], "properties": { "ergonomics": 5, "recoilModifier": -0.12,
+                "m1": { "id": "m1", "name": "m1", "conflictingItems": ["m2"], "velocity": 2.5, "properties": { "ergonomics": 5, "recoilModifier": -0.12, "accuracyModifier": -0.03,
                          "slots": [{ "id": "s3", "nameId": "mod_pad", "filters": { "allowedItems": ["m2"] } }] } },
                 "m2": { "id": "m2", "name": "m2", "properties": { "ergonomics": -1, "recoilModifier": 0 } },
-                "p": { "id": "p", "containsItems": [{ "item": "g", "count": 1 }, { "item": "m1", "count": 1 }] }
+                "a1": { "id": "a1", "name": "a1", "properties": { "propertiesType": "ItemPropertiesAmmo", "initialSpeed": 900, "accuracyModifier": 0.05 } },
+                "p": { "id": "p", "name": "p", "properties": { "baseItem": "g" }, "containsItems": [{ "item": "g", "count": 1 }, { "item": "m1", "count": 1 }] }
             } } });
         let l = json!({ "data": { "g": "Gun", "gs": "G", "m1": "Stock", "c1": "Assault rifles" } });
         let r = build_guns(&items, &l);
@@ -159,5 +229,10 @@ mod tests {
         assert_eq!(r["mods"]["m1"]["rm"], json!(-12.0));
         assert_eq!(r["mods"]["m1"]["conf"], json!(["m2"]));
         assert!(r["mods"].get("m2").is_some(), "mods of mods are included");
+        assert_eq!(r["mods"]["m1"]["acc"], json!(-3.0));
+        assert_eq!(r["mods"]["m1"]["vel"], json!(2.5));
+        assert_eq!(guns[0]["variants"], json!([{ "id": "p", "name": null, "default": true, "parts": ["m1"] }]));
+        assert_eq!(r["ammo"]["a1"]["speed"], json!(900.0));
+        assert_eq!(r["ammo"]["a1"]["acc"], json!(5.0));
     }
 }
