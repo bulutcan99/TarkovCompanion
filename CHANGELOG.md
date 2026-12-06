@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.0-beta.17 (2026-12-06)
+- Overview: the progress cards (Kappa items, quest and hideout items) and Items to collect no longer stay on "Loading…" when the item data was already being loaded by another part of the app. If the data can't be loaded, the cards say so.
+
 ## 1.1.0-beta.16 (2026-12-06)
 - Quests on the map: clicking a quest takes the map to its first unfinished objective (switching map and floor if needed); clicking an objective, or its ◎, shows that one. The quest's objectives get numbered pins, the chosen one pulses with its zone outlined and its text beside it, and doors the quest needs a key for are marked with the key's name. A bar at the bottom of the map names the quest; ✕ ends it. During a raid a quest from another map doesn't pull the map away.
 - Quest card with wiki photos: the quest in focus gets a card at the bottom right of the map with its objectives as steps and the photos from its guide on the Escape from Tarkov wiki (place on the map, building, room, item), captions included and the current map's first. Click one for a large view with the wiki's directions. Fetched in the background for your active quests (so they show at once) and when you open a quest, cached on disk; the large photo starts from the small one and the next ones load ahead; credited to the wiki (CC BY-SA) with a link.
