@@ -185,6 +185,8 @@ Raid'deyken üstte "Şu an raid'de: … · 8 dk" görünür. Süzgeç: bu mod / 
 ## Silahlar (silah listesi ve dizilim kurucu)
 **Silahlar** sayfası her silahın sınıfını, kalibresini, ergonomisini, tepmesini, atış hızını ve en ucuz nereden alındığını gösterir. Bir silaha tıkla: her slota uyan parçaları gör (ergonomi, tepme ya da fiyata göre sıralı), çakışanlar gri ve nedeni yazar. Ergonomi, dikey/yatay tepme, ağırlık ve toplam fiyat sen parça taktıkça güncellenir; yanındaki küçük sayı varsayılan dizilime göre farktır. Alışveriş listesi her parçanın en ucuz olduğu yeri (tüccar ve sadakat seviyesi ya da bit pazarı) söyler. Dizilimler silah başına kaydedilir; **Varsayılan dizilim** silahı satıldığı hâline döndürür.
 
+**Meta dizilim:** bir bütçe ver, uygulama ergonomi, tepme ve fiyat arasındaki en iyi dizilimleri bulsun (dengeli, en az tepme, en yüksek ergonomi, varsayılandan iyi en ucuz). 🔒 ile bir slotun parçasını koru, ⛔ ile bir parçayı yasakla; **Uygula** dizilimi silaha takar. Sadece satın alınabilen parçalar seçilir, çakışan parçalar asla birlikte kullanılmaz.
+
 ## Kitler (raid öncesi eksik kontrolü)
 **Kitler** sayfası (Ctrl+8): her raid'e girmek istediğin eşyaları bir kere listele (ör. "Customs kiti": Gamma, 2× 1911 şarjör, CMS, Grizzly, Salewa, 2× Morphine). Birden çok kit tutabilirsin, ★ ile biri aktif.
 - Oyunda **Karakter → Ekipman** (ya da raid öncesi envanter) ekranını aç, ekran görüntüsü tuşuna bas. Uygulama birkaç saniye içinde görüntüyü okur ve eksikleri söyler (bildirim + ses): "Customs kit: 2 eksik — Salewa, Morphine 0/2".

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Guns: **Meta build** finds the best builds for a gun within a budget: the best balance of ergonomics and recoil, the least recoil, the most ergonomics, and the cheapest build that beats the gun's default on both. Each comes with its ergonomics, recoil, part count and price, and **Apply** puts it on the gun. Lock a slot with 🔒 to keep its part, block a part with ⛔ so it's never used; the magazine stays as you have it, only parts you can buy are picked (flea market optional), and conflicting parts are never combined. It runs on this computer in a few milliseconds.
 - New **Guns** page: every weapon with its class, caliber, ergonomics, recoil, fire rate and cheapest price, with search, a class filter and sorting. Click a gun to build it: each slot lists the parts that fit (sorted by ergonomics, recoil or price, with what each does), parts that conflict with what is already on the gun are greyed out with the reason, and parts go on and off with a click. Ergonomics, vertical and horizontal recoil, weight and total price update as you go, next to the change from the gun's default build, and a shopping list says where each part is cheapest (trader and loyalty level, or the flea market). Builds are saved per gun; **Default build** puts the gun back the way it's sold. Data comes from tarkov.dev's item list, already cached by the app.
 
 ## 1.1.0-beta.13 (2026-12-06)

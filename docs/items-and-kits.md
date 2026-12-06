@@ -60,5 +60,15 @@ Click a gun to open the builder. It starts from the gun's default build (the par
 - The shopping list groups the gun and its parts by where each is cheapest: a trader (with the loyalty level the offer needs) or the flea market. Click a name to copy it for the flea market search. You buy in the game yourself.
 - Builds are saved per gun on this computer. **Default build** puts the gun back the way it's sold; **Remove all** strips it.
 
+### Meta build
+
+**Meta build** in the builder looks for the best builds for the gun. Set a budget for the parts (empty means no limit) and whether flea market prices count, then **Generate builds**. You get up to four builds, each with its ergonomics, vertical / horizontal recoil, number of parts and price; **Apply** puts one on the gun (your old build is replaced).
+
+- **Balanced**: the most ergonomics plus recoil reduction (one ergonomics point counts the same as 1 % less recoil). **Least recoil** and **Most ergonomics** push one side. **Cheapest upgrade on the default**: the cheapest build that is at least as good as the gun's default build on both.
+- Ergonomics above 100 counts for nothing, as in the game.
+- 🔒 on a slot keeps its part (and the parts it's mounted on); ⛔ next to a part in a slot's list blocks it, and blocked parts show above the results, where a click unblocks them. The magazine stays as it is, so a build doesn't win ergonomics with a 10-round magazine.
+- Only parts you can buy are used (from a trader at any loyalty level, or the flea market if it's ticked and open at your level). The budget covers the parts, not the gun.
+- How it works: going up from the smallest parts, each slot keeps a short list of the best ways to fill it, dropping any way that another, no dearer one beats on both ergonomics and recoil. Parts that conflict are never put together. A few ways are kept per step, so it's very close to the best but not guaranteed to be.
+
 Data comes from tarkov.dev's item list, which the app already keeps for prices; nothing else is fetched.
 
