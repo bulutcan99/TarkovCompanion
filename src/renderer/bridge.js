@@ -88,6 +88,8 @@
     statsGet: (o) => call('stats:get', o),
     getMapsJson: () => call('data:mapsJson'),
     getAsset: (url) => call('data:asset', url),
+    getWikiGuide: (link) => call('data:wikiGuide', link),
+    getWikiImage: (url) => call('data:wikiImage', url),
     getMapLayers: (map) => call('data:mapLayers', map),
     getTraders: (o) => call('data:traders', o),
     getHideout: (o) => call('data:hideout', o),

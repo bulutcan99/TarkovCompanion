@@ -146,5 +146,14 @@
   "Odağı kapat": "Close focus",
   "Haritada göster: {map}": "Show on map: {map}",
   "Ortak (co-op)": "Shared (co-op)",
-  "{n} nokta": "{n} points"
+  "{n} nokta": "{n} points",
+  "Wiki rehberi yükleniyor…": "Loading the wiki guide…",
+  "Wiki'ye ulaşılamadı.": "Couldn't reach the wiki.",
+  "Wiki rehberinde bu görev için fotoğraf yok.": "The wiki guide has no photos for this quest.",
+  "Fotoğraflar: Escape from Tarkov Wiki (CC BY-SA)": "Photos: Escape from Tarkov Wiki (CC BY-SA)",
+  "Wiki'de aç": "Open on the wiki",
+  "Kartı aç": "Expand the card",
+  "Kartı küçült": "Shrink the card",
+  "Önceki": "Previous",
+  "Sonraki": "Next"
 }

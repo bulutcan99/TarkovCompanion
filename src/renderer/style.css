@@ -1202,18 +1202,50 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 .map-panel.min { width: auto; }
 .map-panel.min > :not(.mp-row) { display: none; }
 
-/* Quest focus: bar above the map, the quest and objective it shows */
-.qf-bar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(520px, calc(100% - 780px)); min-width: 240px; background: rgba(23,25,30,.95); border: 1px solid #ffd84a; border-radius: 9px; padding: 6px 6px 6px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
-.qf-bar[hidden] { display: none; }
-.qf-bar .qf-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.qf-bar .qf-t b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qf-bar .qf-t small { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qf-bar button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
-.qf-bar button:hover { border-color: var(--accent); color: var(--accent); }
-.qf-bar .qf-x { width: 26px; padding: 4px 0; }
-@media (max-width: 1100px) { .qf-bar { left: auto; right: 56px; transform: none; max-width: calc(100% - 420px); } }
+/* Quest focus: the card on the map (steps, wiki photos) */
+.qc-card { position: absolute; right: 56px; bottom: 14px; z-index: 1000; width: min(560px, calc(100% - 430px)); min-width: 300px; max-height: max(150px, calc(100% - 540px)); display: flex; flex-direction: column; background: rgba(23,25,30,.96); border: 1px solid #ffd84a; border-radius: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.5); overflow: hidden; }
+.qc-card[hidden] { display: none; }
+.qc-head { display: flex; align-items: center; gap: 6px; padding: 7px 7px 7px 12px; }
+.qc-head .qf-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.qc-head .qf-t b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc-head .qf-t small { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc-card button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
+.qc-card button:hover { border-color: var(--accent); color: var(--accent); }
+.qc-card .qf-x { width: 26px; padding: 4px 0; }
+.qc-body { overflow-y: auto; padding: 0 12px 10px; border-top: 1px solid var(--line); }
+.qc-steps { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.qc-steps li { display: flex; gap: 8px; align-items: flex-start; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.qc-steps li.placed { color: var(--text); cursor: pointer; }
+.qc-steps li.placed:hover, .qc-steps li.placed:focus-visible { background: rgba(255,255,255,.05); outline: none; }
+.qc-steps li.on { background: rgba(255, 216, 74, 0.12); box-shadow: inset 2px 0 0 #ffd84a; }
+.qc-steps li.done span { text-decoration: line-through; }
+.qc-steps li i { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 11px/1 system-ui, sans-serif; font-style: normal; background: #3a3f47; color: #e8e6df; }
+.qc-steps li.placed i { background: #f5cf4a; color: #14171b; }
+.qc-steps li.done i { background: #5d636b; color: #d6d9dd; }
+.qc-steps li em { color: var(--muted); font-size: 11px; }
+.qc-map { font-size: 11px; color: var(--info); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; margin-left: 2px; white-space: nowrap; }
+.qc-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; scroll-snap-type: x proximity; }
+.qc-card .qc-ph { flex: none; width: 168px; padding: 0; border-radius: 7px; overflow: hidden; display: flex; flex-direction: column; text-align: left; white-space: normal; scroll-snap-align: start; background: #111317; }
+.qc-ph img { width: 168px; height: 104px; object-fit: cover; display: block; background: #0c0d10; }
+.qc-ph span { font-size: 11.5px; line-height: 1.3; padding: 5px 7px 6px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.qc-note { font-size: 12px; color: var(--muted); padding: 4px 0 6px; }
+.qc-src { font-size: 11px; color: var(--muted); }
+.qc-src a { color: var(--info); }
+@media (max-width: 1100px) { .qc-card { width: calc(100% - 120px); } }
+.gp-box { position: fixed; inset: 0; z-index: 5000; background: rgba(6,7,9,.95); display: flex; align-items: center; justify-content: center; padding: 40px 80px; }
+.gp-box[hidden] { display: none; }
+.gp-box figure { margin: 0; max-width: min(1200px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.gp-box img { max-width: 100%; max-height: calc(100vh - 220px); object-fit: contain; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+.gp-box figcaption { color: #eceae3; font-size: 13.5px; max-width: 900px; }
+.gp-box figcaption p { margin: 4px 0; color: #c9c6bd; font-size: 12.5px; line-height: 1.45; max-height: 7.5em; overflow-y: auto; }
+.gp-box figcaption small { color: #8d9098; font-size: 11.5px; }
+.gp-nav, .gp-x { position: absolute; background: rgba(30,32,38,.9); color: #eee; border: 1px solid #444; border-radius: 50%; width: 42px; height: 42px; font-size: 22px; cursor: pointer; }
+.gp-nav:hover, .gp-x:hover { border-color: #ffd84a; color: #ffd84a; }
+.gp-nav.prev { left: 22px; top: 50%; } .gp-nav.next { right: 22px; top: 50%; }
+.gp-x { top: 18px; right: 22px; font-size: 16px; }
 .quest.qfocus { box-shadow: inset 3px 0 0 #ffd84a; }
 .quest ul.obj li.placed > span { cursor: pointer; }
 .quest ul.obj li.placed:hover > span { color: var(--accent); }
 .quest ul.obj li.focus { background: rgba(255, 216, 74, 0.1); border-radius: 4px; box-shadow: inset 2px 0 0 #ffd84a; }
 .quest button.goto.away { color: var(--muted); }
+.qc-ph img.broken, .gp-box img.broken { opacity: .25; }

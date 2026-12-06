@@ -70,6 +70,92 @@ pub async fn asset(url: &str) -> Result<String> {
     Ok(cached_fetch(&key, 7 * DAY, || async move { tc_core::get_text(&url).await }).await?.data)
 }
 
+/// A quest's guide on the Tarkov wiki (photos of the places, with captions): the page as the wiki's parser renders it,
+/// cached for 7 days. Only wiki quest links are accepted; the page title is the only thing sent.
+pub async fn wiki_guide(link: &str) -> Result<String> {
+    let u = url::Url::parse(link)?;
+    let title = u.path().strip_prefix("/wiki/").map(percent_decode).unwrap_or_default();
+    if u.scheme() != "https" || u.host_str() != Some(WIKI_HOST) || title.is_empty() {
+        return Err(anyhow!(T!("İzin verilmeyen adres")));
+    }
+    let api = url::Url::parse_with_params(
+        &format!("https://{WIKI_HOST}/api.php"),
+        &[("action", "parse"), ("page", title.as_str()), ("prop", "text"), ("format", "json"), ("formatversion", "2"), ("redirects", "1")],
+    )?
+    .to_string();
+    let key = format!(
+        "wiki-{}.json",
+        title.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect::<String>()
+    );
+    Ok(cached_fetch(&key, 7 * DAY, || async move { tc_core::get_text(&api).await }).await?.data)
+}
+const WIKI_HOST: &str = "escapefromtarkov.fandom.com";
+const WIKI_IMG_HOST: &str = "static.wikia.nocookie.net";
+/// A photo from a wiki guide as a data: URL. The window can't load these itself (the image host refuses it), so
+/// they come through here, sized by the wiki, and are kept on disk for 30 days.
+pub async fn wiki_image(link: &str) -> Result<String> {
+    let u = url::Url::parse(link)?;
+    if u.scheme() != "https" || u.host_str() != Some(WIKI_IMG_HOST) || !u.path().starts_with("/escapefromtarkov_gamepedia/") {
+        return Err(anyhow!(T!("İzin verilmeyen adres")));
+    }
+    let name: String = format!("{}{}", u.path(), u.query().map(|q| format!("_{q}")).unwrap_or_default())
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' })
+        .collect();
+    let file = tc_core::cache_dir().join("wiki-img").join(&name[name.len().saturating_sub(160)..]);
+    let fresh = tc_core::mtime_ms(&file).is_some_and(|m| tc_core::now_ms() - m < 30 * DAY);
+    let bytes = match (fresh, std::fs::read(&file)) {
+        (true, Ok(b)) => b,
+        (_, old) => {
+            let got = async {
+                let res = tc_core::HTTP.get(link).header("Referer", format!("https://{WIKI_HOST}/")).send().await?;
+                if !res.status().is_success() {
+                    return Err(anyhow!("{link} HTTP {}", res.status().as_u16()));
+                }
+                Ok::<_, anyhow::Error>(res.bytes().await?.to_vec())
+            }
+            .await;
+            match (got, old) {
+                (Ok(b), _) => {
+                    if let Some(d) = file.parent() {
+                        let _ = std::fs::create_dir_all(d);
+                    }
+                    let _ = std::fs::write(&file, &b);
+                    b
+                }
+                (Err(_), Ok(b)) => b, // offline: the old copy
+                (Err(e), Err(_)) => return Err(e),
+            }
+        }
+    };
+    let mime = match bytes.get(..4) {
+        Some([0x89, b'P', b'N', b'G']) => "image/png",
+        Some([0xFF, 0xD8, ..]) => "image/jpeg",
+        Some([b'G', b'I', b'F', _]) => "image/gif",
+        _ => "image/webp",
+    };
+    use base64::Engine;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+/// "Against_the_Conscience_-_Part_1", "Sew_it_Good_%E2%80%93_Part_1" → the page title (UTF-8)
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn force(a: &Value) -> bool {
     a.b("force")
 }
@@ -92,7 +178,21 @@ pub async fn dispatch(ch: &str, a: &Value) -> Option<Result<Value>> {
         "data:season" => service::season(force(a)).await,
         "data:serverStatus" => service::server_status(force(a)).await,
         "data:asset" => asset(a.as_str().unwrap_or("")).await.map(Value::String),
+        "data:wikiGuide" => wiki_guide(a.as_str().unwrap_or("")).await.map(Value::String),
+        "data:wikiImage" => wiki_image(a.as_str().unwrap_or("")).await.map(Value::String),
         _ => return None,
     };
     Some(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+    #[test]
+    fn wiki_titles_decode() {
+        assert_eq!(percent_decode("Delivery_From_the_Past"), "Delivery_From_the_Past");
+        assert_eq!(percent_decode("Shaking_up_the_Teller%27s"), "Shaking_up_the_Teller's");
+        assert_eq!(percent_decode("Sew_it_Good_%E2%80%93_Part_1"), "Sew_it_Good_–_Part_1");
+        assert_eq!(percent_decode("100%"), "100%");
+    }
 }

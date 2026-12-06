@@ -614,18 +614,7 @@ function drawQuestFocus() {
   }
 }
 
-// The bar above the map: which quest is in focus, the chosen objective, and a way out
-function renderFocusBar(t) {
-  const bar = $('questFocusBar');
-  if (!bar) return;
-  bar.hidden = !t;
-  if (!t) return (bar.innerHTML = '');
-  const o = (t.objectives || []).find((x) => x.id === questFocus.obj);
-  const other = questFocus.other && state.apiMaps.find((m) => m.normalizedName === questFocus.other);
-  bar.innerHTML = `<span class="qf-t"><b>${esc(t.name)}</b>${o ? `<small>${esc(o.description)}</small>` : ''}</span>${
-    other ? `<button data-qfmap="${esc(other.normalizedName)}">${esc(T('{map} haritasında · aç', { map: other.name }))}</button>` : ''
-  }<button class="qf-x" data-qfclose title="${esc(T('Odağı kapat'))}" aria-label="${esc(T('Odağı kapat'))}">✕</button>`;
-}
+// renderFocusBar (the card for the quest in focus) is in questcard.js
 
 // ---------- your own markers ----------
 async function loadCustomMarkers() {
