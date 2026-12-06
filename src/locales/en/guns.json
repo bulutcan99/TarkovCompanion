@@ -230,12 +230,14 @@
   "Dizilimin yerleşimi": "Where each part goes",
   "Ergo {n}": "Ergo {n}",
   "Tepme {r} / {h}": "Recoil {r} / {h}",
-  "Ergo {e} · tepme {r}/{h} · {price} · {n} parça — tıkla, aşağıda göster": "Ergo {e} · recoil {r}/{h} · {price} · {n} parts — click to show it below",
   "Seçilen dizilim": "Selected build",
   "seçilen dizilim": "the selected build",
   "{n} parça · {price}": "{n} parts · {price}",
   "Silaha uygula": "Put on the gun",
   "Çizgi ve fark: silahtaki şimdiki dizilim.": "Line and difference: the build on the gun now.",
   "{n} dizilim gösteriliyor ({all} en iyi dizilimden). Bir noktaya tıkla, o dizilim aşağıda silahın üstünde gösterilir. {rounds} turda {steps} parça birleşimi denendi, {s} sn.": "Showing {n} builds (of {all} best builds). Click a dot to see that build laid out on the gun below. {steps} part combinations tried in {rounds} passes, {s} s.",
-  "hasar {n}": "dmg {n}"
+  "hasar {n}": "dmg {n}",
+  "Ergo {e} · tepme {r}/{h} · {price} · {n} parça": "Ergo {e} · recoil {r}/{h} · {price} · {n} parts",
+  "Bir noktanın üstüne gel: değerleri burada; tıkla: aşağıda silahın üstünde.": "Point at a dot to see its numbers here; click it to see it on the gun below.",
+  "{n} mermilik şarjörlerden hiçbiri şu ayarlarla satın alınamıyor (seviyen ya da tüccar seviyelerin yetmiyor). Başka bir kapasite seç ya da \"Sadece satın alınabilen parçalar\"ı kapat.": "None of the {n}-round magazines can be bought with these settings (your level or trader levels are too low). Pick another size or untick \"Only parts you can buy\"."
 }

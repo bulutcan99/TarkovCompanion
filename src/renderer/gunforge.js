@@ -88,45 +88,63 @@ function forgePicks(gun, ways) {
 }
 
 const costColor = (t) => `hsl(${Math.round(210 - 210 * Math.max(0, Math.min(1, t)))} 75% 55%)`;
-// Ergonomics across, vertical recoil up, price as colour; the picks are numbered and labelled with their numbers
+// Ergonomics across, vertical recoil up, price as colour. Both axes fit the builds shown, so they spread over the
+// whole chart. The line is the best recoil there is for each ergonomics within the budget; the picks are numbered.
 function forgeChart(gun, shown, lo, hi, picks) {
   const st = shown.map((o) => buildStats(gun, o.t));
+  const nice = (span) => [1, 2, 5, 10, 20, 25, 50, 100].find((n) => span / n <= 6) || 200;
   const rs = st.map((x) => x.rv);
-  const step = [1, 2, 5, 10, 20, 25, 50].find((n) => (Math.max(...rs) - Math.min(...rs)) / n <= 5) || 100;
-  const rmin = Math.floor(Math.min(...rs) / step) * step;
-  const rmax = Math.max(rmin + step, Math.ceil(Math.max(...rs) / step) * step);
-  const yOf = (r) => ((r - rmin) / (rmax - rmin)) * 88 + 6; // low recoil at the bottom
-  const ticks = [];
-  for (let r = rmin; r <= rmax; r += step) ticks.push(r);
-  const pickNo = new Map(picks.map((p, i) => [p.way, i + 1]));
-  // a pick's label goes above its dot, or below when another label is already close by
-  const placed = [];
-  const tagSide = (x, y) => {
-    const near = (p, dy) => Math.abs(p.x - x) < 22 && Math.abs(p.y - (y + dy)) < 9;
-    const side = placed.some((p) => near(p, 7)) ? 'b' : 't';
-    placed.push({ x, y: y + (side === 't' ? 7 : -7) });
-    return side;
+  const es = st.map((x) => x.ergo);
+  const ys = nice(Math.max(...rs) - Math.min(...rs));
+  const rmin = Math.floor(Math.min(...rs) / ys) * ys;
+  const rmax = Math.max(rmin + ys, Math.ceil(Math.max(...rs) / ys) * ys);
+  const xs = nice(Math.max(...es) - Math.min(...es));
+  const emin = Math.max(0, Math.floor(Math.min(...es) / xs) * xs);
+  const emax = Math.min(100, Math.max(emin + xs, Math.ceil(Math.max(...es) / xs) * xs));
+  const xOf = (e) => ((e - emin) / (emax - emin)) * 94 + 3;
+  const yOf = (r) => ((r - rmin) / (rmax - rmin)) * 90 + 5; // low recoil at the bottom
+  const ticks = (from, to, step) => {
+    const out = [];
+    for (let v = from; v <= to + 1e-9; v += step) out.push(v);
+    return out;
   };
-  const pts = shown
-    .map((o, i) => {
+  const pickNo = new Map(picks.map((p, i) => [p.way, i + 1]));
+  // the frontier: going right (more ergonomics), keep a build only if it has less recoil than every build with more ergonomics
+  const byE = st.map((x, i) => ({ e: x.ergo, r: x.rv, i })).sort((p, q) => q.e - p.e || p.r - q.r);
+  const line = [];
+  let best = Infinity;
+  for (const p of byE) if (p.r < best) (best = p.r), line.push(p);
+  line.reverse();
+  const path = line.map((p, i) => `${i ? 'L' : 'M'}${xOf(p.e).toFixed(2)},${(100 - yOf(p.r)).toFixed(2)}`).join('');
+  // dear builds drawn first, so the cheap ones on top stay visible; picks and the selected one last
+  const order = shown.map((o, i) => i).sort((i, j) => (pickNo.has(shown[i]) || shown[i] === fst.sel) - (pickNo.has(shown[j]) || shown[j] === fst.sel) || shown[j].c - shown[i].c);
+  const pts = order
+    .map((i) => {
+      const o = shown[i];
       const s = st[i];
       const t = (o.c - lo) / Math.max(1, hi - lo);
       const n = pickNo.get(o);
-      const pos = `left:${s.ergo}%;bottom:${yOf(s.rv)}%`;
-      return `<button class="fg-pt ${n ? 'pick' : ''} ${o === fst.sel ? 'sel' : ''}" style="${pos};--c:${costColor(t)}" data-fsel="${i}" aria-pressed="${o === fst.sel}" title="${esc(T('Ergo {e} · tepme {r}/{h} · {price} · {n} parça — tıkla, aşağıda göster', { e: s.ergo, r: s.rv, h: s.rh, price: rub(o.c), n: o.ids.length }))}" aria-label="${esc(T('Ergo {e}, tepme {r}, {price}', { e: s.ergo, r: s.rv, price: rub(o.c) }))}">${n || ''}</button>${
-        n ? `<span class="fg-tag ${tagSide(s.ergo, yOf(s.rv))}" style="${pos}" aria-hidden="true">${n}: ${s.ergo} / ${s.rv}</span>` : ''
-      }`;
+      const tip = T('Ergo {e} · tepme {r}/{h} · {price} · {n} parça', { e: s.ergo, r: s.rv, h: s.rh, price: rub(o.c), n: o.ids.length });
+      return `<button class="fg-pt ${n ? 'pick' : ''} ${o === fst.sel ? 'sel' : ''}" style="left:${xOf(s.ergo)}%;bottom:${yOf(s.rv)}%;--c:${costColor(t)}" data-fsel="${i}" data-tip="${esc(tip)}" aria-pressed="${o === fst.sel}" aria-label="${esc(tip)}">${n || ''}</button>`;
     })
     .join('');
   return `<div class="fg-chart">
-    <span class="fg-ylab">${esc(T('Dikey tepme'))} ↑</span>
     <div class="fg-area">
-      <div class="fg-yax" aria-hidden="true">${ticks.map((r) => `<span style="bottom:${yOf(r)}%">${r}</span>`).join('')}</div>
-      <div class="fg-plot">${ticks.map((r) => `<i class="fg-hgrid" style="bottom:${yOf(r)}%"></i>`).join('')}${[25, 50, 75].map((g) => `<i class="fg-grid" style="left:${g}%"></i>`).join('')}${pts}</div>
+      <span class="fg-ytitle" aria-hidden="true">${esc(T('Dikey tepme'))}</span>
+      <div class="fg-yax" aria-hidden="true">${ticks(rmin, rmax, ys).map((r) => `<span style="bottom:${yOf(r)}%">${r}</span>`).join('')}</div>
+      <div class="fg-plot">
+        ${ticks(rmin, rmax, ys).map((r) => `<i class="fg-hgrid" style="bottom:${yOf(r)}%"></i>`).join('')}${ticks(emin, emax, xs).map((e) => `<i class="fg-grid" style="left:${xOf(e)}%"></i>`).join('')}
+        <svg class="fg-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}"/></svg>
+        ${pts}
+      </div>
+      <span></span>
+      <div class="fg-xax" aria-hidden="true">${ticks(emin, emax, xs).map((e) => `<span style="left:${xOf(e)}%">${e}</span>`).join('')}</div>
     </div>
-    <div class="fg-xax" aria-hidden="true">${[0, 25, 50, 75, 100].map((g) => `<span style="left:${g}%">${g}</span>`).join('')}</div>
-    <span class="fg-xtitle">${esc(T('Ergonomi'))} →</span>
-    <div class="fg-legend"><span>${rub(lo)}</span><i style="background:linear-gradient(90deg,${costColor(0)},${costColor(0.5)},${costColor(1)})"></i><span>${rub(hi)}</span></div>
+    <div class="fg-under">
+      <span class="fg-xtitle">${esc(T('Ergonomi'))} →</span>
+      <span class="fg-hover muted small" aria-live="off">${esc(T('Bir noktanın üstüne gel: değerleri burada; tıkla: aşağıda silahın üstünde.'))}</span>
+      <div class="fg-legend"><span>${rub(lo)}</span><i style="background:linear-gradient(90deg,${costColor(0)},${costColor(0.5)},${costColor(1)})"></i><span>${rub(hi)}</span></div>
+    </div>
   </div>`;
 }
 // Every build on the chart as a table, cheapest first
@@ -197,7 +215,11 @@ function forgeHtml(gun) {
   }
   else if (fst.res && fst.res.gun === gun.id) {
     const all = fst.res.front;
-    if (!all.length) res = `<p class="bad small">${esc(T('Bu ayarlarla ateş eden bir dizilim bulunamadı. Bir koşulu gevşet ya da bir yasağı kaldır.'))}</p>`;
+    if (!all.length) {
+      // the usual cause: no magazine of the chosen size can be bought (a gun without one doesn't fire)
+      const noMag = fopt.mag && fopt.buyable && !reach.some((id) => String(gunMod(id).cap) === String(fopt.mag) && /magazine/i.test(gunMod(id).cat || '') && gunPrice(id));
+      res = `<p class="bad small">${esc(noMag ? T('{n} mermilik şarjörlerden hiçbiri şu ayarlarla satın alınamıyor (seviyen ya da tüccar seviyelerin yetmiyor). Başka bir kapasite seç ya da "Sadece satın alınabilen parçalar"ı kapat.', { n: fopt.mag }) : T('Bu ayarlarla ateş eden bir dizilim bulunamadı. Bir koşulu gevşet ya da bir yasağı kaldır.'))}</p>`;
+    }
     else {
       const lo = all[0].c;
       const hi = all[all.length - 1].c;
@@ -214,12 +236,18 @@ function forgeHtml(gun) {
           <span class="muted small">${rub(lo)} – ${rub(hi)}</span></div>
         <div class="fg-cols">
           ${forgeChart(gun, shown, lo, hi, picks)}
-          <table class="gn-table fg-picks"><thead><tr><th></th><th class="num">${esc(T('Ergo'))}</th><th class="num">${esc(T('Tepme D / Y'))}</th><th class="num">${esc(T('Parçalar'))}</th><th class="num">${esc(T('Parça fiyatı'))}</th><th></th></tr></thead><tbody>${picks
+          <div class="fg-picks">${picks
             .map((p, i) => {
               const st = buildStats(gun, p.way.t);
-              return `<tr class="${p.way === fst.sel ? 'on' : ''}"><td><button class="fg-plabel" data-fselp="${i}" aria-pressed="${p.way === fst.sel}"><span class="fg-no">${i + 1}</span> <b>${esc(p.label)}</b></button>${p.way.n ? `<div class="small bad">${esc(T('{n} parça satılmıyor', { n: p.way.n }))}</div>` : ''}</td><td class="num">${st.ergo}</td><td class="num">${st.rv} <span class="muted">/ ${st.rh}</span></td><td class="num">${p.way.ids.length}</td><td class="num">${rub(p.way.c)}</td><td class="num"><button data-fpick="${i}">${esc(T('Uygula'))}</button></td></tr>`;
+              const on = p.way === fst.sel;
+              return `<div class="fg-card ${on ? 'on' : ''}">
+                <button class="fg-plabel" data-fselp="${i}" aria-pressed="${on}"><span class="fg-no">${i + 1}</span><b>${esc(p.label)}</b></button>
+                <div class="fg-cnums"><span><small>${esc(T('Ergo'))}</small><b>${st.ergo}</b></span><span><small>${esc(T('Tepme'))}</small><b>${st.rv}<span class="muted"> / ${st.rh}</span></b></span><span><small>${esc(T('Fiyat'))}</small><b>${rub(p.way.c)}</b></span></div>
+                ${p.way.n ? `<div class="small bad">${esc(T('{n} parça satılmıyor', { n: p.way.n }))}</div>` : ''}
+                <button data-fpick="${i}">${esc(T('Uygula'))}</button>
+              </div>`;
             })
-            .join('')}</tbody></table>
+            .join('')}</div>
         </div>
         ${forgeSelHtml(gun, picks)}
         ${forgeAllHtml(gun, shown, picks)}

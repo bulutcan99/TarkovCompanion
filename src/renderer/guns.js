@@ -812,6 +812,12 @@ function initGunsPage() {
     },
     true,
   );
+  // the generator's chart: the values of the dot under the mouse, in the line under the chart
+  root.addEventListener('mouseover', (e) => {
+    const pt = e.target.closest?.('.fg-pt');
+    const out = pt && root.querySelector('.fg-hover');
+    if (out) out.textContent = pt.dataset.tip;
+  });
   root.addEventListener('keydown', (e) => {
     const tr = e.target.closest?.('tr[data-gun]');
     if (tr && (e.key === 'Enter' || e.key === ' ')) {
