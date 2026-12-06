@@ -310,7 +310,8 @@ function progressCard(label, a, b, cls, sub, unit) {
     ${sub ? `<div class="ov-sub muted">${sub}</div>` : ''}
   </div>`;
 }
-const loadingCard = (label) => `<div class="ov-stat"><div class="label">${label}</div><div class="ov-num"><span class="muted">${T('Yükleniyor…')}</span></div><div class="pbar"><i style="width:0"></i></div></div>`;
+const loadingCard = (label, err) =>
+  `<div class="ov-stat"><div class="label">${label}</div><div class="ov-num">${err ? `<span class="bad small" title="${esc(err)}">${T('Veri alınamadı')}</span>` : `<span class="muted">${T('Yükleniyor…')}</span>`}</div><div class="pbar"><i style="width:0"></i></div></div>`;
 
 // ---------- prestige: the next level's conditions, checked against what the app knows ----------
 const prestigeKey = () => `prestige:${state.mode}`;
@@ -409,11 +410,11 @@ function progressCardsHtml() {
   return [
     progressCard(T('Görevler'), all.done, all.total, 'ok', T('{n} aktif · {m} kaldı', { n: all.active, m: all.total - all.done }), T('bitti')),
     progressCard(T('Kappa görevleri'), kappa.done, kappa.total, 'kappa', T('{n} kaldı', { n: kappa.total - kappa.done }), T('bitti')),
-    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş'), T('teslime hazır')) : loadingCard(T('Kappa eşyaları')),
+    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş'), T('teslime hazır')) : loadingCard(T('Kappa eşyaları'), idb.error),
     lk.total ? progressCard(T('Lightkeeper görevleri'), lk.done, lk.total, 'info', T('{n} kaldı', { n: lk.total - lk.done }), T('bitti')) : '',
-    ic ? progressCard(T('Görev eşyaları'), ic.q.typesDone, ic.q.types, '', T('eşya türü tamam · {a} / {b} adet toplandı', { a: fmtNum(ic.q.have), b: fmtNum(ic.q.need) })) : loadingCard(T('Görev eşyaları')),
-    ic ? progressCard(T('Hideout eşyaları'), ic.h.typesDone, ic.h.types, '', T('eşya türü tamam · {a} / {b} adet toplandı', { a: fmtNum(ic.h.have), b: fmtNum(ic.h.need) })) : loadingCard(T('Hideout eşyaları')),
-    hc ? progressCard(T('Hideout seviyeleri'), hc.cur, hc.max, 'ok', T('tüm istasyonların seviyeleri toplamı'), T('kuruldu')) : loadingCard(T('Hideout seviyeleri')),
+    ic ? progressCard(T('Görev eşyaları'), ic.q.typesDone, ic.q.types, '', T('eşya türü tamam · {a} / {b} adet toplandı', { a: fmtNum(ic.q.have), b: fmtNum(ic.q.need) })) : loadingCard(T('Görev eşyaları'), idb.error),
+    ic ? progressCard(T('Hideout eşyaları'), ic.h.typesDone, ic.h.types, '', T('eşya türü tamam · {a} / {b} adet toplandı', { a: fmtNum(ic.h.have), b: fmtNum(ic.h.need) })) : loadingCard(T('Hideout eşyaları'), idb.error),
+    hc ? progressCard(T('Hideout seviyeleri'), hc.cur, hc.max, 'ok', T('tüm istasyonların seviyeleri toplamı'), T('kuruldu')) : loadingCard(T('Hideout seviyeleri'), hs.error),
   ].join('');
 }
 
@@ -428,13 +429,20 @@ function renderOverview() {
   const typing = document.activeElement?.id === 'ovItemSearch' ? document.activeElement.selectionStart : null;
   buildGraph();
   // kick off the data the progress cards need (cached on disk after the first time)
-  if (!idb.data && !idb.loading && !ov.loadingItems) {
+  // also when another page already started the load: wait for it and redraw, or the cards stay on "Loading…"
+  if (!idb.data && !idb.error && !ov.loadingItems) {
     ov.loadingItems = true;
-    loadItemDb(false).then(() => (ov.loadingItems = !!idb.error) || (page.current === 'overview' && renderOverview()));
+    loadItemDb(false).finally(() => {
+      ov.loadingItems = false;
+      if (page.current === 'overview') renderOverview();
+    });
   }
-  if (!hs.data && !hs.loading && !ov.loadingHideout) {
+  if (!hs.data && !hs.error && !ov.loadingHideout) {
     ov.loadingHideout = true;
-    loadHideout(false).then(() => (ov.loadingHideout = !hs.data) || (page.current === 'overview' && renderOverview()));
+    loadHideout(false).finally(() => {
+      ov.loadingHideout = false;
+      if (page.current === 'overview') renderOverview();
+    });
   }
   if (!page.traders && !page.tradersLoading) loadTraders(false).then(() => page.current === 'overview' && renderOverview());
 
