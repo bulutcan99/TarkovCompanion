@@ -60,8 +60,11 @@ async function runWizard() {
       const t = state.taskById.get(id);
       return t && !(t.taskRequirements || []).length && (t.minPlayerLevel || 1) <= 1;
     }) || (!fromLog.length && state.progress.level === 1);
-  const picked = new Set(Object.entries(state.progress.quests).filter(([, v]) => v.status === 'started').map(([k]) => k));
-  const startedBefore = [...picked];
+  // Setup starts over: only what the logs say is kept. Earlier setup and hand marks are dropped on Finish (after a
+  // backup); someone who opens setup again usually found something wrong.
+  const logOnly = Object.fromEntries(Object.entries(state.progress.quests).filter(([, v]) => v.source === 'log'));
+  const dropped = Object.keys(state.progress.quests).filter((id) => !logOnly[id]);
+  const picked = new Set(Object.entries(logOnly).filter(([, v]) => v.status === 'started').map(([k]) => k));
   const review = new Map(); // read from a screenshot but not sure: applied only when confirmed
   // read from the Traders → Tasks screen: id -> 'completed' | 'started' | 'available' | 'locked' (the row's colour)
   const shot = new Map();
@@ -78,6 +81,7 @@ async function runWizard() {
   const p3 = modal(
     T('Kurulum 3/3: görevlerin'),
     `<div class="wz-steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+     ${dropped.length ? `<div class="wz-verdict warn">${T('Baştan kuruyoruz: önceki kurulumdan ve elle işaretlediğin {n} görev Bitir’e basınca kaldırılır (önce yedek alınır). Loglardan gelenler kalır.', { n: dropped.length })}</div>` : ''}
      <div class="wz-logs"><b>${T('1. Loglardan')}</b>${logBox}</div>
      <div class="wz-ocr">
        <b>${logsFull ? T('2. Ekran görüntüsüyle (isteğe bağlı)') : T('2. Ekran görüntüsüyle')}</b>
@@ -227,20 +231,30 @@ async function runWizard() {
   clearInterval(timer);
   $('modalBody').onclick = null;
   if (c3 === 'done') {
-    // done on the screen, done in the logs, and everything before them or an active quest counts as completed
+    // Built from scratch on top of what the logs say: done on the screen, done in the logs, and everything before
+    // them or an active quest counts as completed. The chain is worked out against the logs only, since the earlier
+    // marks are going away.
     const shotDone = [...shot].filter(([, st]) => st === 'completed').map(([id]) => id);
-    const done = Object.entries(state.progress.quests)
+    const done = Object.entries(logOnly)
       .filter(([, v]) => v.status === 'completed' || v.status === 'failed')
       .map(([k]) => k);
     const want = new Map();
-    for (const id of [...picked, ...done, ...shotDone]) for (const ch of prerequisiteChanges(id)) if (want.get(ch.id) !== 'completed') want.set(ch.id, ch.status);
+    const all = state.progress.quests;
+    state.progress.quests = logOnly;
+    try {
+      for (const id of [...picked, ...done, ...shotDone]) for (const ch of prerequisiteChanges(id)) if (want.get(ch.id) !== 'completed') want.set(ch.id, ch.status);
+    } finally {
+      state.progress.quests = all;
+    }
     for (const id of shotDone) want.set(id, 'completed');
     for (const id of picked) want.set(id, 'started');
-    // the screen says not taken (can be taken / locked), or taken off the active list here: no longer active
+    // the screen says not taken (can be taken / locked): not active, not done
     for (const [id, st] of shot) if ((st === 'available' || st === 'locked') && !picked.has(id)) want.set(id, null);
-    for (const id of startedBefore) if (!picked.has(id) && !want.has(id)) want.set(id, null);
-    const changes = [...want].filter(([id, st]) => (state.progress.quests[id]?.status ?? null) !== st);
+    // a log quest taken off the active list here, and every earlier mark not set again: removed
+    for (const id of Object.keys(all)) if (!want.has(id) && (dropped.includes(id) || (all[id].status === 'started' && !picked.has(id)))) want.set(id, null);
+    const changes = [...want].filter(([id, st]) => (all[id]?.status ?? null) !== st);
     if (changes.length) {
+      if (dropped.length) await tq.progressBackup().catch(() => {});
       state.progress = await tq.setQuests(changes.map(([id, status]) => ({ id, status, bulk: !picked.has(id) })));
       const m = changes.filter(([, st]) => st === 'completed').length;
       toast(T('{n} aktif görev, {m} görev tamamlandı olarak işaretlendi', { n: picked.size, m }), 6000);

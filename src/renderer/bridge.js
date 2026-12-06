@@ -79,6 +79,7 @@
     progressImport: () => call('progress:import'),
     progressReset: (o) => call('progress:reset', o),
     progressBackups: () => call('progress:backups'),
+    progressBackup: () => call('progress:backup'),
     openBackups: () => call('progress:openBackups'),
     onSquad: on('squad'),
     statsFindAid: () => call('stats:findAid'),

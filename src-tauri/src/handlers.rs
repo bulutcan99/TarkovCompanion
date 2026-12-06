@@ -237,6 +237,8 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             state::progress_changed(&mut st, None);
             json!({ "ok": true, "backup": backup })
         }
+        // the setup wizard starts over: a copy is kept first
+        "progress:backup" => json!({ "backup": state::backup_progress("kurulum-oncesi") }),
         "progress:reset" => {
             // New wipe or prestige: only the selected mode's progress is reset
             let backup = state::backup_progress("sifirlama-oncesi");

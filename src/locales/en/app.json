@@ -347,5 +347,6 @@
   "Tamamlandı olarak işaretlenecek: {n} görev": "To be marked completed: {n} quests",
   "Hiçbiri": "Neither",
   "tamamlandı": "completed",
-  "{n} görüntü başka moddan, atlandı": "{n} screenshots from another mode skipped"
+  "{n} görüntü başka moddan, atlandı": "{n} screenshots from another mode skipped",
+  "Baştan kuruyoruz: önceki kurulumdan ve elle işaretlediğin {n} görev Bitir’e basınca kaldırılır (önce yedek alınır). Loglardan gelenler kalır.": "Starting over: the {n} quests from your earlier setup and the ones you marked by hand are removed when you press Finish (a backup is made first). What the logs say stays."
 }
