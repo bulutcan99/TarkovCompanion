@@ -218,7 +218,9 @@
   "Gövde koruması": "Body protection",
   "Tüm dizilimler ({n})": "All builds ({n})",
   "{n} dizilim gösteriliyor ({all} en iyi dizilimden). Noktaya tıkla, silaha takılır. {rounds} turda {steps} parça birleşimi denendi, {s} sn.": "Showing {n} builds (of {all} best builds). Click a dot to put it on the gun. {steps} part combinations tried in {rounds} passes, {s} s.",
-  "Daha iyi dizilimler aranıyor… {rounds}. tur bitti (genişlik {k}) · {steps} parça birleşimi · {s} sn": "Looking for better builds… pass {rounds} done (width {k}) · {steps} part combinations · {s} s",
-  "Durdur": "Stop",
-  "Baştan başlat": "Start over"
+  "Baştan başlat": "Start over",
+  "Dizilimler hesaplanıyor…": "Working out the builds…",
+  "{rounds}/{all}. tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim · {s} sn": "Pass {rounds} of {all} done · {steps} part combinations tried · {n} best builds so far · {s} s",
+  "Arama her turda genişler; en fazla iki dakika sürer. İstersen durdur, o ana kadar bulunanlar gösterilir.": "The search gets wider every pass and takes at most two minutes. Stop it if you like; what it found so far is shown.",
+  "Durdur ve sonuçları göster": "Stop and show the results"
 }

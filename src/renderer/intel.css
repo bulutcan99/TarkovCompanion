@@ -289,7 +289,10 @@ span.tier { display: inline-block; height: 12px; border-radius: 2px; vertical-al
 .lo-table tr.on td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .lo-table tr.lo-grp td { font-weight: 700; font-size: 12px; color: var(--muted); background: var(--well); }
 .lo-table .gb-put { max-width: 360px; }
-.fg-live { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--accent); }
+.fg-loading { background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.fg-lhead { display: flex; align-items: center; gap: 10px; color: var(--accent); }
+.fg-bar { height: 8px; background: var(--card); border-radius: 4px; overflow: hidden; }
+.fg-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .fg-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: fg-spin 0.8s linear infinite; }
 @keyframes fg-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .fg-spin { animation: none; } }

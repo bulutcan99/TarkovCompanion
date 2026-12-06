@@ -6,9 +6,21 @@
 // same data as the builder.
 
 const FG = { k: 10 }; // width of the quick search on the page (forgeSearch)
-const FORGE_KS = [10, 25, 60, 150, 400, 1000, 2500]; // widths the worker goes through
+// The worker's passes, quick ones first: strict passes find builds of picky parts, loose ones get wide fast
+const FORGE_PLAN = [
+  { k: 10, strict: true },
+  { k: 10, strict: false },
+  { k: 25, strict: false },
+  { k: 60, strict: false },
+  { k: 25, strict: true },
+  { k: 150, strict: false },
+  { k: 400, strict: false },
+  { k: 60, strict: true },
+  { k: 1000, strict: false },
+  { k: 2500, strict: false },
+];
 const FORGE_MAX_MS = 120000; // the worker starts no new pass after this long
-const FORGE_SLOW_MS = 15000; // nor after a pass that took this long (the next one is a few times slower)
+const FORGE_SLOW_MS = 8000; // nor a wider pass of a kind after one that took this long (the next is a few times slower)
 
 const fopt = Object.assign(
   { sup: 'any', sight: 'any', tac: false, buyable: true, weight: false, barrel: '', mag: '', forced: [] },
@@ -50,7 +62,7 @@ function forgeData(gun, tree) {
 // One quick pass on the page
 function forgeSearch(gun, tree) {
   const t0 = performance.now();
-  const r = forgeCore(forgeData(gun, tree), FG.k);
+  const r = forgeCore({ ...forgeData(gun, tree), loose: true }, FG.k);
   return { ...r, ms: Math.round(performance.now() - t0), rounds: 1 };
 }
 
@@ -147,13 +159,20 @@ function forgeHtml(gun) {
     : '';
   let res = '';
   const live = fst.busy && fst.res?.gun === gun.id;
-  const status = live
-    ? `<p class="small fg-live" role="status"><span class="fg-spin" aria-hidden="true"></span>${esc(T('Daha iyi dizilimler aranıyor… {rounds}. tur bitti (genişlik {k}) · {steps} parça birleşimi · {s} sn', { rounds: fst.res.rounds, k: fst.res.k || '—', steps: fmtNum(fst.res.steps), s: Math.round(fst.res.ms / 1000) }))} <button data-fstop="1">${esc(T('Durdur'))}</button></p>`
-    : '';
-  if (live && !fst.res.front.length) res = status || `<p class="muted small" role="status">${esc(T('Hesaplanıyor…'))}</p>`;
+  if (live) {
+    const r = fst.res;
+    const pct = Math.round((r.rounds / FORGE_PLAN.length) * 100);
+    res = `<div class="fg-loading" role="status" aria-live="polite">
+      <div class="fg-lhead"><span class="fg-spin" aria-hidden="true"></span><b>${esc(T('Dizilimler hesaplanıyor…'))}</b></div>
+      <div class="fg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      <p class="small muted">${esc(T('{rounds}/{all}. tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim · {s} sn', { rounds: r.rounds, all: FORGE_PLAN.length, steps: fmtNum(r.steps), n: r.front.length, s: Math.round(r.ms / 1000) }))}</p>
+      <p class="small muted">${esc(T('Arama her turda genişler; en fazla iki dakika sürer. İstersen durdur, o ana kadar bulunanlar gösterilir.'))}</p>
+      <div class="row"><button data-fstop="1">${esc(T('Durdur ve sonuçları göster'))}</button></div>
+    </div>`;
+  }
   else if (fst.res && fst.res.gun === gun.id) {
     const all = fst.res.front;
-    if (!all.length) res = `${status}<p class="bad small">${esc(T('Bu ayarlarla ateş eden bir dizilim bulunamadı. Bir koşulu gevşet ya da bir yasağı kaldır.'))}</p>`;
+    if (!all.length) res = `<p class="bad small">${esc(T('Bu ayarlarla ateş eden bir dizilim bulunamadı. Bir koşulu gevşet ya da bir yasağı kaldır.'))}</p>`;
     else {
       const lo = all[0].c;
       const hi = all[all.length - 1].c;
@@ -162,7 +181,7 @@ function forgeHtml(gun) {
       const picks = forgePicks(gun, shown);
       fst.shown = shown;
       fst.picks = picks;
-      res = `<div class="fg-res">${status}
+      res = `<div class="fg-res">
         <div class="fg-budget"><label class="small" for="forgeCap">${esc(T('En fazla'))} <b>${rub(cap)}</b></label>
           <input id="forgeCap" type="range" min="${lo}" max="${hi}" step="${Math.max(1, Math.round((hi - lo) / 200))}" value="${cap}" aria-label="${esc(T('Bütçe'))}"/>
           <span class="muted small">${rub(lo)} – ${rub(hi)}</span></div>
@@ -242,7 +261,7 @@ function forgeRun(gun) {
     fail(e.message || 'worker');
     if (page.current === 'guns') renderGuns();
   };
-  w.postMessage({ inp, ks: FORGE_KS, until: Date.now() + FORGE_MAX_MS, slowMs: FORGE_SLOW_MS });
+  w.postMessage({ inp, plan: FORGE_PLAN, until: Date.now() + FORGE_MAX_MS, slowMs: FORGE_SLOW_MS });
   renderGuns();
 }
 function forgeApply(gun, way, label) {

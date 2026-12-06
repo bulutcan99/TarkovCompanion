@@ -13,7 +13,9 @@ const FORGE_SIGHT_CATS = { collimators: 'close', 'compact-collimators': 'close',
 const FORGE_TAC_CATS = new Set(['tactical-combo-devices', 'flashlights', 'laser-aiming-modules']);
 const forgeSightClass = (m) => (m?.cat === 'optics' ? ((m.zoom || 0) > 4 ? 'long' : 'mid') : FORGE_SIGHT_CATS[m?.cat] || null);
 
-// inp: { gun: { ergo, slots }, tree, locks: [slot paths], blocked: [ids], mods: { id: part }, price: { id: number|null },
+// A strict pass lets a way replace another only if it clashes with no more than that one; a loose pass (inp.loose)
+// ignores clashes when comparing, so it gets wide much faster but can miss builds whose parts are picky.
+// inp: { loose, gun: { ergo, slots }, tree, locks: [slot paths], blocked: [ids], mods: { id: part }, price: { id: number|null },
 //   opt: { sup, sight, tac, buyable, weight, barrel, mag, forced } }  ->  { front: [ways], steps }
 // A way: { e, r, c, w, f, n (parts that can't be bought), ids, t (the build tree) }
 function forgeCore(inp, K) {
@@ -54,6 +56,37 @@ function forgeCore(inp, K) {
     return false;
   };
   const priceOf = (id) => (id in inp.price ? inp.price[id] : null);
+  // What a way can still clash with: its parts (and slots) that some other part rules out ('h:' + id), and what it
+  // rules out on this gun ('b:' + id). A better way may only replace one whose clashes include all of its own: otherwise
+  // the better one could be the one that doesn't fit next to the rest of the build.
+  const reach = new Set(Object.keys(M));
+  const targets = new Set();
+  for (const m of Object.values(M)) {
+    for (const sl of m.slots || []) reach.add(sl.id);
+    for (const x of m.conf || []) targets.add(x);
+    for (const x of m.cslots || []) targets.add(x);
+  }
+  for (const sl of inp.gun.slots || []) reach.add(sl.id);
+  const sigs = new WeakMap();
+  const sigOf = (x) => {
+    let g = sigs.get(x);
+    if (!g) {
+      g = new Set();
+      for (const h of x.has) if (targets.has(h)) g.add('h:' + h);
+      for (const b of x.bad) if (reach.has(b)) g.add('b:' + b);
+      sigs.set(x, g);
+    }
+    return g;
+  };
+  const within = (a, b) => {
+    if (inp.loose) return true; // a loose pass: conflicts ignored, quick and wide
+    const sa = sigOf(a);
+    if (!sa.size) return true;
+    const sb = sigOf(b);
+    if (sa.size > sb.size) return false;
+    for (const v of sa) if (!sb.has(v)) return false;
+    return true;
+  };
   let steps = 0;
   const prune = (list) => {
     const groups = new Map();
@@ -65,7 +98,7 @@ function forgeCore(inp, K) {
     for (const g of groups.values()) {
       g.sort((a, b) => a.c - b.c || b.e - a.e || a.r - b.r || a.w - b.w);
       const front = [];
-      for (const x of g) if (!front.some((f) => f.e >= x.e && f.r <= x.r && (!o.weight || f.w <= x.w))) front.push(x);
+      for (const x of g) if (!front.some((f) => f.e >= x.e && f.r <= x.r && (!o.weight || f.w <= x.w) && within(f, x))) front.push(x);
       if (front.length <= K * 3) {
         out.push(...front);
         continue;
@@ -76,6 +109,10 @@ function forgeCore(inp, K) {
       top((a, b) => b.e - a.e || a.r - b.r);
       top((a, b) => b.e - b.r - (a.e - a.r));
       if (o.weight) top((a, b) => a.w - b.w);
+      // and the best ones that can't clash with anything, so a build is still possible whatever goes next to them
+      const clean = inp.loose ? [] : front.filter((x) => !sigOf(x).size);
+      [...clean].sort((a, b) => b.e - b.r - (a.e - a.r)).slice(0, K).forEach((x) => pick.add(x));
+      [...clean].sort((a, b) => a.r - b.r || b.e - a.e).slice(0, K).forEach((x) => pick.add(x));
       const step = front.length / K;
       for (let i = 0; i < K; i++) pick.add(front[Math.floor(i * step)]);
       out.push(...pick);
@@ -157,23 +194,27 @@ function forgeFront(gunErgo, ways, weight) {
   return front;
 }
 
-// As a worker: { inp, ks: [widths], until: ms timestamp } -> one message per width, then { done: true }
+// As a worker: { inp, plan: [{ k (width), strict }], until (ms timestamp), slowMs } -> one message per pass, then
+// { done: true }. After a pass that took over slowMs, no wider pass of the same kind is started (it would take a lot
+// longer); none at all starts after the time is up.
 if (typeof window === 'undefined' && typeof self !== 'undefined') {
   self.onmessage = (ev) => {
-    const { inp, ks, until, slowMs } = ev.data;
-    for (const k of ks) {
+    const { inp, plan, until, slowMs } = ev.data;
+    const slow = {};
+    for (const p of plan) {
       if (Date.now() > until) break;
+      if (slow[p.strict]) continue;
       const t0 = Date.now();
       let r;
       try {
-        r = forgeCore(inp, k);
+        r = forgeCore({ ...inp, loose: !p.strict }, p.k);
       } catch (err) {
         self.postMessage({ error: String(err?.message || err) });
         return;
       }
       const ms = Date.now() - t0;
-      self.postMessage({ k, front: r.front, steps: r.steps, ms });
-      if (ms > slowMs) break; // the next width would take too long
+      self.postMessage({ k: p.k, strict: p.strict, front: r.front, steps: r.steps, ms });
+      if (ms > slowMs) slow[p.strict] = true;
     }
     self.postMessage({ done: true });
   };
