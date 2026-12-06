@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Easier to use, after a UI review:
+  - When the window is too narrow for every page tab, the rest go under **More ▾** instead of disappearing. **Ctrl+0…9** now open the pages in the top bar's order (each tab's tooltip shows its key), and **Ctrl+G** opens Guns.
+  - The overlays menu is called **Overlays** (it was "Windows"), the gun builder's hand-build tab is **Build** (it was "Ready-made builds"), and Settings says **Shortcuts** like the rest of the app. The flea page is **Flea market**.
+  - Numbers say what they count. Overview: quests and levels say "done" or "built", quest and hideout items count item types complete with the pieces collected below, and Quests shows how many are left. The Items header says item types and missing pieces. English says "1 quest", not "1 quests".
+  - The Items detail follows the list: switching tab or filter shows the first item of the new list, not one left from before. Each item's two counters are labelled **Have** and **FiR**.
+  - The build generator says when its conditions are left from your last search, with **Reset**, and a gun opened from the list starts on the Build tab.
+  - Raids and Raid Intel say when the game's logs folder wasn't found, with **Open settings**, instead of "play a raid". The map's position box says when the screenshots folder wasn't found.
+  - **Settings → General → Interface size** (90–130 %) makes the main window bigger or smaller, and the smallest text is a little larger. Voice alerts are in Settings → General now.
+  - Dialogs have a ✕, start with the first field focused, keep Tab inside, and keep their buttons visible while the content scrolls (Settings' Save is no longer below the fold). Buttons and fields show a clear focus ring with the keyboard.
+  - The map's top-left panel can shrink to the map selector (▴). Starter quests say "any level" instead of "Lv 0", hideout stations at level 1 say "Lv 2 locked", unbuilt stations say "Not built", quests say "unlocks 23 quests", and kit checks say "16h ago" instead of "947 min ago".
 - The status bar says **Data: 506 quests · 4998 items** instead of just the numbers, and its tooltip explains that these are all the quests and items loaded from tarkov.dev, not how many you have left.
 
 ## 1.1.0-beta.14 (2026-12-06)

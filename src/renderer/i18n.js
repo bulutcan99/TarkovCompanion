@@ -10,6 +10,14 @@ const I18N = (typeof tq !== 'undefined' && tq.i18n) || { lang: 'en', dict: {} };
 const LANG = I18N.lang === 'tr' ? 'tr' : 'en';
 const LOCALE = LANG === 'tr' ? 'tr-TR' : 'en-US';
 const I18N_MISSING = new Set();
+// English plurals: "{n} quests" with n = 1 reads "1 quest" (only for these nouns)
+const EN_ONE = {
+  items: 'item', quests: 'quest', parts: 'part', objectives: 'objective', slots: 'slot', screenshots: 'screenshot', days: 'day',
+  minutes: 'minute', keys: 'key', weeks: 'week', offers: 'offer', raids: 'raid', results: 'result', rows: 'row', players: 'player',
+  builds: 'build', files: 'file', guns: 'gun', levels: 'level', stations: 'station', hours: 'hour', seconds: 'second', kits: 'kit',
+  crafts: 'craft', sales: 'sale', pieces: 'piece', types: 'type', sessions: 'session', tasks: 'task', traders: 'trader', maps: 'map',
+  barters: 'barter', rounds: 'round', plates: 'plate', bosses: 'boss', passes: 'pass', matches: 'match', times: 'time',
+};
 
 function T(s, vars) {
   const src = String(s);
@@ -19,6 +27,7 @@ function T(s, vars) {
     if (tr != null) out = tr;
     else if (/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(src)) I18N_MISSING.add(src);
   }
+  if (vars && LANG === 'en') out = out.replace(/\{(\w+)\} ([a-z]+)\b/g, (m, k, w) => (String(vars[k]) === '1' && EN_ONE[w] ? `{${k}} ${EN_ONE[w]}` : m));
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
   return out;
 }

@@ -45,6 +45,6 @@ The **Raids** page lists raids read from the game logs (map, mode, start and end
 - **Ammo chart:** pick a caliber and sort by penetration, damage, armor damage, fragmentation or speed; a colour guide for armor classes 1–6, and prices.
 
 ## Voice alerts
-Windows' built-in speech, no internet needed; switch on or off in **Raid Intel → Session**. Alerts: match found, raid started, 10 / 5 / 2 minutes left, flea item sold or expired, insurance returned. The status bar shows a raid countdown.
+Windows' built-in speech, no internet needed; switch on or off in **Settings → General** (Raid Intel → Session links there). Alerts: match found, raid started, 10 / 5 / 2 minutes left, flea item sold or expired, insurance returned. The status bar shows a raid countdown.
 
 Limit: the raid result and extract name aren't logged. Flea and insurance message formats were written from documentation and haven't been confirmed against a real log yet.

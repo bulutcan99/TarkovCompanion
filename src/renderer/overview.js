@@ -60,7 +60,8 @@ const CURRENCY = new Set(['5449016a4bdc2d6f028b456f', '5696686a4bdc2da3298b456a'
 // Items you still need for unfinished quests / hideout levels, and how many of them you've collected
 function itemCounts() {
   if (!idb.data) return null;
-  const q = { need: 0, have: 0 }, h = { need: 0, have: 0 };
+  // pieces (need/have) and item types (types/typesDone)
+  const q = { need: 0, have: 0, types: 0, typesDone: 0 }, h = { need: 0, have: 0, types: 0, typesDone: 0 };
   for (const id of Object.keys(idb.data.uses)) {
     if (CURRENCY.has(id)) continue;
     const n = needsOf(id);
@@ -70,6 +71,8 @@ function itemCounts() {
     q.have += c.quest;
     h.need += n.hideout;
     h.have += c.hideout;
+    if (n.quest) (q.types++, c.quest >= n.quest && q.typesDone++);
+    if (n.hideout) (h.types++, c.hideout >= n.hideout && h.typesDone++);
   }
   return { q, h };
 }
@@ -298,11 +301,11 @@ function goalHtml() {
   </div>`;
 }
 
-function progressCard(label, a, b, cls, sub) {
+function progressCard(label, a, b, cls, sub, unit) {
   const p = pctOf(a, b);
   return `<div class="ov-stat">
     <div class="label">${label}</div>
-    <div class="ov-num"><b>${pctStr(p)}</b><span>${fmtNum(a)} / ${fmtNum(b)}</span></div>
+    <div class="ov-num"><b>${pctStr(p)}</b><span>${fmtNum(a)} / ${fmtNum(b)}${unit ? ' ' + esc(unit) : ''}</span></div>
     <div class="pbar ${cls}"><i style="width:${p}%"></i></div>
     ${sub ? `<div class="ov-sub muted">${sub}</div>` : ''}
   </div>`;
@@ -404,13 +407,13 @@ function progressCardsHtml() {
   const ic = itemCounts();
   const hc = hideoutCounts();
   return [
-    progressCard(T('Görevler'), all.done, all.total, 'ok', T('{n} aktif', { n: all.active })),
-    progressCard(T('Kappa görevleri'), kappa.done, kappa.total, 'kappa', T('{n} kaldı', { n: kappa.total - kappa.done })),
-    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş')) : loadingCard(T('Kappa eşyaları')),
-    lk.total ? progressCard(T('Lightkeeper görevleri'), lk.done, lk.total, 'info', T('{n} kaldı', { n: lk.total - lk.done })) : '',
-    ic ? progressCard(T('Görev eşyaları'), ic.q.have, ic.q.need, '', T('bitmemiş görevler için toplanan')) : loadingCard(T('Görev eşyaları')),
-    ic ? progressCard(T('Hideout eşyaları'), ic.h.have, ic.h.need, '', T('sonraki seviyeler için toplanan')) : loadingCard(T('Hideout eşyaları')),
-    hc ? progressCard(T('Hideout seviyeleri'), hc.cur, hc.max, 'ok', T('tüm istasyonlar')) : loadingCard(T('Hideout seviyeleri')),
+    progressCard(T('Görevler'), all.done, all.total, 'ok', T('{n} aktif · {m} kaldı', { n: all.active, m: all.total - all.done }), T('bitti')),
+    progressCard(T('Kappa görevleri'), kappa.done, kappa.total, 'kappa', T('{n} kaldı', { n: kappa.total - kappa.done }), T('bitti')),
+    ki ? progressCard(T('Kappa eşyaları'), kiDone, ki.length, 'kappa', T('Collector için, raid\'de bulunmuş'), T('teslime hazır')) : loadingCard(T('Kappa eşyaları')),
+    lk.total ? progressCard(T('Lightkeeper görevleri'), lk.done, lk.total, 'info', T('{n} kaldı', { n: lk.total - lk.done }), T('bitti')) : '',
+    ic ? progressCard(T('Görev eşyaları'), ic.q.typesDone, ic.q.types, '', T('eşya türü tamam · {a} / {b} adet toplandı', { a: fmtNum(ic.q.have), b: fmtNum(ic.q.need) })) : loadingCard(T('Görev eşyaları')),
+    ic ? progressCard(T('Hideout eşyaları'), ic.h.typesDone, ic.h.types, '', T('eşya türü tamam · {a} / {b} adet toplandı', { a: fmtNum(ic.h.have), b: fmtNum(ic.h.need) })) : loadingCard(T('Hideout eşyaları')),
+    hc ? progressCard(T('Hideout seviyeleri'), hc.cur, hc.max, 'ok', T('tüm istasyonların seviyeleri toplamı'), T('kuruldu')) : loadingCard(T('Hideout seviyeleri')),
   ].join('');
 }
 

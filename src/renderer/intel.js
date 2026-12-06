@@ -99,7 +99,7 @@ function ammoHtml() {
 
 function sessionTabHtml() {
   return `<div class="in-session" data-session-panel>${typeof sessionHtml === 'function' ? sessionHtml() : ''}</div>
-    <div class="in-alerts">${typeof alertOptionsHtml === 'function' ? alertOptionsHtml() : ''}</div>
+    <div class="in-alerts muted small">${esc(T('Sesli uyarılar (maç bulundu, raid başladı, süre, flea satışı, sigorta) Ayarlar → Genel’de.'))} <button data-opensettings="1">${esc(T('Ayarları aç'))}</button></div>
     <div class="muted small">${esc(T('Kuyruk süresi, sunucu, ping ve flea satışları oyunun log dosyalarından okunur. Raid sonucu (hayatta kaldın/öldün) ve çıkış adı loglara yazılmadığı için gösterilemez.'))}</div>`;
 }
 
@@ -113,7 +113,7 @@ async function renderIntel() {
   ];
   const head = `<div class="in-tabs">${tabs.map(([k, l]) => `<button data-intab="${k}" class="${intel.tab === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
   let body = '';
-  if (intel.tab === 'session') body = sessionTabHtml();
+  if (intel.tab === 'session') body = setupWarnHtml('logs') + sessionTabHtml();
   else if (!intel.data) {
     body = intel.error ? `<div class="err">${esc(T('Veri yüklenemedi: {e}', { e: intel.error }))} <button data-retry="intel">${esc(T('Tekrar dene'))}</button></div>` : `<div class="muted">${esc(T('Yükleniyor…'))}</div>`;
     if (!intel.error) loadIntel(false).then(() => intel.tab !== 'session' && renderIntel());

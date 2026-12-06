@@ -237,7 +237,7 @@ function renderItems() {
     });
     const missing = rows.filter((r) => gotOf(r.id, r.n) < r.n.total);
     const cost = missing.reduce((s, r) => s + (bestBuy(r.id)?.price || 0) * (r.n.total - gotOf(r.id, r.n)), 0);
-    $('itemsStatus').textContent = T('{n} eşya · {m} tanesi eksik · eksikleri almak ~{cost}', { n: rows.length, m: missing.length, cost: rub(cost) });
+    $('itemsStatus').textContent = T('{n} eşya türü gerekiyor · {m} türde eksik var · eksik adetleri almak ~{cost}', { n: rows.length, m: missing.length, cost: rub(cost) });
     html = rows.map((r) => needRow(r.id, r.n)).join('') || `<p class="muted pad">${T('Bu süzgeçte gereken eşya yok. Görev ve hideout seviyelerini girdiysen tebrikler!')}</p>`;
   } else if (idb.tab === 'keys') {
     const all = keyRows();
@@ -312,7 +312,7 @@ function haveRow(id) {
     <div class="nm"><b>${starBtn(id)}${esc(it.name)}${bellBtn(id)}</b><div class="tags">${tags.join('')}</div></div>
     <div class="have" title="${T('Topladığın')}">
       <button data-dec="${id}" title="${T('Bir azalt')}">−</button>
-      <span><b>${haveOf(id)}</b></span>
+      <span><i class="hv-l">${T('Elde')}</i> <b>${haveOf(id)}</b></span>
       <button data-inc="${id}" title="${T('Bir artır')}">+</button>
       ${firStepper(id, n.fir)}
     </div>
@@ -333,9 +333,9 @@ function needRow(id, n) {
   return `<div class="irow ${done ? 'done' : ''}" data-item="${id}">
     ${itemImg(id, 'ic')}
     <div class="nm"><b>${starBtn(id)}${esc(it.name)}${bellBtn(id)}</b><div class="tags">${tags.join('')}</div></div>
-    <div class="have" title="${T('Topladığın / gereken')}">
+    <div class="have" title="${T('Elde: bulduğun her kopya (FiR olsun olmasın) / gereken. FiR: raid’de bulunmuş olanlar.')}">
       ${n.fir && n.fir >= n.total ? '' : `<button data-dec="${id}" title="${T('Bir azalt')}">−</button>
-      <span><b>${have}</b>/${n.total || '?'}</span>
+      <span><i class="hv-l">${T('Elde')}</i> <b>${have}</b>/${n.total || '?'}</span>
       <button data-inc="${id}" title="${T('Bir artır')}">+</button>`}
       ${firStepper(id, n.fir)}
       <div class="bar"><i style="width:${pct}%"></i></div>
@@ -825,6 +825,7 @@ function wireItems() {
     const b = e.target.closest('button[data-itab]');
     if (!b) return;
     idb.tab = b.dataset.itab;
+    idb.selected = null; // the detail follows the new list
     localStorage.setItem('itemTab', idb.tab);
     renderItems();
   };
@@ -832,6 +833,7 @@ function wireItems() {
     const b = e.target.closest('[data-nf]');
     if (!b) return;
     idb.filter = b.dataset.nf;
+    idb.selected = null; // the detail follows the new list
     localStorage.setItem('itemFilter', idb.filter);
     renderItems();
   };
@@ -844,6 +846,7 @@ function wireItems() {
     const kf = e.target.closest('[data-kf]');
     if (kf) {
       idb.keyFilter = kf.dataset.kf;
+      idb.selected = null; // the detail follows the new list
       localStorage.setItem('keyFilter', idb.keyFilter);
       return renderItems();
     }

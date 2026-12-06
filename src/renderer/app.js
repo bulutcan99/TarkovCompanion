@@ -700,13 +700,15 @@ function questHtml(t, st, why) {
 }
 
 // The small grey line under a quest's name: trader (in mixed lists), level, map, Kappa, how many quests it opens, progress
+// Level a quest needs; starter quests (level 0/1) say "any level"
+const lvTxt = (t) => (t.minPlayerLevel > 1 ? T('Sv {n}', { n: t.minPlayerLevel }) : T('her seviye'));
 function metaHtml(t, st, why, objList, doneN, pctTxt, opens) {
   const parts = [];
   if (why || state.groupBy === 'map') parts.push(esc(t.trader?.name || ''));
-  if (t.minPlayerLevel) parts.push(T('Sv {n}', { n: t.minPlayerLevel }));
+  if (t.minPlayerLevel > 1) parts.push(T('Sv {n}', { n: t.minPlayerLevel }));
   if (t.map) parts.push(`<span class="mapchip${t.map.normalizedName === state.currentMap ? ' here' : ''}">${esc(t.map.name)}</span>`);
   if (t.kappaRequired) parts.push('<span class="kappa">Kappa</span>');
-  if (opens && st !== 'completed') parts.push(`<span class="opens" title="${esc(T('Bitince açılan görevler (dolaylı dahil)'))}">${T('{n} açar', { n: opens })}</span>`);
+  if (opens && st !== 'completed') parts.push(`<span class="opens" title="${esc(T('Bitince açılan görevler (dolaylı dahil)'))}">${T('{n} görev açar', { n: opens })}</span>`);
   // "1/3 objectives" reads better than a bare percentage; the weighted % is in the tooltip
   if (st === 'started' && objList.length) parts.push(`<span class="ocount" title="${esc(pctTxt)}">${esc(T('{done}/{total} hedef', { done: doneN, total: objList.length }))}</span>`);
   return parts.filter(Boolean).join(' · ');
@@ -844,6 +846,17 @@ async function setQuestWithChain(id, status) {
   renderAll();
 }
 
+// ---------- interface size (main window only, applied right away) ----------
+const uiZoom = () => +localStorage.getItem('uiZoom') || 1;
+if (IS_MAIN) {
+  if (uiZoom() !== 1) tq.setZoom?.(uiZoom()).catch(() => {});
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'setZoom') return;
+    localStorage.setItem('uiZoom', e.target.value);
+    tq.setZoom?.(+e.target.value).catch(() => {});
+  });
+}
+
 // ---------- window (modal) ----------
 function modal(title, bodyHtml, buttons) {
   return new Promise((resolve) => {
@@ -853,18 +866,32 @@ function modal(title, bodyHtml, buttons) {
       .map((b) => `<button data-choice="${b.id}" class="${b.primary ? 'primary' : b.danger ? 'danger' : ''}">${esc(b.label)}</button>`)
       .join('');
     $('modal').hidden = false;
+    const back = document.activeElement;
     const done = (v) => {
       $('modal').hidden = true;
       $('modalButtons').onclick = null;
+      $('modalClose').onclick = null;
       document.onkeydown = null;
+      back?.focus?.();
       resolve(v);
     };
+    $('modalClose').onclick = () => done(null);
+    // focus the first field, else the main button
+    const focusable = () => [...document.querySelectorAll('#modal .dialog :is(button, input, select, textarea, [tabindex]):not([disabled]):not([hidden])')].filter((el) => el.offsetParent);
+    setTimeout(() => ($('modalBody').querySelector('input:not([type=checkbox]):not([readonly]), select, textarea') || $('modalButtons').querySelector('.primary') || $('modalButtons').querySelector('button'))?.focus(), 0);
     $('modalButtons').onclick = (e) => {
       const c = e.target.closest('[data-choice]')?.dataset.choice;
       if (c) done(c);
     };
     document.onkeydown = (e) => {
-      if (e.key === 'Escape') done(null);
+      if (e.key === 'Tab') {
+        // keep Tab inside the dialog
+        const f = focusable();
+        if (!f.length) return;
+        const i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) (e.preventDefault(), f[f.length - 1].focus());
+        else if (!e.shiftKey && (i === -1 || i === f.length - 1)) (e.preventDefault(), f[0].focus());
+      } else if (e.key === 'Escape') done(null);
       else if (e.key === 'Enter' && e.target.matches?.('#modalBody input[data-enter]')) $('modalButtons').querySelector('.primary')?.click();
     };
   });
@@ -999,6 +1026,10 @@ async function openSettings() {
     <div class="set-pane" data-pane="general" ${tab === 'general' ? '' : 'hidden'}>
     <div class="field"><label>Language / Dil</label><select id="setUiLang"><option value="en" ${LANG === 'en' ? 'selected' : ''}>English</option><option value="tr" ${LANG === 'tr' ? 'selected' : ''}>Türkçe</option></select></div>
     <div class="field"><label>${T('Oyun modu (görev listesi ve ilerleme her mod için ayrı)')}</label><select id="setMode">${modeOpts}</select></div>
+    <div class="field"><label>${T('Arayüz boyutu')}</label><select id="setZoom">${[0.9, 1, 1.15, 1.3]
+      .map((z) => `<option value="${z}" ${uiZoom() === z ? 'selected' : ''}>${Math.round(z * 100)} %${z === 1 ? ' · ' + T('varsayılan') : ''}</option>`)
+      .join('')}</select><p class="muted">${T('Ana penceredeki her şeyi büyütür; hemen uygulanır.')}</p></div>
+    ${typeof alertOptionsHtml === 'function' ? alertOptionsHtml() : ''}
     <div class="field"><label>${T('Log klasörü (salt okunur)')}</label>
       <div class="line"><input type="text" id="setLogs" value="${esc(s.logsDir)}"/><button data-browse="setLogs">${T('Seç…')}</button></div>${info(s.info.logs)}</div>
     <div class="field"><label>${T('Ekran görüntüsü klasörü (salt okunur)')}</label>
@@ -1042,6 +1073,7 @@ async function openSettings() {
     { id: 'save', label: T('Kaydet'), primary: true },
   ]);
   if (typeof renderUpdateBox === 'function') renderUpdateBox();
+  if (typeof wireAlertOptions === 'function') wireAlertOptions($('modalBody'));
   $('modalBody').onclick = async (e) => {
     if (typeof updateClick === 'function' && updateClick(e)) return;
     if (e.target.dataset.settab) {
@@ -1267,6 +1299,19 @@ function renderShots() {
 
 function wire() {
   $('mapSelect').onchange = (e) => setMap(e.target.value, T('Elle seçildi'));
+  const mpMin = (on) => {
+    $('mapPanel').classList.toggle('min', on);
+    $('mapPanelMin').textContent = on ? '▾' : '▴';
+    $('mapPanelMin').setAttribute('aria-expanded', String(!on));
+  };
+  if ($('mapPanelMin')) {
+    mpMin(localStorage.getItem('mapPanelMin') === '1');
+    $('mapPanelMin').onclick = () => {
+      const on = !$('mapPanel').classList.contains('min');
+      localStorage.setItem('mapPanelMin', on ? '1' : '0');
+      mpMin(on);
+    };
+  }
   $('floorSelect').onchange = (e) => {
     $('autoFloor').checked = false;
     setFloor(e.target.value);
@@ -1355,6 +1400,7 @@ function wire() {
     }
   };
   $('posInfo').onclick = (e) => {
+    if ($('posInfo').dataset.nofolder) return openSettings();
     const el = e.target.closest('[data-posgo],[data-xfac],[data-nx]');
     if (!el || !map) return;
     if (el.dataset.posgo && state.lastPos) {

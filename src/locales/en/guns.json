@@ -222,6 +222,8 @@
   "{rounds} tur bitti · {steps} parça birleşimi denendi · şu ana kadar {n} en iyi dizilim": "{rounds} passes done · {steps} part combinations tried · {n} best builds so far",
   "Son tur iki dakika sınırına takıldı; ondan önceki turların sonuçları gösteriliyor.": "The last pass hit the two-minute limit; the results of the passes before it are shown.",
   "Hazır dizilimler": "Ready-made builds",
+  "Dizilim": "Build",
+  "Koşullar son aramandan kaldı": "Conditions from your last search",
   "del. {n}": "pen {n}",
   "Dizilimin yerleşimi": "Where each part goes",
   "Ergo {n}": "Ergo {n}",

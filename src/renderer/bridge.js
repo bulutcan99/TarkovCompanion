@@ -38,6 +38,7 @@
     i18n: window.__TQ_I18N__ || { lang: 'en', dict: {} },
     getTasks: (o) => call('data:tasks', o),
     getStatus: () => call('status:get'),
+    setZoom: (z) => call('ui:zoom', z),
     scanIcons: (ids) => call('scan:icons', ids).then((list) => (list || []).map((x) => ({ ...x, buf: bytes(x.buf) }))),
     scanIndexLoad: () => call('scan:indexLoad'),
     scanIndexSave: (d) => call('scan:indexSave', d),

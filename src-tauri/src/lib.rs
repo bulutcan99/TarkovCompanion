@@ -128,6 +128,12 @@ fn resolve_user_dir(app: &AppHandle) -> PathBuf {
 
 #[tauri::command]
 async fn ipc(window: WebviewWindow, channel: String, arg: Value) -> Result<Value, String> {
+    // Interface size (Settings → General): zooms only this window's page, like the browser zoom
+    if channel == "ui:zoom" {
+        let z = arg.as_f64().unwrap_or(1.0).clamp(0.8, 1.5);
+        window.set_zoom(z).map_err(|e| e.to_string())?;
+        return Ok(Value::Null);
+    }
     handlers::dispatch(window.label(), &channel, arg).await.map_err(|e| e.to_string())
 }
 

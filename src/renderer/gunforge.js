@@ -21,10 +21,10 @@ const FORGE_PLAN = [
 const FORGE_MAX_MS = 120000; // the worker starts no new pass after this long
 const FORGE_SLOW_MS = 8000; // nor a wider pass of a kind after one that took this long (the next is a few times slower)
 
-const fopt = Object.assign(
-  { sup: 'any', sight: 'any', tac: false, buyable: true, weight: false, barrel: '', mag: '', forced: [] },
-  JSON.parse(localStorage.getItem('gunForge') || '{}')
-);
+const FOPT_DEF = { sup: 'any', sight: 'any', tac: false, buyable: true, weight: false, barrel: '', mag: '', forced: [] };
+const fopt = Object.assign({ ...FOPT_DEF, forced: [] }, JSON.parse(localStorage.getItem('gunForge') || '{}'));
+// conditions left from an earlier search (shown with a Reset button)
+const forgeCustom = () => Object.keys(FOPT_DEF).some((k) => (k === 'forced' ? fopt.forced.length : String(fopt[k]) !== String(FOPT_DEF[k])));
 const fst = { busy: false, res: null, cap: 0, q: '', qmode: 'block' };
 const forgeSaveOpts = () => localStorage.setItem('gunForge', JSON.stringify(fopt));
 
@@ -260,7 +260,9 @@ function forgeHtml(gun) {
   const forced = fopt.forced.filter((id) => gunMod(id));
   const blocked = gs.blocked.filter((id) => gunMod(id));
   return `<div class="gb-meta fg">
-    <div class="fg-head"><b>${esc(T('Dizilim üretici'))}</b><span class="muted small">${esc(T('Ergonomi, tepme ve fiyat arasındaki en iyi dizilimleri bulur.'))}</span></div>
+    <div class="fg-head"><b>${esc(T('Dizilim üretici'))}</b><span class="muted small">${esc(T('Ergonomi, tepme ve fiyat arasındaki en iyi dizilimleri bulur.'))}</span>${
+      forgeCustom() ? `<span class="fg-reset small">${esc(T('Koşullar son aramandan kaldı'))} <button data-freset="1">${esc(T('Sıfırla'))}</button></span>` : ''
+    }</div>
     <div class="fg-grid2">
       <span class="fg-l">${esc(T('Susturucu'))}</span><div class="tabs seg">${seg('sup', 'any', T('Fark etmez'))}${seg('sup', 'yes', T('Olsun'))}${seg('sup', 'no', T('Olmasın'))}</div>
       <span class="fg-l">${esc(T('Nişangâh'))}</span><div class="tabs seg">${seg('sight', 'any', T('Fark etmez'))}${seg('sight', 'none', T('Yok'))}${seg('sight', 'close', T('Yakın (kolimatör)'))}${seg('sight', 'mid', T('Orta (≤4×)'))}${seg('sight', 'long', T('Uzak'))}</div>
@@ -357,7 +359,10 @@ function forgeClick(ds, gun) {
     renderGuns();
     return true;
   }
-  if (ds.fopt) {
+  if (ds.freset) {
+    Object.assign(fopt, FOPT_DEF, { forced: [] });
+    forgeSaveOpts();
+  } else if (ds.fopt) {
     fopt[ds.fopt] = ds.fval === 'true' ? true : ds.fval === 'false' ? false : ds.fval;
     forgeSaveOpts();
   } else if (ds.fsel != null && fst.shown?.[+ds.fsel]) {

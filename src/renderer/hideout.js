@@ -174,7 +174,7 @@ function renderBuild() {
       return `<div class="station ${ready ? 'ready' : ''}" id="st-${s.id}">
         <div class="top"><b>${esc(s.name)}</b>
           <span class="pips" title="${cur}/${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < cur ? 'on' : ''}"></i>`).join('')}</span>
-          <select data-station="${s.id}">${Array.from({ length: max + 1 }, (_, i) => `<option value="${i}" ${i === cur ? 'selected' : ''}>${i === 0 ? T('yok') : T('Sv {n}', { n: i })}</option>`).join('')}</select></div>
+          <select data-station="${s.id}">${Array.from({ length: max + 1 }, (_, i) => `<option value="${i}" ${i === cur ? 'selected' : ''}>${i === 0 ? T('Kurulmadı') : T('Sv {n}', { n: i })}</option>`).join('')}</select></div>
         ${curBonus.length ? `<div class="bonus now muted">${T('Şu an:')} ${curBonus.map((b) => esc(b.text)).join(' · ')}</div>` : ''}
         ${ready && next ? `<div class="readytag">${T('Koşullar tamam — sadece eşyalar')}</div>` : ''}
         ${body}${upgrade}</div>`;
@@ -182,7 +182,7 @@ function renderBuild() {
   const stripHtml = strip
     .sort((a, b) => ({ go: 0, items: 1, locked: 2, max: 3 })[a.state] - ({ go: 0, items: 1, locked: 2, max: 3 })[b.state])
     .map((x) => {
-      const tag = x.state === 'go' ? `<span class="pill ok">${T('Yükselt')}</span>` : x.state === 'items' ? `<span class="pill acc">${T('{n} eksik', { n: x.missing })}</span>` : x.state === 'max' ? `<span class="pill">${T('Maks')}</span>` : `<span class="pill">${T('Kilitli')}</span>`;
+      const tag = x.state === 'go' ? `<span class="pill ok">${T('Yükselt')}</span>` : x.state === 'items' ? `<span class="pill acc">${T('{n} eksik', { n: x.missing })}</span>` : x.state === 'max' ? `<span class="pill">${T('Maks')}</span>` : `<span class="pill">${x.cur ? T('Sv {n} kilitli', { n: x.cur + 1 }) : T('Kilitli')}</span>`;
       return `<button class="st-tile st-${x.state}" data-jump="${x.s.id}"><b>${esc(x.s.name)}</b><span class="muted small">${T('Sv {n}', { n: x.cur })} / ${x.max}</span>${tag}</button>`;
     })
     .join('');

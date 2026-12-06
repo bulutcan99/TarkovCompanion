@@ -8,6 +8,7 @@ function showPage(name) {
   page.current = name;
   if (IS_MAIN) localStorage.setItem('page', name);
   for (const b of document.querySelectorAll('#pageNav button')) b.classList.toggle('active', b.dataset.page === name);
+  if (typeof fitNav === 'function') fitNav();
   for (const s of document.querySelectorAll('main > .page')) s.hidden = s.id !== `page-${name}`;
   if (IS_MAIN && typeof setSide === 'function') setSide(sideCollapsedFor(name), false); // app.js: the quest panel per page
   if (name === 'map') map?.invalidateSize();
@@ -163,7 +164,7 @@ function renderTree() {
   $('suggest').innerHTML = sug.length
     ? `<b title="${esc(T('(alınabilir olanlar; en çok görev açan, Kappa için gereken, aktif görevlerinle aynı haritada olan önce)'))}">${T('Sıradaki önerilen görevler')}</b>
        <div class="sug-list">${sug
-         .map((s) => `<button data-reveal="${s.t.id}" class="sug"><b>${esc(s.t.name)}</b><span class="muted">${esc(s.t.trader?.name)} · ${T('Sv {n}', { n: s.t.minPlayerLevel ?? '-' })}</span><span class="why">${esc(s.reasons.join(' · ') || T('yan görev'))}</span></button>`)
+         .map((s) => `<button data-reveal="${s.t.id}" class="sug"><b>${esc(s.t.name)}</b><span class="muted">${esc(s.t.trader?.name)} · ${lvTxt(s.t)}</span><span class="why">${esc(s.reasons.join(' · ') || T('yan görev'))}</span></button>`)
          .join('')}</div>`
     : `<span class="muted">${T('Şu an alınabilir görev yok (veya seviyeni girmedin).')}</span>`;
 
@@ -220,7 +221,7 @@ function renderTree() {
       const hit = q && lc(t.name).includes(q);
       return `<div class="node s-${st}${hit ? ' hit' : ''}" data-reveal="${t.id}" style="left:${p.x}px;top:${p.y}px;width:${CARD_W}px;height:${CARD_H}px" title="${esc(STATUS_TR[st])}${outTip ? '\n' + T('Ayrıca gerekir:') + '\n' + esc(outTip) : ''}">
         <div class="nm">${esc(t.name)}</div>
-        <div class="mt">${T('Sv {n}', { n: t.minPlayerLevel ?? '-' })}${t.kappaRequired ? ' · Kappa' : ''}${t.map ? ' · ' + esc(t.map.name) : ''}${outside.length ? ` · <span class="ext">${T('+{n} başka tüccar', { n: outside.length })}</span>` : ''}</div>
+        <div class="mt">${lvTxt(t)}${t.kappaRequired ? ' · Kappa' : ''}${t.map ? ' · ' + esc(t.map.name) : ''}${outside.length ? ` · <span class="ext">${T('+{n} başka tüccar', { n: outside.length })}</span>` : ''}</div>
       </div>`;
     })
     .join('');
@@ -422,12 +423,60 @@ setInterval(() => {
   if (refetch && now - (page.lastTraderFetch || 0) > 300000) loadTraders(true).then(() => page.current === 'traders' && renderTraders());
 }, 1000);
 
+// Ctrl+digit opens the pages in the nav's order (Ctrl+0 = first); Guns is Ctrl+G
+const navPages = () => [...document.querySelectorAll('#pageNav button[data-page]')].map((b) => b.dataset.page);
+const navKey = (p) => {
+  const i = navPages().indexOf(p);
+  return i >= 0 && i <= 9 ? 'Ctrl+' + i : p === 'guns' ? 'Ctrl+G' : '';
+};
+// Tabs that don't fit go into a "More" menu instead of disappearing
+function fitNav() {
+  const nav = $('pageNav'), more = $('navMore');
+  if (!nav || !more) return;
+  const items = [...nav.children];
+  for (const el of items) el.hidden = false;
+  more.hidden = true;
+  const hidden = [];
+  if (nav.scrollWidth > nav.clientWidth + 1) {
+    more.hidden = false;
+    for (let i = items.length - 1; i >= 0 && nav.scrollWidth > nav.clientWidth + 1; i--) {
+      items[i].hidden = true;
+      if (items[i].dataset.page) hidden.unshift(items[i]);
+    }
+    // no separator right before the menu
+    for (let i = items.length - 1; i >= 0 && (items[i].hidden || items[i].classList.contains('nav-sep')); i--) items[i].hidden = true;
+  }
+  const cur = typeof page !== 'undefined' ? page.current : '';
+  $('navMoreBtn').classList.toggle('active', hidden.some((b) => b.dataset.page === cur));
+  $('navMoreMenu').innerHTML = hidden
+    .map((b) => `<button class="ov${b.dataset.page === cur ? ' on' : ''}" data-page="${b.dataset.page}">${esc(b.textContent)}${navKey(b.dataset.page) ? ` <kbd>${navKey(b.dataset.page)}</kbd>` : ''}</button>`)
+    .join('');
+}
+
 function wirePages() {
   if (!IS_MAIN) return;
   $('pageNav').onclick = (e) => {
     const b = e.target.closest('button[data-page]');
     if (b) showPage(b.dataset.page);
   };
+  for (const b of document.querySelectorAll('#pageNav button[data-page]')) {
+    const k = navKey(b.dataset.page);
+    if (k) b.title = k;
+  }
+  const mBtn = $('navMoreBtn'), mMenu = $('navMoreMenu');
+  const closeMore = () => ((mMenu.hidden = true), mBtn.setAttribute('aria-expanded', 'false'));
+  mBtn.onclick = (e) => {
+    e.stopPropagation();
+    mMenu.hidden = !mMenu.hidden;
+    mBtn.setAttribute('aria-expanded', String(!mMenu.hidden));
+  };
+  mMenu.onclick = (e) => {
+    const b = e.target.closest('button[data-page]');
+    if (b) (closeMore(), showPage(b.dataset.page));
+  };
+  document.addEventListener('click', (e) => !e.target.closest('#navMore') && closeMore());
+  new ResizeObserver(() => fitNav()).observe($('topbar'));
+  fitNav();
   $('page-tree').onclick = (e) => {
     const tb = e.target.closest('button[data-trader]');
     if (tb) {

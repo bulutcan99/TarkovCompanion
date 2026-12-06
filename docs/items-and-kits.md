@@ -12,7 +12,7 @@ Three tabs:
 Every row has a ☆ to add it to Watch. Right-click an item to watch it or set a price alert.
 
 ## Flea page
-The **Flea** page (Ctrl+9) lists your price alerts with the current flea price, your limit and whether the price is at or below it. Search an item to add an alert, or change and remove one. Prices are tarkov.dev's 24-hour flea average for the selected mode, checked when the app starts, every 30 minutes and when you set an alert; the app must be running (the tray is enough). It doesn't watch live listings.
+The **Flea market** page (Ctrl+6) lists your price alerts with the current flea price, your limit and whether the price is at or below it. Search an item to add an alert, or change and remove one. Prices are tarkov.dev's 24-hour flea average for the selected mode, checked when the app starts, every 30 minutes and when you set an alert; the app must be running (the tray is enough). It doesn't watch live listings.
 
 The detail panel on the right shows flea and trader prices, the flea fee, the best place to sell, value per slot, which quests and hideout levels want it, how to get it by barter, which quest unlocks buying it from a trader, and where it's used in barters and crafts.
 
@@ -53,7 +53,7 @@ The **Guns** page lists every weapon. **Caliber** groups them by caliber, **Clas
 
 Prices: **Only offers at my trader levels** uses the loyalty levels you set on the Traders page (and quest-locked offers only once the quest is done); untick **Flea market prices** to buy from traders only.
 
-Click a gun to open the builder. It starts from the gun's default build. It has two tabs: **Ready-made builds**, where you put the build together by hand, and **Build generator**, which searches for builds (below).
+Click a gun to open the builder. It starts from the gun's default build. It has two tabs: **Build**, where you put the build together by hand (and load a ready-made build), and **Build generator**, which searches for builds (below).
 
 - **Layout**: the build drawn around the gun's picture, each part in a box where it goes on the gun: sights, mounts, tactical devices and the charging handle above; barrel, muzzle, gas block, handguard and foregrip on the left; pistol grip, receiver and stock on the right; magazine and ammo below. Each box has the part's icon, short name and badges for its ergonomics (green when it adds, red when it takes away) and recoil (blue when it lowers recoil). Empty boxes show where a scope, muzzle device, stock, foregrip or tactical device could still go; a required slot left empty has a red border. Click a box to open that slot's part table in the slot list below.
 - **Stats**: bars for ergonomics, vertical and horizontal recoil, accuracy, muzzle velocity and weight, with the change from the build you compare with (the line on each bar). Ergonomics is the gun's plus every part's (0 to 100); recoil is the gun's times one plus the sum of the parts' recoil percentages, the same as tarkov.dev; the recoil with the chosen ammo is shown next to it. Accuracy is the sum of the parts' accuracy modifiers (the game's MOA formula isn't public, so the app doesn't guess it). Velocity is the ammo's speed changed by the gun's and the parts' velocity percentages. Pick the ammo under the bars.

@@ -676,7 +676,7 @@ function builderHtml(gun) {
       <button data-gundo="1" ${u?.fwd.length ? '' : 'disabled'} title="${esc(T('Yinele'))}" aria-label="${esc(T('Yinele'))}">↷</button>
     </div>
     <div class="gn-tabbar"><div class="tabs seg gn-tabs" role="tablist">${[
-      ['build', 'Hazır dizilimler'],
+      ['build', 'Dizilim'],
       ['forge', 'Dizilim üretici'],
     ]
       .map(([k, l]) => `<button role="tab" aria-selected="${gs.btab === k}" data-gbtab="${k}" class="${gs.btab === k ? 'active' : ''}">${esc(T(l))}</button>`)
@@ -827,6 +827,7 @@ function initGunsPage() {
     if (ds.gretry) gs.error = null;
     else if (ds.gun) {
       gs.gun = ds.gun;
+      gs.btab = 'build';
       gs.open = null;
       gs.pq = '';
       gs.cmp = '';

@@ -216,7 +216,6 @@ function kitShopHtml(lc) {
 function kitResultHtml(kit) {
   const lc = kitst.data.lastCheck;
   if (!lc || lc.kitId !== kit.id) return `<div class="muted small">${esc(T('Bu kit henüz kontrol edilmedi.'))}</div>`;
-  const ago = Math.max(1, Math.round((Date.now() - lc.at) / 60000));
   const found = lc.found || {};
   const rows = kit.items
     .map((x) => {
@@ -237,7 +236,7 @@ function kitResultHtml(kit) {
   const extra = Object.entries(found).filter(([id]) => !kit.items.some((x) => x.id === id) && !quest.some((q) => q.id === id) && itemOf(id));
   return `<div class="kt-res-head ${lc.missing.length ? 'bad' : 'ok'}">${
     lc.missing.length ? esc(T('{n} eksik', { n: lc.missing.length })) : esc(T('Kit tamam ✓'))
-  } <span class="muted small">· ${esc(T('{n} dk önce', { n: ago }))} · ${esc(lc.files.join(', '))}</span></div>
+  } <span class="muted small">· ${esc(sbAgo(lc.at))} · ${esc(lc.files.join(', '))}</span></div>
     <ul class="kt-res">${rows}</ul>
     ${lc.missing.length ? kitShopHtml(lc) : ''}
     ${qRows ? `<div class="label">${esc(T('Görev eşyaları ({map})', { map: qMapName }))}</div><ul class="kt-res">${qRows}</ul>` : ''}

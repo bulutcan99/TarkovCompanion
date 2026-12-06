@@ -40,7 +40,7 @@ Small windows that stay on top of the game (Borderless mode). They never take fo
 - **GPS** keeps the direction you face at the top, draws a line to the nearest active objective with distance and ▲/▼ floor difference, and a green dashed line to the nearest extract.
 - **Item finder** lets you type an item name and see what you need it for, and its price.
 
-### Hotkeys
+### Shortcuts
 | Key | Action |
 |---|---|
 | F10 | Minimap on/off |

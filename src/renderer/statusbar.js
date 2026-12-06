@@ -3,6 +3,17 @@
 // Main window only. Information is read from the main process; the game's files are only looked at, never modified.
 
 const sbState = { last: null, raidSince: null };
+// Empty pages say first what is missing (null until the first status arrives)
+function setupWarnHtml(kind) {
+  const s = sbState.last;
+  if (!s) return '';
+  if (kind === 'logs' && !s.logsOk)
+    return `<div class="setup-warn">⚠ <span>${T("Oyunun log klasörü bulunamadı; raid'ler, görev ilerlemesi ve oturum bilgisi loglardan okunur.")}</span><button data-opensettings="1">${T('Ayarları aç')}</button></div>`;
+  if (kind === 'shots' && !s.shotsOk)
+    return `<div class="setup-warn">⚠ <span>${T('Ekran görüntüsü klasörü bulunamadı; konum ekran görüntülerinden okunur.')}</span><button data-opensettings="1">${T('Ayarları aç')}</button></div>`;
+  return '';
+}
+document.addEventListener('click', (e) => e.target.closest('[data-opensettings]') && openSettings());
 
 function sbSet(id, cls, text, title) {
   const el = $(id);
@@ -30,6 +41,17 @@ async function sbTick() {
   }
   const prev = sbState.last;
   sbState.last = s;
+  if (IS_MAIN && (prev?.logsOk !== s.logsOk || prev?.shotsOk !== s.shotsOk)) {
+    // the empty pages' "folder not found" notice follows the status
+    const cur = typeof page !== 'undefined' ? page.current : '';
+    if (cur === 'raids' && typeof renderRaids === 'function') renderRaids();
+    if (cur === 'intel' && typeof renderIntel === 'function') renderIntel();
+    const pi = $('posInfo');
+    if (pi && !state.lastPos) {
+      if (!s.shotsOk) (pi.textContent = T('Ekran görüntüsü klasörü bulunamadı · Ayarlar'), pi.classList.add('bad'), (pi.dataset.nofolder = '1'));
+      else if (pi.dataset.nofolder) (pi.textContent = T('Konum bekleniyor: oyunda ekran görüntüsü tuşuna bas.'), pi.classList.remove('bad'), delete pi.dataset.nofolder);
+    }
+  }
   // Game / raid
   if (s.raid) {
     const start = typeof toMs === 'function' ? toMs(s.raid.start || s.raid.queued) : NaN;
@@ -81,9 +103,12 @@ function initStatusBar() {
     if (e.key === '?' || (e.key === 'F1' && !e.ctrlKey)) {
       e.preventDefault();
       showShortcutHelp();
-    } else if (e.ctrlKey && !e.shiftKey && /^[0-9]$/.test(e.key) && typeof showPage === 'function') {
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[0-9]$/.test(e.key) && typeof showPage === 'function') {
+      const p = navPages()[+e.key];
+      if (p) (e.preventDefault(), showPage(p));
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g' && typeof showPage === 'function') {
       e.preventDefault();
-      showPage(['overview', 'map', 'tree', 'items', 'hideout', 'traders', 'raids', 'intel', 'kits', 'flea'][+e.key]);
+      showPage('guns');
     }
   });
 }
@@ -100,8 +125,7 @@ async function showShortcutHelp() {
       [kbd('Ctrl+K'), T('Her şeyi ara (görev, eşya, harita, tüccar)')],
       [kbd('/'), T('Hızlı arama')],
       [kbd('Ctrl+B'), T('Görev panelini gizle / göster')],
-      [kbd('Ctrl+0'), T('Genel bakış')],
-      [`${kbd('Ctrl+1')} … ${kbd('9')}`, T('Sayfalar: Harita, Ağaç, Eşyalar, Hideout, Tüccarlar, Raid, Intel, Kitler, Bit pazarı')],
+      ...[...document.querySelectorAll('#pageNav button[data-page]')].filter((b) => navKey(b.dataset.page)).map((b) => [kbd(navKey(b.dataset.page)), esc(b.textContent)]),
       [kbd('?'), T('Bu yardım')],
       [kbd('Esc'), T('Pencereyi / aramayı kapat')],
     ])}</div>
