@@ -2,9 +2,9 @@ name: Release
 
 # Push a tag like v1.1.0 or v1.1.0-beta.1. The workflow builds the signed installer and
 # opens a DRAFT GitHub Release with the installer, its .sig file and latest.json.
-# Check the draft and publish it by hand; installed apps only see published releases.
-# Betas are NOT marked as pre-releases: installed apps look for updates at
-# releases/latest/download/latest.json, and GitHub's "latest" skips pre-releases.
+# Check the draft and publish it with publish-release.ps1; installed apps only see published releases.
+# That script publishes a stable version as "latest" and a beta as a pre-release, and copies its
+# latest.json to the beta-channel release (see docs/development.md, "Update channels").
 # Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one).
 
 on:
@@ -83,6 +83,11 @@ jobs:
             if ($end) { $rest[0..($end - 2)] } else { $rest }
           } else { @("Tarkov Companion $ver") }
           $notes += '', 'Install: download `TarkovCompanion-Setup-*.exe` and run it. Installed apps update themselves.'
+          $exe = Get-ChildItem dist -Filter 'TarkovCompanion-Setup-*.exe' | Select-Object -First 1
+          if ($exe) {
+            $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+            $notes += '', ('SHA-256 of {0}: `{1}`' -f $exe.Name, $hash)
+          }
           Set-Content -Path release-notes.md -Value $notes -Encoding utf8
 
       - name: Create draft release

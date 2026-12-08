@@ -35,6 +35,7 @@ More: [Privacy and safety](docs/privacy-and-safety.md).
 | **Guns** | Every weapon by caliber or class, with fire-mode and class filters and the price at your trader levels. A builder with stat bars (ergonomics, recoil, accuracy, velocity, weight), a part table per slot, undo, ready-made and saved builds, compare and share codes, and a build generator that charts the best ergonomics × recoil × price builds under your conditions (suppressor, scope, barrel, magazine, forced or blocked parts). |
 | **Items, hideout, traders** | What you still need, a watch list with targets, keys by map, which quest unlocks an item, hideout upgrades that take items off your counts, craft profit per hour, Bitcoin farm, restock timers, trader inventories, trader offers cheaper than the flea market, flea price alerts. |
 | **Raid history and Raid Intel** | Raids and time spent from the logs, queue times, server region and ping, boss spawn chances, ammo chart. |
+| **Season planner** | The current PvP season's rules and every personal modifier with its points; plan a build within the point budget, save it and share it as a code. |
 | **Squad and phone** | Share positions and needs with friends over your own network (no server), or view the map on your phone. |
 
 <p>
@@ -45,7 +46,7 @@ More: [Privacy and safety](docs/privacy-and-safety.md).
 
 ## Get it
 1. Download `TarkovCompanion-Setup-<version>.exe` from [Releases](https://github.com/bulutcan99/TarkovCompanion/releases).
-2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you: **More info → Run anyway**.
+2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you: **More info → Run anyway**. Each release lists the installer's SHA-256 if you want to check the download.
 3. The setup wizard asks for your level, reads your quests from the logs and, when the logs don't go back far enough, from screenshots of the Tasks screen; after that the logs keep things up to date.
 
 Updates are one click: the app checks GitHub Releases, tells you when a new version is out, and when you click Update it downloads it, verifies its signature, installs it and reopens.
@@ -58,10 +59,11 @@ Updates are one click: the app checks GitHub Releases, tells you when a new vers
 - [Hideout, traders, raids and Raid Intel](docs/hideout-traders-intel.md)
 - [Squad and phone map](docs/squad-and-phone.md)
 - [Privacy and safety](docs/privacy-and-safety.md)
+- [FAQ and troubleshooting](docs/faq.md)
 - [Development](docs/development.md): building, testing, releasing
 
 ## Contributing
-Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). In the app, **Settings → About → Report a bug** opens an issue. Security issues: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Limits
 The game doesn't log raid results (survived or killed), kills or the extract name, so those aren't shown. Position updates only when you take a screenshot; it isn't live.

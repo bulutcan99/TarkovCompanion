@@ -69,3 +69,11 @@ jobs:
         run: cargo test --workspace --exclude tarkov-companion --locked
       - name: Build app
         run: cargo build -p tarkov-companion --locked
+      - name: Smoke test (start the app, open every page)
+        timeout-minutes: 6
+        run: |
+          mkdir -p st/out st/ud st/shots st/logs
+          export TQ_SELFTEST="$(cygpath -w st/out)" TQ_USERDATA="$(cygpath -w st/ud)" TQ_SHOTS_DIR="$(cygpath -w st/shots)" TQ_LANG=en
+          export TQ_SELFTEST_EVAL="$(cygpath -w tests/smoke/pages.js)"
+          timeout 300 target/debug/tarkov-companion.exe || echo "app exited with $?"
+          node tests/smoke/check.js st/out

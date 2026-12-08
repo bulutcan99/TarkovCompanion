@@ -9,6 +9,7 @@
 | [Hideout, traders, raids and Raid Intel](hideout-traders-intel.md) | Builds, crafts, Bitcoin farm, timers, traders, raid history, bosses, ammo, voice alerts |
 | [Squad and phone map](squad-and-phone.md) | Sharing with friends without a server, the phone map |
 | [Privacy and safety](privacy-and-safety.md) | What the app reads, what it sends, file formats |
+| [FAQ and troubleshooting](faq.md) | Ban risk, SmartScreen, folders not found, OCR, bug reports, moving PCs, uninstalling |
 | [Development](development.md) | Project layout, building, tests, test mode, releasing |
 
 Other documents: [translations](i18n.md), [architecture](architecture.md), [research and roadmap (Turkish)](arastirma-yol-haritasi.md).

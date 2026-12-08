@@ -3,6 +3,13 @@
 ## Unreleased
 - **Season page** (new tab): the current PvP season from tarkov.dev, with its rules for everyone and every personal modifier (icon, effect, points, and which ones can't be picked together). Pick modifiers to plan a build: points start at zero, negative modifiers give points, positive ones cost them, and the page says when a build is short. Builds are kept per season, can be saved by name and shared as a short code. In Season mode, Overview shows your build. When Season 2 reaches tarkov.dev, the page shows it by itself.
 - The What's new card shows code and file names properly.
+- **Update channels:** you get stable versions only, unless you turn on **Settings → About → Get beta versions** (betas then arrive too). Release notes list the installer's SHA-256.
+- **Setup status** in Settings → About: whether the logs and screenshots folders, the quest and item data and the English OCR were found, each with what to do.
+- **Export / import profile** (was progress only): also your kits and the page settings kept in the window (saved builds and season builds, favourites, price alerts, filters). Folder paths stay out.
+- **Uninstall:** ticking *Delete the application data* now also removes `%APPDATA%\tarkov-yardimci` (progress, settings, backups, cache, logs). Unticked, it stays for a reinstall.
+- **Security:** a stricter content security policy for the windows; anything blocked is written to the app log.
+- **Docs:** an FAQ and troubleshooting page, a code of conduct and the code signing policy (for signing through SignPath Foundation, not applied for yet).
+- **CI:** every push now starts the app and opens every page; UI errors fail the build.
 
 ## 1.1.0-beta.18 (2026-12-08)
 - **Logs folder:** the game's Logs folder is found where the BSG launcher installed the game (read from its uninstall entry in the registry), not only on drive roots. If it isn't found, the setting stays empty and the app asks for it instead of pointing at a made-up path; a saved folder that no longer exists is replaced by the detected one.

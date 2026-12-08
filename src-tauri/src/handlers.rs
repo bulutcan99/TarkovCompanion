@@ -213,10 +213,14 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let r = tokio::task::spawn_blocking(move || d.blocking_save_file()).await?;
             match r.and_then(|p| p.into_path().ok()) {
                 Some(p) => {
+                    // the whole profile: progress, kits and the page settings the window keeps (builds, favourites,
+                    // price alerts, filters); folder paths stay out, they belong to this PC
                     let progress = ST.lock().progress.clone();
+                    let kits = read_json(&user_dir().join("kits.json")).unwrap_or(Value::Null);
                     write_json(
                         &p,
-                        &json!({ "app": "tarkov-yardimci", "exportedAt": chrono::Utc::now().to_rfc3339(), "progress": progress }),
+                        &json!({ "app": "tarkov-yardimci", "format": 2, "exportedAt": chrono::Utc::now().to_rfc3339(),
+                                 "progress": progress, "kits": kits, "ui": a.get("ui").cloned().unwrap_or(Value::Null) }),
                     )?;
                     json!({ "ok": true, "file": p.to_string_lossy() })
                 }
@@ -228,6 +232,7 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let r = tokio::task::spawn_blocking(move || d.blocking_pick_file()).await?;
             let Some(p) = r.and_then(|p| p.into_path().ok()) else { return Ok(json!({ "ok": false })) };
             let d = read_json(&p).unwrap_or(Value::Null);
+            let (kits, ui) = (d.get("kits").cloned(), d.get("ui").cloned());
             let prog = d.get("progress").cloned().unwrap_or(d);
             if !state::valid_progress(&prog) {
                 return Ok(json!({ "ok": false, "error": T!("Bu dosya Tarkov Companion ilerleme dosyası değil.") }));
@@ -236,7 +241,8 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             let mut st = ST.lock();
             st.progress = prog;
             state::progress_changed(&mut st, None);
-            json!({ "ok": true, "backup": backup })
+            // kits and page settings come back to the window, which restores them (kits:save, localStorage)
+            json!({ "ok": true, "backup": backup, "kits": kits, "ui": ui })
         }
         // the setup wizard starts over: a copy is kept first
         "progress:backup" => json!({ "backup": state::backup_progress("kurulum-oncesi") }),
@@ -548,6 +554,9 @@ fn settings_set(patch: &Value) -> Result<Value> {
     }
     if let Some(v) = patch.s("scanDisplay").filter(|m| *m == "tip" || *m == "window") {
         clean.insert("scanDisplay".into(), json!(v));
+    }
+    if let Some(v) = patch.get("betaUpdates").and_then(Value::as_bool) {
+        clean.insert("betaUpdates".into(), json!(v));
     }
     if let Some(v) = patch.get("cleanPositionShots").and_then(Value::as_bool) {
         clean.insert("cleanPositionShots".into(), json!(v));

@@ -6,6 +6,7 @@
   window.__tqErrors = [];
   const note = (m) => window.__tqErrors.length < 50 && window.__tqErrors.push(String(m).slice(0, 400));
   window.addEventListener('error', (e) => note(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+  document.addEventListener('securitypolicyviolation', (e) => note(`csp blocked ${e.violatedDirective}: ${e.blockedURI}`));
   window.addEventListener('unhandledrejection', (e) => note('promise: ' + (e.reason?.message || e.reason)));
   const ce = console.error.bind(console);
   console.error = (...a) => (note(a.map(String).join(' ')), ce(...a));
@@ -77,7 +78,7 @@
     updateDownload: () => call('update:download'),
     updateInstall: () => call('update:install'),
     tipSize: (h) => call('tip:size', h),
-    progressExport: () => call('progress:export'),
+    progressExport: (ui) => call('progress:export', { ui }),
     progressImport: () => call('progress:import'),
     progressReset: (o) => call('progress:reset', o),
     progressBackups: () => call('progress:backups'),
@@ -147,6 +148,7 @@
   setInterval(() => (logged = 0), 60000);
   const logErr = (m) => logged++ < 5 && call('app:log', String(m).slice(0, 600)).catch(() => {});
   window.addEventListener('error', (e) => logErr(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`));
+  document.addEventListener('securitypolicyviolation', (e) => logErr(`csp blocked ${e.violatedDirective}: ${e.blockedURI}`));
   window.addEventListener('unhandledrejection', (e) => logErr(`unhandled: ${e.reason?.stack || e.reason}`));
   // open https links in the default browser (Electron's setWindowOpenHandler)
   const origOpen = window.open;

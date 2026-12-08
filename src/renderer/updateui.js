@@ -51,8 +51,15 @@ function updateSectionHtml(st) {
   return `<div class="field" id="updBox"><label>${T('Güncellemeler')}</label>
     <div class="line"><span class="upd-msg muted"></span></div>
     <div class="line"><button data-upd="check">${T('Şimdi denetle')}</button><button data-upd="install" class="primary" hidden>${T('Şimdi güncelle')}</button></div>
+    <label class="check"><input type="checkbox" id="setBeta" ${st.betaUpdates ? 'checked' : ''}/> ${T('Beta sürümleri de al (yeni özellikler daha erken gelir, hata olabilir)')}</label>
     <p class="muted">${T('Uygulama yalnızca GitHub\'a en son sürümü sorar; hesabın ya da ilerlemen gönderilmez. Güncelleme oyuna dokunmaz, ilerlemen korunur.')}</p></div>`;
 }
+
+// the beta checkbox saves at once and checks again
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'setBeta') return;
+  tq.setSettings({ betaUpdates: e.target.checked }).then(() => tq.updateCheck());
+});
 
 function updateClick(e) {
   const a = e.target.dataset?.upd;

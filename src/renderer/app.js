@@ -1012,6 +1012,24 @@ async function confirmProgressReset() {
   if (r.ok) toast(T('{mode} ilerlemesi sıfırlandı. Yedek alındı.', { mode }), { type: 'ok', ms: 6000 });
 }
 
+// Settings → About: what the app needs, each with ✓ or what to do
+function setupHealthHtml() {
+  const st = typeof sbState !== 'undefined' ? sbState.last : null;
+  const ocr = typeof sbState !== 'undefined' ? sbState.ocr : null;
+  const rows = [
+    [st?.logsOk, T('Oyunun log klasörü'), st?.logsOk ? T('okunuyor') : T('bulunamadı: Genel ayarlarda seç')],
+    [st?.shotsOk, T('Ekran görüntüsü klasörü'), st?.shotsOk ? (st.lastShot ? T('son görüntü {ago}', { ago: sbAgo(st.lastShot) }) : T('bulundu, henüz görüntü yok')) : T('bulunamadı: Genel ayarlarda seç')],
+    [state.tasks.length > 0, T('Görev verisi (tarkov.dev)'), state.tasks.length ? T('{n} görev', { n: state.tasks.length }) : T('yüklenmedi: internet bağlantısını kontrol et')],
+    [typeof idb !== 'undefined' && !!idb.data, T('Eşya ve fiyat verisi'), typeof idb !== 'undefined' && idb.data ? T('yüklendi') : idb?.error ? T('alınamadı') : T('yükleniyor')],
+    [ocr ? ocr.english : null, T('İngilizce metin tanıma (OCR)'), ocr ? (ocr.english ? ocr.lang : T('yok: Windows Ayarlar → Dil ekle → English (United States)')) : '…'],
+  ];
+  return `<div class="field"><label>${T('Kurulum durumu')}</label><ul class="health">${rows
+    .map(([ok, name, note]) => `<li class="${ok === true ? 'ok' : ok === false ? 'bad' : 'muted'}"><span aria-hidden="true">${ok === true ? '✓' : ok === false ? '✗' : '…'}</span><b>${esc(name)}</b><span class="muted">${esc(note)}</span></li>`)
+    .join('')}</ul></div>`;
+}
+
+// Not part of an exported profile: this window's own state
+const PROFILE_SKIP = new Set(['page', 'lastVersion', 'wizardShown', 'uiZoom']);
 async function openSettings() {
   const s = await tq.getSettings();
   const ov = await tq.getOverlayState();
@@ -1043,7 +1061,7 @@ async function openSettings() {
     ${T('OneDrive "Belgeler" yedeği açıksa ekran görüntüleri buluta taşınıp okunamayabilir.')}</p>
     <div class="field"><label>${T('Kurulum')}</label><div class="line"><button data-rewizard="1">${T('Kurulum sihirbazını yeniden aç')}</button></div></div>
     <div class="field"><label>${T('İlerleme ve yedekler')}</label>
-      <div class="line"><button data-prog="export">${T('Dışa aktar…')}</button><button data-prog="import">${T('İçe aktar…')}</button><button data-prog="folder">${T('Yedek klasörü')}</button></div>
+      <div class="line"><button data-prog="export">${T('Profili dışa aktar…')}</button><button data-prog="import">${T('Profili içe aktar…')}</button><button data-prog="folder">${T('Yedek klasörü')}</button></div>
       <p class="muted">${T('Her gün ilk açılışta otomatik yedek alınır (son 10 gün). İçe aktarmadan ve sıfırlamadan önce de yedek alınır.')}</p>
       <div class="line"><button data-prog="reset" class="danger">${T('Yeni wipe / prestige: {mode} ilerlemesini sıfırla…', { mode: esc(MODE_TR[s.activeMode] || s.activeMode) })}</button></div></div>
     </div>
@@ -1061,6 +1079,7 @@ async function openSettings() {
       <div class="about-head"><img src="../assets/icon-64.png" alt="" width="40" height="40" /><div><b>Tarkov Companion</b> <span class="muted">v${esc(s.appVersion || '')}</span>
         <div class="muted small">${T('Ücretsiz, açık kaynak (MIT). Battlestate Games ile bağlantılı değildir.')}</div></div></div>
       ${typeof updateSectionHtml === 'function' ? updateSectionHtml(s) : ''}
+      ${setupHealthHtml()}
       <div class="field"><label>${T('Sorun mu var?')}</label>
         <div class="line"><button data-about="report">${T('Hata bildir')}</button><button data-about="diag">${T('Tanılama bilgisini kopyala')}</button><button data-about="logs">${T('Log klasörünü aç')}</button><button data-about="news">${T('Bu sürümde neler var')}</button></div>
         <p class="muted">${T("Hata bildir, GitHub'da yeni bir hata kaydı açar. Tanılama bilgisi (sürüm, Windows, bulunan klasörler, OCR dili, son log satırları) panoya kopyalanır; istersen kayda yapıştırırsın. Hiçbir şey kendiliğinden gönderilmez.")}</p></div>
@@ -1110,14 +1129,27 @@ async function openSettings() {
     }
     const prog = e.target.dataset.prog;
     if (prog === 'export') {
-      const r = await tq.progressExport();
-      if (r.ok) toast(T('İlerleme kaydedildi: {file}', { file: r.file }), { type: 'ok', ms: 6000 });
+      // page settings kept in this window (saved builds, favourites, alerts, filters) go along
+      const ui = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!PROFILE_SKIP.has(k)) ui[k] = localStorage.getItem(k);
+      }
+      const r = await tq.progressExport(ui);
+      if (r.ok) toast(T('Profil kaydedildi: {file}', { file: r.file }), { type: 'ok', ms: 6000 });
       return;
     }
     if (prog === 'import') {
       const r = await tq.progressImport();
-      if (r.ok) toast(T('İlerleme içe aktarıldı (önceki hâli yedeklendi)'), { type: 'ok', ms: 6000 });
-      else if (r.error) toast(r.error, { type: 'err' });
+      if (!r.ok) return r.error && toast(r.error, { type: 'err' });
+      if (r.kits && typeof r.kits === 'object') await tq.kitsSave(r.kits).catch(() => {});
+      if (r.ui && typeof r.ui === 'object') {
+        for (const [k, v] of Object.entries(r.ui)) if (!PROFILE_SKIP.has(k) && typeof v === 'string') localStorage.setItem(k, v);
+        // the pages read these at start: open the window again with them
+        toast(T('Profil içe aktarıldı (önceki ilerleme yedeklendi). Pencere yeniden yükleniyor…'), { type: 'ok', ms: 2500 });
+        return setTimeout(() => location.reload(), 1200);
+      }
+      toast(T('İlerleme içe aktarıldı (önceki hâli yedeklendi)'), { type: 'ok', ms: 6000 });
       return;
     }
     if (prog === 'folder') return tq.openBackups();

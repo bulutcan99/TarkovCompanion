@@ -49,11 +49,13 @@ The screenshots in these docs were made this way, on a demo profile.
 ## Releasing
 Releases are built by GitHub Actions ([release.yml](../.github/workflows/release.yml)):
 1. Bump the version in `src-tauri/tauri.conf.json`, `Cargo.toml` (`workspace.package.version`) and `package.json`, and add a section to `CHANGELOG.md`.
-2. Commit, then tag and push: `git tag v1.1.0` and `git push origin v1.1.0`. Betas (`v1.1.0-beta.1`) are published as normal releases, not pre-releases: installed apps find updates through GitHub's "latest release", which skips pre-releases.
+2. Commit, then tag and push: `git tag v1.1.0` and `git push origin v1.1.0`. A stable version has no suffix (`v1.1.0`); a beta has one (`v1.2.0-beta.1`).
 3. The workflow checks that the tag matches the version, runs the tests, builds the signed installer and opens a **draft** release with `TarkovCompanion-Setup-<version>.exe`, its `.sig` file and `latest.json`, with notes taken from the changelog.
-4. Check the draft and click **Publish**. Installed apps only see published releases.
+4. Check the draft, then publish it with `powershell -ExecutionPolicy Bypass -File publish-release.ps1 v1.1.0`. A stable version becomes GitHub's "latest" release; a beta becomes a pre-release. Either way its `latest.json` is copied to the `beta-channel` release.
 
-The workflow needs the repository secret `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and, if the key has a password, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Update channels: installed apps read `releases/latest/download/latest.json` (stable; GitHub's "latest" skips pre-releases). With **Settings → About → Get beta versions** on, they read `releases/download/beta-channel/latest.json` first, which always holds the newest published version, beta or stable.
+
+The workflow needs the repository secret `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and, if the key has a password, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The key file lives outside the repository (`%USERPROFILE%\.tauri\tarkov-companion.key`): never commit it, and keep a backup. If it's lost, installed apps can't accept new versions.
 
 To build locally instead, run `powershell -ExecutionPolicy Bypass -File build-installer.ps1`; it writes the same three files to `dist\` and you upload them by hand.
 

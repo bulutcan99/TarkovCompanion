@@ -1287,3 +1287,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 .sea-saved { display: inline-flex; }
 .sea-saved button:first-child { border-radius: 6px 0 0 6px; }
 .sea-x { border-radius: 0 6px 6px 0; padding: 0 8px; }
+
+/* Settings → About: setup health */
+.health { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.health li { display: grid; grid-template-columns: 18px 220px 1fr; gap: 8px; align-items: baseline; }
+.health li.ok > span:first-child { color: var(--ok); }
+.health li.bad > span:first-child, .health li.bad b { color: var(--bad); }

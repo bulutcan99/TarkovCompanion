@@ -82,13 +82,27 @@ pub fn init(_app: &AppHandle) {
     });
 }
 
+/// Update feeds. Stable: GitHub's "latest" release, which skips pre-releases. Beta: a fixed release ("beta-channel")
+/// whose latest.json is replaced each time a version is published (publish-release.ps1).
+const STABLE_FEED: &str = "https://github.com/bulutcan99/TarkovCompanion/releases/latest/download/latest.json";
+const BETA_FEED: &str = "https://github.com/bulutcan99/TarkovCompanion/releases/download/beta-channel/latest.json";
+/// Settings → About → "Get beta versions" (off by default)
+fn beta_channel() -> bool {
+    crate::state::ST.lock().settings.get("betaUpdates").and_then(Value::as_bool).unwrap_or(false)
+}
+
 pub async fn check() -> Value {
     if disabled_reason().is_some() || state_is("checking") || state_is("downloading") || state_is("ready") {
         return status();
     }
     set(json!({ "state": "checking", "error": null }));
     let res = async {
-        let updater = crate::app().updater_builder().build()?;
+        let mut b = crate::app().updater_builder();
+        if beta_channel() {
+            // the beta feed always holds the newest published version, beta or stable; the stable feed is the fallback
+            b = b.endpoints(vec![BETA_FEED.parse().expect("beta feed url"), STABLE_FEED.parse().expect("stable feed url")])?;
+        }
+        let updater = b.build()?;
         updater.check().await
     }
     .await;

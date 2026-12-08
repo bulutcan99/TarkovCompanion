@@ -22,18 +22,18 @@ Escape from Tarkov için ücretsiz, açık kaynak yardımcı. Ekran görüntüs�
 - Konum, harita, görev takibi, minimap, GPS, telefon haritası, görev ağacı, tüccarlar, hideout, eşya takibi, raid geçmişi tek uygulamada.
 - Her yerden arama (**Ctrl+K**), oyun üstünde **eşya bul** penceresi, haritada **raid planı**.
 
-## Kurulum ve çalıştırma
-- **Arkadaşlar için:** [Releases](https://github.com/bulutcan99/TarkovCompanion/releases) sayfasından `TarkovCompanion-Setup-<sürüm>.exe` dosyasını indir (ya da bir kere gönder); sonraki sürümler kendiliğinden gelir. Çift tıkla → kurulum klasörünü seç → masaüstü ve Başlat menüsü kısayolu oluşur. Program Ekle/Kaldır'dan kaldırılır; ilerleme (`%APPDATA%\tarkov-yardimci`) kaldırınca silinmez.
-  Dosya imzasız olduğu için Windows SmartScreen ilk açılışta "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**.
-- **Geliştirirken:** bu klasörde `npx tauri dev` (Rust araç zinciri gerekir: `winget install Rustlang.Rustup`). Arayüz `src/renderer`, uygulama `src-tauri`, iş mantığı `crates/` altındaki Rust kitaplıklarında.
-- **Kurulum dosyasını yeniden üretmek:** bu klasörde `powershell -ExecutionPolicy Bypass -File build-installer.ps1`. Çıktı `dist\` klasörüne yazılır: kurulum `.exe`, imzası `.exe.sig` ve `latest.json`. Sürümü `src-tauri\tauri.conf.json` içindeki `version` belirler (`Cargo.toml` içindeki `workspace.package.version` ile aynı tut). Kurulum sihirbazının görselleri `build\make-installer-art.ps1` ile üretilir.
-- **Güncelleme:** Kurulu uygulama açılıştan birkaç saniye sonra, sonra da 30 dakikada bir GitHub Releases'tan `latest.json` dosyasını okur. Yeni sürüm varsa bir Windows bildirimi (raid bitene kadar bekletilir), **Şimdi güncelle** düğmeli bir mesaj ve durum çubuğunda yeşil **Güncelle** düğmesi çıkar. Kullanıcı tıklayana kadar hiçbir şey indirilmez; tıklayınca güncelleme indirilir, imzası denetlenir, kurulur ve uygulama yeniden açılır. İlerleme korunur. Ayarlar → Gizlilik ve hakkında bölümünde **Şimdi denetle** düğmesi var.
-  - **İmza anahtarı:** güncellemeler `%USERPROFILE%\.tauri\tarkov-companion.key` ile imzalanır, açık anahtar `tauri.conf.json` içindedir. Bu dosyayı **asla** depoya koyma ve yedekle: kaybolursa kurulu uygulamalar yeni sürümleri kabul etmez.
-  - **Yeni sürüm yayınlamak:**
-    1. `src-tauri\tauri.conf.json` ve `Cargo.toml` içindeki sürümü artır (ör. 1.1.0 → 1.1.1).
-    2. `build-installer.ps1` ile derle.
-    3. GitHub'da `v1.1.1` etiketiyle yeni bir Release aç.
-    4. `dist\` içindeki **üç dosyayı** yükle: `TarkovCompanion-Setup-1.1.1.exe`, `TarkovCompanion-Setup-1.1.1.exe.sig` ve `latest.json`. `latest.json` olmadan uygulamalar yeni sürümü göremez.
+## Kurulum
+1. [Releases](https://github.com/bulutcan99/TarkovCompanion/releases) sayfasından `TarkovCompanion-Setup-<sürüm>.exe` dosyasını indir ve çalıştır. Masaüstü ve Başlat menüsü kısayolu oluşur.
+2. Kurulum dosyası henüz bir sertifikayla imzalı değil, bu yüzden Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**. Her sürümün notlarında kurulum dosyasının SHA-256 özeti var; istersen indirdiğin dosyayı onunla karşılaştırabilirsin.
+3. İlk açılışta kurulum sihirbazı açılır (aşağıda).
+
+**Güncellemeler:** Uygulama açılışta ve 30 dakikada bir GitHub'a yeni sürüm sorar. Yeni sürüm varsa haber verir; sen **Şimdi güncelle**'ye basana kadar hiçbir şey indirilmez. Güncelleme indirilir, imzası denetlenir, kurulur ve uygulama yeniden açılır; ilerlemen korunur. Güncellemeden sonra bir kez "Yenilikler" kartı çıkar. Yalnızca kararlı sürümler gelir; beta sürümleri istersen **Ayarlar → Hakkında → Beta sürümleri de al**.
+
+**Kaldırma:** Windows Ayarlar → Uygulamalar. Kaldırıcıda **uygulama verilerini sil** kutusunu işaretlersen ilerlemen ve ayarların da (`%APPDATA%	arkov-yardimci`) silinir; işaretlemezsen yeniden kurduğunda kaldığın yerden devam edersin.
+
+**Sorun mu var?** [SSS ve sorun giderme](docs/faq.md) (İngilizce). Uygulamada **Ayarlar → Hakkında → Kurulum durumu** neyin bulunduğunu gösterir; **Hata bildir** GitHub'da bir hata kaydı açar.
+
+Geliştirme ve sürüm çıkarma: [docs/development.md](docs/development.md).
 
 ## Kullanım
 İlk açılışta **kurulum sihirbazı** açılır: klasörler, seviye ve görevlerin: önce loglardan, loglar yetmezse Görevler ekranının ekran görüntüleriyle (önceki zincir otomatik tamamlanır). Sonra açmak için sol paneldeki **Kurulum sihirbazı** düğmesi.
