@@ -394,6 +394,7 @@ function seasonHtml() {
   return `<div class="ov-sec ov-box"><div class="label">${T('Sezon')}</div>
     <div class="ov-facts"><div><span class="label">${T('Bitişe kalan')}</span><b class="${left < 7 * 864e5 ? 'bad' : ''}">${left > 0 ? T('{d} gün {h} sa', { d: days, h: hours }) : T('Bitti')}</b></div>
     <div><span class="label">${T('Bitiş')}</span><b>${new Date(end).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></div></div>
+    ${typeof seasonBuildLine === 'function' ? seasonBuildLine() : ''}
     <p class="muted small">${T('Sezon tarihleri tarkov.dev verisinden.')}</p></div>`;
 }
 

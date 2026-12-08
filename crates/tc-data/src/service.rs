@@ -132,6 +132,41 @@ pub async fn season(force: bool) -> Result<Value> {
     Ok(json!({ "start": d.get("start"), "end": d.get("end") }))
 }
 
+/// data:seasonPerks — the current PvP season's modifiers with their names (json.tarkov.dev/pvp-season/season and its
+/// translation file season_<lang>, English when that language has none); 6 hours.
+/// `{ id, name, start, end, common: [perk], personal: [perk] }`, perk = `{ id, name, description, points, exclusive: [id], image }`.
+/// points: what the perk costs (< 0) or gives (> 0) in the season's point budget; common ones are season-wide rules (null).
+pub async fn season_perks(lang: &str, force: bool) -> Result<Value> {
+    let v = raw_json("season.json".into(), "pvp-season/season".into(), age(force, 6 * HOUR)).await?;
+    let tr = match raw_json(format!("season_{lang}.json"), format!("pvp-season/season_{lang}"), age(force, 6 * HOUR)).await {
+        Ok(t) if lang != "en" => t,
+        _ => raw_json("season_en.json".into(), "pvp-season/season_en".into(), age(force, 6 * HOUR)).await.unwrap_or(Value::Null),
+    };
+    let tr = js::data(&tr).cloned().unwrap_or(Value::Null);
+    let t = |k: Option<&Value>| -> Value {
+        let k = k.and_then(Value::as_str).unwrap_or("");
+        tr.get(k).cloned().unwrap_or_else(|| json!(k))
+    };
+    let d = js::data(&v).cloned().unwrap_or(Value::Null);
+    let perks = |group: &str| -> Vec<Value> {
+        arr(d.get("perks").and_then(|p| p.get(group)))
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.get("id"), "name": t(p.get("name")), "description": t(p.get("description")),
+                    "points": p.get("points"),
+                    "exclusive": arr(p.get("exclusiveToPerks")).iter().filter_map(|e| e.get("id").or(Some(e))).cloned().collect::<Vec<_>>(),
+                    "image": p.get("imageLink"),
+                })
+            })
+            .collect()
+    };
+    Ok(json!({
+        "id": d.get("id"), "name": t(d.get("name")), "start": d.get("start"), "end": d.get("end"),
+        "common": perks("common"), "personal": perks("personal"),
+    }))
+}
+
 /// data:serverStatus — EFT server status as tarkov.dev reports it: `{ general: {status, message}, services: [{name, status}] }`
 /// (status 0 = OK, 1 = updating, 2 = issues, 3 = down); 5 minutes
 pub async fn server_status(force: bool) -> Result<Value> {

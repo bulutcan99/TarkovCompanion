@@ -22,6 +22,7 @@ function showPage(name) {
   if (name === 'kits') renderKits(); // kitsui.js
   if (name === 'flea') renderFlea(); // flea.js
   if (name === 'guns') renderGuns(); // guns.js
+  if (name === 'season') renderSeason(); // season.js
 }
 
 // Refresh the open page when the quest list/progress changes (app.js renderQuests calls this)

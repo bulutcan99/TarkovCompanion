@@ -1258,3 +1258,32 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 .whatsnew { margin: 0; padding-left: 18px; max-height: 60vh; overflow: auto; line-height: 1.45; }
 .whatsnew li { margin: 4px 0; }
 .whatsnew ul { padding-left: 18px; }
+
+/* Season page: rules and the modifier planner */
+.sea-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
+.sea-wrap h2 { margin: 0; }
+.sea-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.sea-mode { max-width: 420px; margin: 0; }
+.sea-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.sea-rule { display: flex; gap: 10px; align-items: flex-start; background: var(--well); border-radius: var(--r-sm); padding: 10px; }
+.sea-rule img, .sea-perk img { border-radius: 6px; flex: none; background: var(--chip); }
+.sea-planbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.sea-planbar .tabs { margin-left: auto; }
+.sea-sum { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
+.sea-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
+.sea-sum.bad b:last-child { color: var(--bad); }
+.sea-perks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.sea-perk { display: flex; gap: 10px; align-items: flex-start; text-align: left; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px; color: var(--text); cursor: pointer; font: inherit; }
+.sea-perk:hover { background: var(--hover); }
+.sea-perk.on { border-color: var(--accent-line); background: var(--accent-soft); }
+.sea-perk.blocked { opacity: .45; }
+.sea-noimg { width: 40px; height: 40px; flex: none; }
+.sea-txt { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.sea-ex { color: var(--muted); font-style: italic; }
+.sea-pts { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.sea-perk.pos .sea-pts { color: var(--ok); }
+.sea-perk.neg .sea-pts { color: var(--bad); }
+.sea-builds { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sea-saved { display: inline-flex; }
+.sea-saved button:first-child { border-radius: 6px 0 0 6px; }
+.sea-x { border-radius: 0 6px 6px 0; padding: 0 8px; }

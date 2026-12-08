@@ -91,7 +91,7 @@ async function initUpdateUi(st) {
 // "What's new" once after an update: this version's CHANGELOG lines (English, as written in CHANGELOG.md).
 // A fresh install only remembers the version; the setup wizard comes first there.
 function changelogHtml(lines) {
-  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
   let html = '<ul class="whatsnew">';
   let sub = false;
   for (const l of lines) {
