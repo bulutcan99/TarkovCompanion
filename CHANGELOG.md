@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-08)
+The first stable version. Everyone on a beta moves to it by itself; from now on betas come only with Settings → About → Get beta versions turned on.
+
 - **Season page** (new tab): the current PvP season from tarkov.dev, with its rules for everyone and every personal modifier (icon, effect, points, and which ones can't be picked together). Pick modifiers to plan a build: points start at zero, negative modifiers give points, positive ones cost them, and the page says when a build is short. Builds are kept per season, can be saved by name and shared as a short code. In Season mode, Overview shows your build. When Season 2 reaches tarkov.dev, the page shows it by itself.
 - The What's new card shows code and file names properly.
 - **Update channels:** you get stable versions only, unless you turn on **Settings → About → Get beta versions** (betas then arrive too). Release notes list the installer's SHA-256.
@@ -11,7 +13,7 @@
 - **Docs:** an FAQ and troubleshooting page, a code of conduct and the code signing policy (for signing through SignPath Foundation, not applied for yet).
 - **CI:** every push now starts the app and opens every page; UI errors fail the build.
 
-## 1.1.0-beta.18 (2026-12-08)
+Also in 1.1.0 (first shipped as 1.1.0-beta.18, which was never published):
 - **Logs folder:** the game's Logs folder is found where the BSG launcher installed the game (read from its uninstall entry in the registry), not only on drive roots. If it isn't found, the setting stays empty and the app asks for it instead of pointing at a made-up path; a saved folder that no longer exists is replaced by the detected one.
 - **Bug reports:** Settings → About has **Report a bug** (opens a GitHub issue with the version and game mode filled in), **Copy diagnostics** (versions, Windows, whether the folders were found, the OCR language and the last log lines, with your profile folder hidden) and **Open log folder**. The app now keeps its own log (`%APPDATA%\tarkov-yardimci\logs\app.log`, about 1 MB) with its errors and crashes; nothing is sent by itself.
 - **What's new:** after an update, the app shows what changed in the new version once (also under Settings → About), and the update notes carry the changelog.
