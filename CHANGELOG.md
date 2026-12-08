@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0-beta.18 (2026-12-08)
 - **Logs folder:** the game's Logs folder is found where the BSG launcher installed the game (read from its uninstall entry in the registry), not only on drive roots. If it isn't found, the setting stays empty and the app asks for it instead of pointing at a made-up path; a saved folder that no longer exists is replaced by the detected one.
 - **Bug reports:** Settings → About has **Report a bug** (opens a GitHub issue with the version and game mode filled in), **Copy diagnostics** (versions, Windows, whether the folders were found, the OCR language and the last log lines, with your profile folder hidden) and **Open log folder**. The app now keeps its own log (`%APPDATA%	arkov-yardimcilogsapp.log`, about 1 MB) with its errors and crashes; nothing is sent by itself.
 - **What's new:** after an update, the app shows what changed in the new version once (also under Settings → About), and the update notes carry the changelog.

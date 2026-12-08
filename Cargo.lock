@@ -4049,7 +4049,7 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 
 [[package]]
 name = "tarkov-companion"
-version = "1.1.0-beta.17"
+version = "1.1.0-beta.18"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4475,7 +4475,7 @@ dependencies = [
 
 [[package]]
 name = "tc-core"
-version = "1.1.0-beta.17"
+version = "1.1.0-beta.18"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4492,7 +4492,7 @@ dependencies = [
 
 [[package]]
 name = "tc-data"
-version = "1.1.0-beta.17"
+version = "1.1.0-beta.18"
 dependencies = [
  "anyhow",
  "once_cell",
@@ -4507,7 +4507,7 @@ dependencies = [
 
 [[package]]
 name = "tc-logs"
-version = "1.1.0-beta.17"
+version = "1.1.0-beta.18"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4521,7 +4521,7 @@ dependencies = [
 
 [[package]]
 name = "tc-net"
-version = "1.1.0-beta.17"
+version = "1.1.0-beta.18"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4547,7 +4547,7 @@ dependencies = [
 
 [[package]]
 name = "tc-vision"
-version = "1.1.0-beta.17"
+version = "1.1.0-beta.18"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
