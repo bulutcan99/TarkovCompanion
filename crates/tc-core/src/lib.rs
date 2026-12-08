@@ -1,5 +1,6 @@
 //! Shared helpers (not dependent on Tauri): JSON files, time, HTTP, cached downloads, i18n.
 //! RULE: never touch the game process, memory, network traffic or BattlEye. The game's files are only read.
+pub mod applog;
 pub mod i18n;
 
 use anyhow::{anyhow, Result};

@@ -32,6 +32,7 @@ function sbAgo(ms) {
 }
 
 async function sbTick() {
+  if (!sbState.ocr && tq.ocrInfo) tq.ocrInfo().then((o) => (sbState.ocr = o)).catch(() => (sbState.ocr = { english: true }));
   if (!sbState.keys) tq.getOverlayState().then((o) => (sbState.keys = o.keys)).catch(() => {});
   let s;
   try {
@@ -76,6 +77,9 @@ async function sbTick() {
     const ix = scIndexStatus();
     const el = sbScan;
     if (ix.total) sbSet('sbScan', 'warn', T('Eşya tanıma hazırlanıyor %{p}', { p: Math.round((ix.done / ix.total) * 100) }), T('tarkov.dev ızgara resimleri bir kereliğine indiriliyor'));
+    else if (ix.size && sbState.ocr && !sbState.ocr.english)
+      // without an English recognizer the names are read worse: say how to add it
+      sbSet('sbScan', 'warn', T('Tanıma: İngilizce OCR yok'), T('Windows İngilizce metin tanıma paketi kurulu değil ({lang} kullanılıyor); eşya, görev ve kit okuması daha zayıf olur. Ekle: Windows Ayarlar → Saat ve dil → Dil ve bölge → Dil ekle → English (United States).', { lang: sbState.ocr.lang || '?' }));
     else if (ix.size) sbSet('sbScan', 'ok', T('Tanıma hazır · {key}', { key: showAccel((sbState.keys || {}).scanItem) || 'F3' }), T('Oyunda imleci bir eşyanın üstüne getir ve tuşa bas'));
     else if (el) el.hidden = false;
   }

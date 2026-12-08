@@ -25,6 +25,7 @@ Everything is on your PC in `%APPDATA%\tarkov-yardimci`:
 - `progress.json`: quests, objectives, hideout, items (per game mode)
 - `raids.json`: raid history
 - `settings.json`, `markers`, `kits`, `backups\`, `cache\` (tarkov.dev data and item icons)
+- `logs\app.log`: the app's own errors (about 1 MB; two older files are kept), for bug reports. Nothing in it is sent anywhere. **Settings → About → Copy diagnostics** puts a summary on your clipboard for you to paste into a report: versions, whether the folders were found, the OCR language and the last log lines, with your profile folder written as `%USERPROFILE%`.
 
 ## Verified file formats (Tarkov 1.3.5.1)
 - Screenshot: `2026-09-17[23-24]_209.82, 4.66, 309.25_-0.00047, -0.99960, 0.02335, -0.01596_13.81 (0).png` → date[HH-MM]_x, y, z_rotation (quaternion)_…

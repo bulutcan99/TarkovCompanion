@@ -18,7 +18,7 @@ static DICT: Lazy<Map<String, Value>> = Lazy::new(|| {
         let text = f.contents_utf8().unwrap_or("").trim_start_matches('\u{feff}');
         match serde_json::from_str::<Map<String, Value>>(text) {
             Ok(m) => out.extend(m),
-            Err(e) => eprintln!("[i18n] could not read {}: {e}", f.path().display()),
+            Err(e) => crate::applog::error("i18n", format!("could not read {}: {e}", f.path().display())),
         }
     }
     out

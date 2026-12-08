@@ -56,15 +56,46 @@ pub fn documents_dir() -> Option<PathBuf> {
     use tauri::Manager;
     crate::APP.get().and_then(|a| a.path().document_dir().ok())
 }
+/// Where the BSG launcher installed the game, from its uninstall entry in the registry (read only).
+#[cfg(windows)]
+fn launcher_install_dir() -> Option<PathBuf> {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let mut buf = [0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\EscapeFromTarkov"),
+            w!("InstallLocation"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut len),
+        )
+    };
+    if r.is_err() {
+        return None;
+    }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let s = String::from_utf16_lossy(&buf[..n]);
+    (!s.trim().is_empty()).then(|| PathBuf::from(s.trim()))
+}
+#[cfg(not(windows))]
+fn launcher_install_dir() -> Option<PathBuf> {
+    None
+}
+/// The game's Logs folder: where the launcher says the game is, else the usual places on every drive
 pub fn detect_logs_dir() -> Option<PathBuf> {
-    log_candidates().into_iter().find(|p| p.is_dir())
+    launcher_install_dir().map(|d| d.join("Logs")).filter(|p| p.is_dir()).or_else(|| log_candidates().into_iter().find(|p| p.is_dir()))
 }
 pub fn detect_shots_dir() -> Option<PathBuf> {
     screenshot_candidates().into_iter().find(|p| p.is_dir())
 }
 fn default_settings() -> Map<String, Value> {
     let shots = detect_shots_dir().unwrap_or_else(|| screenshot_candidates()[0].clone());
-    let logs = detect_logs_dir().unwrap_or_else(|| PathBuf::from("E:\\Battlestate Games\\Escape from Tarkov\\Logs"));
+    // not found: left empty, so the setup wizard and the Raids page ask for it
+    let logs = detect_logs_dir().unwrap_or_default();
     let mut m = Map::new();
     m.insert("screenshotsDir".into(), json!(shots.to_string_lossy()));
     m.insert("logsDir".into(), json!(logs.to_string_lossy()));
@@ -77,6 +108,14 @@ pub fn load() {
     let mut s = default_settings();
     if let Some(Value::Object(saved)) = read_json(&settings_file()) {
         s.extend(saved);
+    }
+    // A saved Logs folder that no longer exists (the game moved, or an old default that never existed here):
+    // use the detected one instead, so the logs are read without a trip to Settings
+    let saved_logs = s.get("logsDir").and_then(Value::as_str).map(PathBuf::from);
+    if !saved_logs.as_ref().is_some_and(|p| p.is_dir()) {
+        if let Some(d) = detect_logs_dir() {
+            s.insert("logsDir".into(), json!(d.to_string_lossy()));
+        }
     }
     if let Ok(d) = std::env::var("TQ_SHOTS_DIR") {
         s.insert("screenshotsDir".into(), json!(d));

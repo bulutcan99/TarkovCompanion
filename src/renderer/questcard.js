@@ -1,7 +1,7 @@
 'use strict';
 /* global tq, state, $, esc, questFocus, focusQuest, IS_MAIN */
 // The card for the quest in focus on the map: its objectives as steps (click one to show it) and the photos from
-// the quest's guide on the Tarkov wiki (fetched only when a quest is opened, cached for 7 days; CC BY-SA, with a link back).
+// the quest's guide on the Tarkov wiki (fetched only when a quest is opened, cached for 7 days; CC BY-NC-SA, with a link back).
 
 const wikiGuides = new Map(); // wikiLink → { state: 'loading' | 'ok' | 'none' | 'error', steps }
 
@@ -129,7 +129,7 @@ function renderFocusBar(t) {
       .join('')}</div>`;
   }
   const src = t.wikiLink
-    ? `<div class="qc-src">${esc(T('Fotoğraflar: Escape from Tarkov Wiki (CC BY-SA)'))} · <a href="#" data-qcwiki>${esc(T("Wiki'de aç"))}</a></div>`
+    ? `<div class="qc-src">${esc(T('Fotoğraflar: Escape from Tarkov Wiki (CC BY-NC-SA)'))} · <a href="#" data-qcwiki>${esc(T("Wiki'de aç"))}</a></div>`
     : '';
   bar.classList.toggle('min', min);
   bar.innerHTML = `<div class="qc-head"><span class="qf-t"><b>${esc(t.name)}</b>${o ? `<small>${esc(o.description)}</small>` : ''}</span>${
@@ -198,7 +198,7 @@ function openGuidePhoto(k) {
   const quick = wikiImgDone.get(bigU) || wikiImgDone.get(wikiSized(p.src, 240)); // the small one at once, the large when it arrives
   box.innerHTML = `<figure><img data-wsrc="${esc(bigU)}" ${quick ? `src="${quick}"` : ''} class="${wikiImgDone.has(bigU) ? '' : 'lowres'}" alt="${esc(p.cap)}"/><figcaption><b>${esc(p.cap)}</b>${
     p.step.text ? `<p>${esc(p.step.text)}</p>` : ''
-  }<small>${k + 1} / ${list.length} · ${esc(T('Fotoğraflar: Escape from Tarkov Wiki (CC BY-SA)'))}</small></figcaption></figure>
+  }<small>${k + 1} / ${list.length} · ${esc(T('Fotoğraflar: Escape from Tarkov Wiki (CC BY-NC-SA)'))}</small></figcaption></figure>
   <button class="gp-nav prev" data-gp="prev" aria-label="${esc(T('Önceki'))}">‹</button><button class="gp-nav next" data-gp="next" aria-label="${esc(T('Sonraki'))}">›</button>
   <button class="gp-x" data-gpclose aria-label="${esc(T('Kapat'))}">✕</button>`;
   const img = box.querySelector('img');

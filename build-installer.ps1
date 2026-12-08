@@ -34,10 +34,14 @@ $name = "TarkovCompanion-Setup-$ver.exe"
 Copy-Item $exe.FullName (Join-Path $dist $name) -Force
 Copy-Item "$($exe.FullName).sig" (Join-Path $dist "$name.sig") -Force
 
+# update notes: this version's section of CHANGELOG.md (the updater can show them)
+$cl = Get-Content (Join-Path $root 'CHANGELOG.md') -Encoding UTF8
+$at = [array]::FindIndex($cl, [Predicate[string]] { param($l) $l -like "## $ver *" -or $l -eq "## $ver" })
+$notes = if ($at -ge 0) { ($cl[($at + 1)..($cl.Count - 1)] | ForEach-Object -Begin { $stop = $false } -Process { if ($_ -like '## *') { $stop = $true }; if (-not $stop -and $_.Trim()) { $_ } }) -join "`n" } else { "Tarkov Companion v$ver" }
 $repo = 'bulutcan99/TarkovCompanion'
 $latest = [ordered]@{
   version   = $ver
-  notes     = "Tarkov Companion v$ver"
+  notes     = $notes
   pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   platforms = [ordered]@{
     'windows-x86_64' = [ordered]@{

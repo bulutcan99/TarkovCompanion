@@ -41,7 +41,7 @@ pub fn emit<S: Serialize + Clone>(channel: &str, payload: S, except: Option<&str
             None => app.emit(channel, payload),
         };
         if let Err(e) = r {
-            eprintln!("[emit {channel}] {e}");
+            tc_core::applog::error("emit", format!("{channel}: {e}"));
         }
     }
     if tc_core::PHONE_CHANNELS.contains(&channel) {
@@ -134,7 +134,11 @@ async fn ipc(window: WebviewWindow, channel: String, arg: Value) -> Result<Value
         window.set_zoom(z).map_err(|e| e.to_string())?;
         return Ok(Value::Null);
     }
-    handlers::dispatch(window.label(), &channel, arg).await.map_err(|e| e.to_string())
+    handlers::dispatch(window.label(), &channel, arg).await.map_err(|e| {
+        // the channel name only: arguments can hold the user's own text or paths
+        tc_core::applog::error("ipc", format!("{channel}: {e:#}"));
+        e.to_string()
+    })
 }
 
 pub fn run() {
@@ -163,6 +167,8 @@ pub fn run() {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
             tc_core::set_user_dir(resolve_user_dir(&handle));
+            tc_core::applog::install_panic_hook();
+            tc_core::applog::info("start", format!("Tarkov Companion {} on {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS));
             state::load();
             state::daily_backup();
             handlers::start(&handle);

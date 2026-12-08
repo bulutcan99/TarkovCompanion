@@ -13,6 +13,7 @@ reqwest.workspace = true
 anyhow.workspace = true
 parking_lot.workspace = true
 once_cell.workspace = true
+chrono.workspace = true
 rand.workspace = true
 hex.workspace = true
 include_dir = "0.7"

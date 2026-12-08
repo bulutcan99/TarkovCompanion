@@ -1253,3 +1253,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 @keyframes qc-wait { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .qc-ph img:not([src]) { animation: none; } }
 .gp-box img.lowres { filter: blur(2px); min-width: min(900px, 80vw); }
+
+/* "What's new" after an update */
+.whatsnew { margin: 0; padding-left: 18px; max-height: 60vh; overflow: auto; line-height: 1.45; }
+.whatsnew li { margin: 4px 0; }
+.whatsnew ul { padding-left: 18px; }

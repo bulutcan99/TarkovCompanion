@@ -215,8 +215,6 @@
   "Tanıma sonucu nerede görünsün?": "Where should scan results appear?",
   "İmlecin yanında küçük kutu (birkaç saniyede kaybolur)": "Small box next to the cursor (fades after a few seconds)",
   "Eşya bul penceresinde (ayrıntılı)": "In the item finder window (detailed)",
-  "<b>Sadece okur.</b> Oyunun diske yazdığı log ve ekran görüntüsü dosyalarını okur, onlara hiçbir şey yazmaz.": "<b>Read-only.</b> Reads the log and screenshot files the game writes to disk and never writes to them.",
-  "<b>Hesap bilgisi göndermez.</b> İnternete yalnızca herkese açık görev, harita ve eşya verisi (tarkov.dev) ve yeni sürüm denetimi (GitHub) için çıkar; hesabın, adın ya da ilerlemen gönderilmez.": "<b>Sends no account info.</b> Only goes online for public quest, map and item data (tarkov.dev) and update checks (GitHub); your account, name and progress are never sent.",
   "<b>İlerlemen bu bilgisayarda kalır.</b> Görevler, sayaçlar ve hideout bilgisi uygulama klasöründe JSON olarak tutulur.": "<b>Your progress stays on this PC.</b> Quests, counters and hideout info are stored as JSON in the app folder.",
   "<b>Telefon haritası sadece ev ağında.</b> Açarsan gizli anahtarlı, salt görüntüleme bir sayfa sunar; kapalıyken hiçbir bağlantı kabul etmez.": "<b>Phone map is home network only.</b> When on, it serves a view-only page protected by a secret key; when off, it accepts no connections.",
   "<b>Ücretsiz ve açık kaynak.</b> Veri: tarkov.dev (açık, ücretsiz) · harita çizimleri: topluluk haritaları (yazarı haritanın sağ alt köşesinde).": "<b>Free and open source.</b> Data: tarkov.dev (open, free) · map art: community maps (author shown in the map's bottom-right corner).",

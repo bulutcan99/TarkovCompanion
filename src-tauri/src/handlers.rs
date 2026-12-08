@@ -331,6 +331,28 @@ pub async fn dispatch(sender: &str, ch: &str, a: Value) -> Result<Value> {
             json!(list)
         }
 
+        // ---------- bug reports: the app's own log, nothing is sent ----------
+        "app:openLogs" => {
+            let _ = std::fs::create_dir_all(tc_core::applog::dir());
+            let _ = app().opener().open_path(tc_core::applog::dir().to_string_lossy(), None::<&str>);
+            Value::Null
+        }
+        // an error from a page (window.onerror, unhandled promise)
+        "app:log" => {
+            let msg: String = a.as_str().unwrap_or("").chars().take(600).collect();
+            tc_core::applog::error(&format!("page:{sender}"), msg);
+            Value::Null
+        }
+        "app:ocrInfo" => {
+            let lang = tokio::task::spawn_blocking(|| tc_vision::ocr::ocr_language().unwrap_or_default()).await?;
+            json!({ "lang": lang, "english": lang.to_ascii_lowercase().starts_with("en") })
+        }
+        "app:diagnostics" => tokio::task::spawn_blocking(diagnostics).await?,
+        // "What's new" after an update: this version's lines from CHANGELOG.md (built into the app)
+        "app:changelog" => {
+            let ver = app().package_info().version.to_string();
+            json!({ "version": ver, "lines": changelog_section(include_str!("../../CHANGELOG.md"), &ver) })
+        }
         "app:openExternal" => {
             if let Some(u) = a.as_str().and_then(|s| url::Url::parse(s).ok()) {
                 if u.scheme() == "https" {
@@ -424,6 +446,77 @@ fn folder_info(dir: &str, kind: &str) -> Value {
             }
         }
         Err(e) => json!({ "ok": false, "text": e.to_string() }),
+    }
+}
+
+/// "Copy diagnostics": a plain text block the user pastes into a bug report themselves. Versions, whether the
+/// folders were found, the OCR language and the last log lines; the user's profile folder is written as %USERPROFILE%.
+fn diagnostics() -> Value {
+    let (s, mode) = {
+        let st = ST.lock();
+        (st.settings.clone(), st.active_mode())
+    };
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    let home_fwd = home.replace('\\', "/");
+    let mask =
+        |t: &str| if home.is_empty() { t.to_string() } else { t.replace(&home, "%USERPROFILE%").replace(&home_fwd, "%USERPROFILE%") };
+    let dir_line = |k: &str| {
+        let p = s.get(k).and_then(Value::as_str).unwrap_or("");
+        let found = !p.is_empty() && std::path::Path::new(p).is_dir();
+        format!("{k}: {} ({})", if p.is_empty() { "-".into() } else { mask(p) }, if found { "found" } else { "NOT FOUND" })
+    };
+    let os = std::process::Command::new("cmd")
+        .args(["/C", "ver"])
+        .creation_flags_no_window()
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    let ocr = tc_vision::ocr::ocr_language().unwrap_or_else(|e| format!("error: {e}"));
+    let mut out = vec![
+        format!("Tarkov Companion {}", app().package_info().version),
+        format!("Windows: {os}"),
+        format!("Game mode: {mode} (setting: {})", s.get("gameMode").and_then(Value::as_str).unwrap_or("auto")),
+        format!("UI language: {}", s.get("uiLang").and_then(Value::as_str).unwrap_or("en")),
+        dir_line("logsDir"),
+        dir_line("screenshotsDir"),
+        format!("OCR language: {ocr}"),
+        String::new(),
+        "Last log lines:".into(),
+    ];
+    out.extend(tc_core::applog::tail(40).iter().map(|l| mask(l)));
+    json!(out.join("\n"))
+}
+
+/// The lines under `## <version> (date)` up to the next `## ` heading
+pub(crate) fn changelog_section(text: &str, ver: &str) -> Vec<String> {
+    let head = format!("## {ver} ");
+    let mut lines = text.lines().skip_while(|l| !(l.starts_with(&head) || *l == format!("## {ver}"))).skip(1);
+    let mut out = vec![];
+    for l in lines.by_ref() {
+        if l.starts_with("## ") {
+            break;
+        }
+        if !l.trim().is_empty() {
+            out.push(l.to_string());
+        }
+    }
+    out
+}
+
+/// `Command` without a console window flashing up (release builds are GUI apps)
+trait NoWindow {
+    fn creation_flags_no_window(&mut self) -> &mut Self;
+}
+impl NoWindow for std::process::Command {
+    fn creation_flags_no_window(&mut self) -> &mut Self {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            self.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        }
+        #[cfg(not(windows))]
+        self
     }
 }
 
@@ -556,4 +649,15 @@ pub fn open_last_scanned(kind: &str) {
 #[allow(dead_code)]
 fn bad(msg: &str) -> anyhow::Error {
     anyhow!(msg.to_string())
+}
+
+#[cfg(test)]
+mod changelog_tests {
+    #[test]
+    fn section_of_one_version() {
+        let t = "# Changelog\n\n## 1.2.0 (2026-12-09)\n- A\n  - a1\n\n## 1.1.0 (2026-12-01)\n- B\n";
+        assert_eq!(super::changelog_section(t, "1.2.0"), vec!["- A", "  - a1"]);
+        assert_eq!(super::changelog_section(t, "1.1.0"), vec!["- B"]);
+        assert!(super::changelog_section(t, "1.0.0").is_empty());
+    }
 }

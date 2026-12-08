@@ -1038,7 +1038,7 @@ async function openSettings() {
     <div class="field"><label>${T('Ekran görüntüsü klasörü (salt okunur)')}</label>
       <div class="line"><input type="text" id="setShots" value="${esc(s.screenshotsDir)}"/><button data-browse="setShots">${T('Seç…')}</button></div>${info(s.info.shots)}
       <label class="check"><input type="checkbox" id="setCleanShots" ${s.cleanPositionShots === true ? 'checked' : ''}/> ${T("Raid bitip menüye dönünce o raid'de konum için alınan ekran görüntülerini Geri Dönüşüm Kutusu'na taşı")}</label>
-      <p class="muted">${T('Sadece adında konum olan ve o raid sırasında alınan dosyalar taşınır; diğer ekran görüntülerine dokunulmaz. Kapalıyken klasör salt okunurdur.')}</p></div>
+      <p class="muted">${T('Sadece adında konum olan ve o raid sırasında alınan dosyalar taşınır; diğer ekran görüntülerine dokunulmaz, hiçbir şey kalıcı silinmez. Bu, uygulamanın oyunun yazdığı dosyalara dokunduğu tek yerdir; kapalıyken (varsayılan) klasör salt okunurdur.')}</p></div>
     <p class="muted">BSG Launcher: …\\Battlestate Games\\Escape from Tarkov\\Logs · Steam: …\\steamapps\\common\\Escape from Tarkov\\build\\logs<br>
     ${T('OneDrive "Belgeler" yedeği açıksa ekran görüntüleri buluta taşınıp okunamayabilir.')}</p>
     <div class="field"><label>${T('Kurulum')}</label><div class="line"><button data-rewizard="1">${T('Kurulum sihirbazını yeniden aç')}</button></div></div>
@@ -1061,10 +1061,13 @@ async function openSettings() {
       <div class="about-head"><img src="../assets/icon-64.png" alt="" width="40" height="40" /><div><b>Tarkov Companion</b> <span class="muted">v${esc(s.appVersion || '')}</span>
         <div class="muted small">${T('Ücretsiz, açık kaynak (MIT). Battlestate Games ile bağlantılı değildir.')}</div></div></div>
       ${typeof updateSectionHtml === 'function' ? updateSectionHtml(s) : ''}
+      <div class="field"><label>${T('Sorun mu var?')}</label>
+        <div class="line"><button data-about="report">${T('Hata bildir')}</button><button data-about="diag">${T('Tanılama bilgisini kopyala')}</button><button data-about="logs">${T('Log klasörünü aç')}</button><button data-about="news">${T('Bu sürümde neler var')}</button></div>
+        <p class="muted">${T("Hata bildir, GitHub'da yeni bir hata kaydı açar. Tanılama bilgisi (sürüm, Windows, bulunan klasörler, OCR dili, son log satırları) panoya kopyalanır; istersen kayda yapıştırırsın. Hiçbir şey kendiliğinden gönderilmez.")}</p></div>
       <ul class="trust">
         <li>${T("<b>Oyuna dokunmaz.</b> Oyun işlemine, belleğe, ağ trafiğine ya da BattlEye'a erişmez; enjeksiyon ve girdi otomasyonu yoktur. Eşya tanıma tuş durumuna sadece bakar, oyuna hiçbir girdi göndermez.")}</li>
-        <li>${T('<b>Sadece okur.</b> Oyunun diske yazdığı log ve ekran görüntüsü dosyalarını okur, onlara hiçbir şey yazmaz.')}</li>
-        <li>${T('<b>Hesap bilgisi göndermez.</b> İnternete yalnızca herkese açık görev, harita ve eşya verisi (tarkov.dev) ve yeni sürüm denetimi (GitHub) için çıkar; hesabın, adın ya da ilerlemen gönderilmez.')}</li>
+        <li>${T("<b>Sadece okur.</b> Oyunun diske yazdığı log ve ekran görüntüsü dosyalarını okur, onlara hiçbir şey yazmaz. Tek istisna, kendin açarsan: raid bitince o raid'in konum ekran görüntülerini Geri Dönüşüm Kutusu'na taşımak (Genel ayarlar, varsayılan kapalı).")}</li>
+        <li>${T("<b>Hesap bilgisi göndermez.</b> İnternete yalnızca şunlar için çıkar: görev, harita ve eşya verisi (tarkov.dev ve onun GitHub'daki harita ayarları), yeni sürüm denetimi (GitHub), görev fotoğrafları (Escape from Tarkov wiki) ve yalnızca izin verirsen wipe istatistikleri (players.tarkov.dev, hesap numaranla). Adın ya da ilerlemen gönderilmez.")}</li>
         <li>${T('<b>İlerlemen bu bilgisayarda kalır.</b> Görevler, sayaçlar ve hideout bilgisi uygulama klasöründe JSON olarak tutulur.')}</li>
         <li>${T('<b>Telefon haritası sadece ev ağında.</b> Açarsan gizli anahtarlı, salt görüntüleme bir sayfa sunar; kapalıyken hiçbir bağlantı kabul etmez.')}</li>
         <li>${T('<b>Ücretsiz ve açık kaynak.</b> Veri: tarkov.dev (açık, ücretsiz) · harita çizimleri: topluluk haritaları (yazarı haritanın sağ alt köşesinde).')}</li>
@@ -1084,6 +1087,21 @@ async function openSettings() {
       for (const b of document.querySelectorAll('[data-settab]')) b.classList.toggle('active', b === e.target);
       for (const p of document.querySelectorAll('.set-pane')) p.hidden = p.dataset.pane !== openSettings.tab;
       return;
+    }
+    const ab = e.target.dataset.about;
+    if (ab === 'logs') return tq.openLogs();
+    if (ab === 'news') return document.querySelector('#modalButtons [data-choice="cancel"]')?.click(), setTimeout(() => showWhatsNew(true), 50);
+    if (ab === 'diag')
+      return tq
+        .diagnostics()
+        .then((t) => navigator.clipboard.writeText(t))
+        .then(() => toast(T('Tanılama bilgisi panoya kopyalandı'), { type: 'ok', ms: 2500 }))
+        .catch((er) => toast(T('Kopyalanamadı: {err}', { err: er.message || er }), { type: 'err' }));
+    if (ab === 'report') {
+      // only the version and the game mode go in the address; the rest the user writes or pastes
+      const mode = { regular: 'PvP', pve: 'PvE', 'pvp-season': 'PvP Season' }[s.activeMode] || '';
+      const q = new URLSearchParams({ template: 'bug_report.yml', version: s.appVersion || '', mode });
+      return tq.openExternal('https://github.com/bulutcan99/TarkovCompanion/issues/new?' + q);
     }
     if (e.target.dataset.rewizard) {
       document.querySelector('#modalButtons [data-choice="cancel"]')?.click();

@@ -113,6 +113,10 @@
     setMeta: (m) => call('progress:setMeta', m),
     getState: () => call('state:get'),
     openExternal: (url) => call('app:openExternal', url),
+    openLogs: () => call('app:openLogs'),
+    diagnostics: () => call('app:diagnostics'),
+    ocrInfo: () => call('app:ocrInfo'),
+    changelog: () => call('app:changelog'),
     onPosition: on('position'),
     onScreens: on('screens'),
     onRaidMap: on('raid-map'),
@@ -137,6 +141,12 @@
     phoneToggle: (v) => call('phone:toggle', v),
     phoneNewKey: () => call('phone:newKey'),
   };
+  // page errors go to the app's log file (Settings → About → Open log folder); a few per minute at most
+  let logged = 0;
+  setInterval(() => (logged = 0), 60000);
+  const logErr = (m) => logged++ < 5 && call('app:log', String(m).slice(0, 600)).catch(() => {});
+  window.addEventListener('error', (e) => logErr(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`));
+  window.addEventListener('unhandledrejection', (e) => logErr(`unhandled: ${e.reason?.stack || e.reason}`));
   // open https links in the default browser (Electron's setWindowOpenHandler)
   const origOpen = window.open;
   window.open = (url, ...rest) => (typeof url === 'string' && url.startsWith('https://') ? (call('app:openExternal', url), null) : origOpen.call(window, url, ...rest));

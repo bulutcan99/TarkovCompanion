@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- **Logs folder:** the game's Logs folder is found where the BSG launcher installed the game (read from its uninstall entry in the registry), not only on drive roots. If it isn't found, the setting stays empty and the app asks for it instead of pointing at a made-up path; a saved folder that no longer exists is replaced by the detected one.
+- **Bug reports:** Settings → About has **Report a bug** (opens a GitHub issue with the version and game mode filled in), **Copy diagnostics** (versions, Windows, whether the folders were found, the OCR language and the last log lines, with your profile folder hidden) and **Open log folder**. The app now keeps its own log (`%APPDATA%	arkov-yardimcilogsapp.log`, about 1 MB) with its errors and crashes; nothing is sent by itself.
+- **What's new:** after an update, the app shows what changed in the new version once (also under Settings → About), and the update notes carry the changelog.
+- **OCR language:** if Windows has no English text recognizer, the status bar says so and how to add it (item, quest and kit reading is weaker without it).
+- **About and privacy:** the About screen lists every place the app goes online (tarkov.dev, GitHub, the wiki, and players.tarkov.dev only with your consent), and says the Recycle Bin option is the one exception to read-only. The README has an honest note on ban risk. Quest photos are credited with the wiki's real license (CC BY-NC-SA); see THIRD_PARTY_NOTICES.md.
+
 ## 1.1.0-beta.17 (2026-12-06)
 - Overview: the progress cards (Kappa items, quest and hideout items) and Items to collect no longer stay on "Loading…" when the item data was already being loaded by another part of the app. If the data can't be loaded, the cards say so.
 

@@ -15,7 +15,10 @@ A free, open-source (MIT) desktop companion for **Escape from Tarkov** on Window
 - It **never touches** the game process, its memory, its network traffic or BattlEye. There is no injection and no simulated key or mouse input.
 - It only **reads** files the game writes to disk: the `Logs` folder and your screenshots. Raid screenshots are used by **file name** only, which holds your position.
 - Item recognition looks at a small part of the screen around your cursor, only when you press the key. It is processed in memory and never saved or sent.
-- Online data comes only from the free [tarkov.dev](https://tarkov.dev) services, plus a version check against GitHub Releases. Your progress stays on your PC.
+- It goes online only for: game data from the free [tarkov.dev](https://tarkov.dev) services (and tarkov.dev's map settings on GitHub), update checks against GitHub Releases, quest photos from the [Escape from Tarkov wiki](https://escapefromtarkov.fandom.com), and, only if you allow it, wipe stats from players.tarkov.dev. Your progress stays on your PC.
+- The one opt-in exception to read-only: if you turn it on, a raid's position screenshots are moved to the Recycle Bin when the raid ends (off by default).
+
+**A fair warning:** Battlestate Games doesn't certify third-party tools, so nobody can promise that using one carries no risk. This app is built to stay well away from what anti-cheat looks at (no game memory, no injection, no input), and you can read every line of its code here. You use it at your own risk.
 
 More: [Privacy and safety](docs/privacy-and-safety.md).
 
@@ -64,6 +67,6 @@ Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBU
 The game doesn't log raid results (survived or killed), kills or the extract name, so those aren't shown. Position updates only when you take a screenshot; it isn't live.
 
 ## License and credits
-MIT. Map art, projections and game data come from [tarkov.dev](https://tarkov.dev) (open source). Built with [Tauri](https://tauri.app) and [Leaflet](https://leafletjs.com).
+MIT. Map art, projections and game data come from [tarkov.dev](https://tarkov.dev) (open source). Quest photos and their captions come from the [Escape from Tarkov wiki](https://escapefromtarkov.fandom.com) under [CC BY-NC-SA](https://www.fandom.com/licensing); the app credits the wiki beside them. Built with [Tauri](https://tauri.app) and [Leaflet](https://leafletjs.com). Details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 The item-scan idea comes from [RatScanner](https://github.com/RatScanner/RatScanner); no code was copied.
 This project is not affiliated with Battlestate Games.

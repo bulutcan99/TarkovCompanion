@@ -85,4 +85,32 @@ async function initUpdateUi(st) {
     offerUpdate(s);
   });
   offerUpdate(st.update); // found before this window was ready
+  setTimeout(() => showWhatsNew(false), 1500);
+}
+
+// "What's new" once after an update: this version's CHANGELOG lines (English, as written in CHANGELOG.md).
+// A fresh install only remembers the version; the setup wizard comes first there.
+function changelogHtml(lines) {
+  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  let html = '<ul class="whatsnew">';
+  let sub = false;
+  for (const l of lines) {
+    const m = /^(\s*)- (.*)$/.exec(l);
+    if (!m) continue;
+    const nested = m[1].length >= 2;
+    if (nested && !sub) (html = html.replace(/<\/li>$/, '') + '<ul>'), (sub = true);
+    else if (!nested && sub) (html += '</ul></li>'), (sub = false);
+    html += `<li>${md(m[2])}</li>`;
+  }
+  return html + (sub ? '</ul></li>' : '') + '</ul>';
+}
+async function showWhatsNew(force) {
+  const r = await tq.changelog().catch(() => null);
+  if (!r) return;
+  const last = localStorage.getItem('lastVersion');
+  localStorage.setItem('lastVersion', r.version);
+  // no version remembered yet: an update from before this card existed if setup was done, else a fresh install
+  const updated = last ? last !== r.version : !!state.progress?.setupDone;
+  if (!force && (!updated || !r.lines.length)) return;
+  await modal(T('Yenilikler · v{v}', { v: esc(r.version) }), r.lines.length ? changelogHtml(r.lines) : `<p class="muted">${T('Bu sürüm için not yok.')}</p>`, [{ id: 'ok', label: T('Tamam'), primary: true }]);
 }

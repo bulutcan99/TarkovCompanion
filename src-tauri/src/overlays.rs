@@ -548,7 +548,7 @@ fn start_key_hook() {
         }
     });
     if let Err(e) = r {
-        eprintln!("[keyhook] {e}");
+        tc_core::applog::error("keyhook", &e);
     }
 }
 static KEY_RETRY: AtomicBool = AtomicBool::new(false);
